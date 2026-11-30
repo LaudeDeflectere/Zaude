@@ -1,0 +1,357 @@
+# Salabin — Complete Story Multi-Shot Test Script (Zaude Testing Phase & Memory Seeding)
+# Mapped to all 8 existing Salabin RefMods on Tranklena RTX 3090.
+
+zaude_cast:
+- <Subject 1>: refmod=salabin\salabin_sebastian_present_visual_pilot | name=Sebastian | identity=1.0 | voice=1.0
+- <Subject 2>: refmod=salabin\salabin_sarah_present | name=Sarah | identity=1.0 | voice=1.0
+- <Subject 3>: refmod=salabin\salabin_konrad | name=Konrad | identity=1.0 | voice=1.0
+- <Subject 4>: refmod=salabin\salabin_katerina | name=Katerina | identity=1.0 | voice=1.0
+- <Subject 5>: refmod=salabin\salabin_masked_man | name=Masked Man | identity=1.0 | voice=0.0
+- <Subject 6>: refmod=salabin\salabin_sebastian_child | name=Young Sebastian | identity=1.0 | voice=0.0
+- <Subject 7>: refmod=salabin\salabin_sarah_child | name=Young Sarah | identity=1.0 | voice=0.0
+- <Subject 8>: refmod=salabin\salabin_blonde_girl_unnamed | name=Blonde Girl | identity=1.0 | voice=0.0
+
+subject_definitions:
+<Subject 1> is Sebastian from RefMod (salabin\salabin_sebastian_present_visual_pilot): 185cm neatly groomed young man, wearing smart evening shirt and dark jacket, holding a bouquet of flowers and a box of chocolates.
+<Subject 2> is Sarah from RefMod (salabin\salabin_sarah_present): warm, athletic, intelligent young woman in cozy casual evening wear.
+<Subject 3> is Konrad from RefMod (salabin\salabin_konrad): broad-shouldered imposing father (180cm, strong aura), sturdy build, stern protective gaze.
+<Subject 4> is Katerina from RefMod (salabin\salabin_katerina): warm, welcoming mother in a tidy home sweater.
+<Subject 5> is Masked Man from RefMod (salabin\salabin_masked_man): eerie figure wearing a pale white mask standing motionless in the dark outside a window.
+<Subject 6> is Young Sebastian from RefMod (salabin\salabin_sebastian_child): Sebastian as a child and young teen, wearing a red-white-red football jersey in playground shots.
+<Subject 7> is Young Sarah from RefMod (salabin\salabin_sarah_child): Sarah as a child (age 7–13), bright curious eyes.
+<Subject 8> is Blonde Girl from RefMod (salabin\salabin_blonde_girl_unnamed): unnamed blonde teenage girl from the old digital camera photos and pool video.
+
+---
+
+zaude_shot_config:
+shot: 1
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51001
+
+[Shot 1] 35mm medium exterior shot lasting 00:00.000–00:05.000.
+summary: Sebastian arrives at Sarah's doorstep on a gloomy evening with flowers and chocolates.
+00:00.000–00:02.500:
+Dusk settles over a quiet suburban house porch lit by a warm amber wall sconce. <Subject 1> (S1), sharply dressed and freshly combed, holds a bouquet of flowers and chocolates in his left hand, exhales nervously, and raises his right index finger to press the illuminated doorbell button.
+00:02.500–00:05.000:
+He straightens his collar, rehearsing a polite smile as soft interior footsteps approach behind the wooden front door. Slow gentle dolly-in, cool evening blue sky contrasting warm porch light.
+
+---
+
+zaude_shot_config:
+shot: 2
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 3>
+speaking: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51002
+
+[Shot 2] 50mm over-the-shoulder two-shot lasting 00:00.000–00:05.000.
+summary: Konrad opens the door with intimidating aura; Sebastian introduces himself.
+00:00.000–00:01.800:
+The front door swings open revealing <Subject 3> (S3) filling the doorway with heavy, quiet presence, staring steadily down the threshold at <Subject 1> (S1) for a tense beat.
+00:01.800–00:04.700:
+<Subject 1> (S1) holds eye contact respectfully and speaks warmly: <d>[German] Hallo, ich bin Sebastian, der Freund von Sarah. Du bist Konrad, oder? Freut mich dich kennenzulernen.</d> Warm hallway backlight framing Konrad's broad shoulders.
+
+---
+
+zaude_shot_config:
+shot: 3
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 3>
+speaking: <Subject 3>, <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51003
+
+[Shot 3] 85mm close-up two-shot lasting 00:00.000–00:05.000.
+summary: Konrad crushes Sebastian's hand, pulls him in with a warning; Sebastian acts like a recruit ("Jawohl!").
+00:00.000–00:02.800:
+<Subject 3> (S3) grips <Subject 1> (S1)'s hand iron-tight, yanks him half a step closer into the foyer, locks eyes fiercely and growls low: <d>[German] Falls du meiner Tochter Ungutes tust...</d>
+00:02.800–00:04.800:
+<Subject 1> (S1) dramatically winces in exaggerated mock-pain, snaps straight like a Bundesheer recruit and barks cleanly: <d>[German] Jawohl!</d> A subtle glint of playful pride hides in Sebastian's eyes.
+
+---
+
+zaude_shot_config:
+shot: 4
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 4>
+settings: 640p | 24fps | 4s | 6 steps | 16:9 | seed=51004
+
+[Shot 4] 35mm medium interior shot lasting 00:00.000–00:04.000.
+summary: Katerina welcomes Sebastian in the warm kitchen, hugging him and accepting flowers and chocolates.
+00:00.000–00:04.000:
+Inside a cozy, warmly lit home kitchen with wooden cabinets, <Subject 4> (S4) steps forward with a beaming smile, warmly hugs <Subject 1> (S1), and graciously takes the bouquet of flowers and chocolates he hands her. Soft golden kitchen tungsten light, steady handheld 35mm camera.
+
+---
+
+zaude_shot_config:
+shot: 5
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>
+settings: 640p | 24fps | 4s | 6 steps | 16:9 | seed=51005
+
+[Shot 5] 35mm dynamic medium-wide shot lasting 00:00.000–00:04.000.
+summary: Sarah runs down the stairs and leaps joyfully into Sebastian's arms.
+00:00.000–00:02.000:
+<Subject 2> (S2) hurries down the wooden staircase from the upper floor, eyes lighting up the instant she spots <Subject 1> (S1) in the foyer.
+00:02.000–00:04.000:
+She sprints the last two steps and leaps happily into <Subject 1> (S1)'s arms as he catches her laughing and spins slightly. Warm home hallway lighting.
+
+---
+
+zaude_shot_config:
+shot: 6
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>, <Subject 3>, <Subject 4>
+speaking: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51006
+
+[Shot 6] 35mm dining-room group shot lasting 00:00.000–00:05.000.
+summary: Sarah boasts about Sebastian debating Professor Moore; Sebastian grins humbly while Katerina is impressed and Konrad rolls his eyes.
+00:00.000–00:02.200:
+Around the cozy living-dining room, <Subject 2> (S2) gestures enthusiastically while talking to her parents. <Subject 4> (S4) listens impressed while <Subject 3> (S3) skeptically rolls his eyes.
+00:02.200–00:04.700:
+<Subject 1> (S1) grins slightly embarrassed, shrugs playfully and says: <d>[German] Die Wahrheit muss man beschützen — wenn nicht ich, wer sonst?</d>
+
+---
+
+zaude_shot_config:
+shot: 7
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 3>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51007
+
+[Shot 7] 50mm two-shot lasting 00:00.000–00:05.000.
+summary: Sebastian and Konrad bond enthusiastically over chip-tuning and Konrad's Toyota Celica.
+00:00.000–00:02.500:
+Seated side by side near the dining table, <Subject 3> (S3) leans in genuinely intrigued as <Subject 1> (S1) explains car chip-tuning and mechanical repairs with animated hands.
+00:02.500–00:05.000:
+<Subject 3> (S3)'s stern expression melts into a broad, proud grin as they trade Celica part names like old friends. Warm dinner-table tungsten lighting.
+
+---
+
+zaude_shot_config:
+shot: 8
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>, <Subject 3>, <Subject 4>
+speaking: <Subject 2>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51008
+
+[Shot 8] 28mm wide family table shot lasting 00:00.000–00:05.000.
+summary: Dinner table is set; Sarah sets a camera timer and runs back to Sebastian for a happy group photo.
+00:00.000–00:02.200:
+At the warmly set dining table, <Subject 2> (S2) presses the self-timer on a small camera propped on a shelf and calls out happily: <d>[German] Okay, jetzt machen wir ein Foto!</d>
+00:02.200–00:05.000:
+She darts back to wrap her arm around <Subject 1> (S1) beside <Subject 3> (S3) and <Subject 4> (S4). All four beam brightly at the lens as a crisp white camera flash fires at 00:04.500.
+
+---
+
+zaude_shot_config:
+shot: 9
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 5>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51009
+
+[Shot 9] 50mm suspenseful medium close-up with wall mirror lasting 00:00.000–00:05.000.
+summary: In the camera flash aftermath, Sebastian glances at the wall mirror and sees the white-masked man watching from behind the dark window.
+00:00.000–00:02.200:
+Immediately after the white camera flash fades, <Subject 1> (S1)'s smile freezes slightly as his eyes dart toward a framed dining-room wall mirror behind him.
+00:02.200–00:05.000:
+Camera pushes slowly into the mirror's reflection: reflected through the dark night window glass outside stands <Subject 5> (S5) in an eerie pale white mask, staring silently into the house. Cool moonlight rim on the mask contrasting warm room reflection.
+
+---
+
+zaude_shot_config:
+shot: 10
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51010
+
+[Shot 10] 35mm moody upstairs hallway tracking shot lasting 00:00.000–00:05.000.
+summary: Upstairs on the way to the bathroom, Sebastian spots Sarah's half-open bedroom door with anime posters and steps inside.
+00:00.000–00:02.500:
+Dimly lit second-floor wooden hallway. <Subject 1> (S1) walks quietly past closed doors until he stops at a half-open bedroom door revealing colorful anime character posters on the wall inside.
+00:02.500–00:05.000:
+Hesitating for a heartbeat, curiosity wins — <Subject 1> (S1) pushes the door gently open and slips inside the quiet bedroom, uneasy tension on his face.
+
+---
+
+zaude_shot_config:
+shot: 11
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51011
+
+[Shot 11] 50mm tight close-up shot lasting 00:00.000–00:05.000.
+summary: Inside Sarah's makeup drawer, Sebastian finds an old battery-less digital camera and powers it with his keychain powerbank.
+00:00.000–00:02.500:
+<Subject 1> (S1) opens a small vanity drawer filled with makeup items and lifts out a worn silver early-2000s digital camera.
+00:02.500–00:05.000:
+He plugs a tiny keychain multi-cable powerbank into the camera's side port; the small rear LCD screen glows brightly ON in the cool blue room light as Sebastian shivers slightly.
+
+---
+
+zaude_shot_config:
+shot: 12
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 6>, <Subject 7>
+settings: 640p | 24fps | 4s | 6 steps | 16:9 | seed=51012
+
+[Shot 12] 50mm nostalgic vintage digital-camera flashback lasting 00:00.000–00:04.000.
+summary: Old digital camera photos/memories showing 7-year-old Sarah reciting a poem next to a boy who looks uncannily like young Sebastian.
+00:00.000–00:04.000:
+Slightly warm early-2000s compact digital camera aesthetic with crisp date-stamp feel: <Subject 7> (S7) at age 7 stands proudly in a bright kindergarten room reciting a poem while <Subject 6> (S6) stands right beside her smiling shyly. Gentle natural handheld stillness.
+
+---
+
+zaude_shot_config:
+shot: 13
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 6>, <Subject 7>, <Subject 8>
+settings: 640p | 24fps | 4s | 6 steps | 16:9 | seed=51013
+
+[Shot 13] 28mm handheld selfie flashback lasting 00:00.000–00:04.000.
+summary: Age 13 playground selfie — Young Sarah, the unnamed Blonde Girl, and Young Sebastian in his red-white-red football jersey.
+00:00.000–00:04.000:
+Sunny afternoon playground, nostalgic compact camera selfie angle: <Subject 7> (S7) holds the camera arm-extended, grinning beside <Subject 8> (S8) and <Subject 6> (S6) wearing a distinct red-white-red football club jersey. Authentic childhood laughter and lens flare.
+
+---
+
+zaude_shot_config:
+shot: 14
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 6>, <Subject 8>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51014
+
+[Shot 14] 35mm handheld night pool flashback lasting 00:00.000–00:05.000.
+summary: Shaky old digital video at a snuck-into swimming pool: Young Sebastian and the Blonde Girl share a kiss, then the camera drops and cracks.
+00:00.000–00:03.200:
+Grainy handheld night video beside shimmering turquoise pool water: <Subject 6> (S6) and <Subject 8> (S8) lean close together in the dim pool glow and share a sweet nervous teenage kiss.
+00:03.200–00:05.000:
+Suddenly the handheld camera slips, tumbles downward toward the concrete pool tiles with chaotic motion blur, and lands crookedly on the ground.
+
+---
+
+zaude_shot_config:
+shot: 15
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 6>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51015
+
+[Shot 15] 28mm frantic handheld POV forest-chase video lasting 00:00.000–00:05.000.
+summary: Final video on the taped-up camera: Young Sebastian sprints terrified through a dark forest, turning the lens to his panicked face.
+00:00.000–00:02.500:
+Shaky night camcorder footage dashing through dense dark pine trees, heavy breathing and twigs snapping as moonlight flashes through branches.
+00:02.500–00:05.000:
+<Subject 6> (S6) whips the handheld camera around toward his own terrified, sweat-streaked face while sprinting away from an unseen pursuer in the woods.
+
+---
+
+zaude_shot_config:
+shot: 16
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>
+speaking: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51016
+
+[Shot 16] 50mm tense bedroom two-shot lasting 00:00.000–00:05.000.
+summary: Sarah bursts in wide-eyed catching Sebastian with the camera; Sebastian hides his fear with a cheeky joke.
+00:00.000–00:02.000:
+Hearing footsteps, <Subject 1> (S1) frantically rewinds the camera to the first photo as <Subject 2> (S2) appears in the doorway, eyes stretched wide in sudden unnerving intensity.
+00:02.000–00:04.800:
+Masking his fear with a smooth grin, <Subject 1> (S1) teases lightly: <d>[German] Bloß so eine süße kleine Sarah kann so ein Gesicht machen — sind deine Nudes drauf?</d> Sarah's tense expression slowly relaxes.
+
+---
+
+zaude_shot_config:
+shot: 17
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>
+speaking: <Subject 2>, <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51017
+
+[Shot 17] 85mm intimate close-up with subtle sleight-of-hand lasting 00:00.000–00:05.000.
+summary: Playful banter ("du kleiner Spinner"), then during a tender kiss Sebastian discreetly pulls the SD card out of the camera and slips it into his pocket.
+00:00.000–00:02.000:
+<Subject 2> (S2) gently taps <Subject 1> (S1)'s nose with her index finger, smiling warmly: <d>[German] Du kleiner Spinner.</d>
+00:02.000–00:05.000:
+<Subject 1> (S1) cradles her chin tenderly with his left hand and kisses her while his right hand discreetly ejects the tiny SD card from the camera on the vanity and slides it smoothly into his trouser pocket.
+
+---
+
+zaude_shot_config:
+shot: 18
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>, <Subject 4>
+settings: 640p | 24fps | 4s | 6 steps | 16:9 | seed=51018
+
+[Shot 18] 35mm medium bedroom doorway shot lasting 00:00.000–00:04.000.
+summary: Katerina knocks on the open door; Sebastian and Sarah break apart with awkward grins.
+00:00.000–00:04.000:
+<Subject 4> (S4) steps into the upstairs doorway and knocks lightly on the open doorframe. <Subject 1> (S1) and <Subject 2> (S2) pull apart with sheepish, awkward grins as <Subject 4> (S4) gives an amused look and walks quietly back down the hall.
+
+---
+
+zaude_shot_config:
+shot: 19
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>, <Subject 2>
+speaking: <Subject 1>, <Subject 2>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51019
+
+[Shot 19] 50mm romantic night exterior close-up lasting 00:00.000–00:05.000.
+summary: Outside by Sebastian's car in the dark night, they exchange a tender kiss and "Ich liebe dich" / "Ich liebe dich mehr".
+00:00.000–00:02.500:
+Under a dark starry driveway lit by a soft streetlamp, <Subject 1> (S1) gives <Subject 2> (S2) one last gentle kiss and whispers softly: <d>[German] Ich liebe dich.</d>
+00:02.500–00:04.800:
+<Subject 2> (S2)'s eyes shimmer with warm light against the dark night as she smiles tenderly and replies: <d>[German] Ich liebe dich mehr.</d>
+
+---
+
+zaude_shot_config:
+shot: 20
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51020
+
+[Shot 20] 50mm claustrophobic night car interior shot lasting 00:00.000–00:05.000.
+summary: 500 meters down the road, Sebastian's calm mask shatters — his hands tremble violently on the steering wheel and he pulls over.
+00:00.000–00:02.800:
+Inside the dark car cabin illuminated only by cool blue dashboard gauges and passing streetlights, <Subject 1> (S1)'s smiling mask vanishes into raw dread. His hands tremble visibly gripping the steering wheel as the car drifts slightly near the lane line.
+00:02.800–00:05.000:
+He pulls over onto the dark shoulder, shuts his eyes tightly, and drags in a deep shaky breath to calm himself.
+
+---
+
+zaude_shot_config:
+shot: 21
+engine: tranklena
+mode: refmod
+cast_in_shot: <Subject 1>
+settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51021
+
+[Shot 21] 50mm close-up inside parked car lasting 00:00.000–00:05.000.
+summary: After calling his mother, Sebastian scrolls his brightly lit phone chat history and discovers everything before 2018 was wiped clean.
+00:00.000–00:02.500:
+Parked under a lone amber streetlight, <Subject 1> (S1) holds his glowing smartphone in both hands (screen stays brightly lit and ON the entire shot), frantically scrolling upward through an old text message thread.
+00:02.500–00:05.000:
+The scroll hits an abrupt blank cutoff at 2018 — nothing before age 19 exists. <Subject 1> (S1) stares at the glowing screen in chilling disbelief as cool blue phone light reflects in his eyes.

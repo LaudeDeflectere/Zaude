@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   parseScript: (rawText) => ipcRenderer.invoke('ai:parseScript', rawText),
   buildMultiShotPrompt: (input) => ipcRenderer.invoke('ai:script:buildAgentPrompt', input),
   saveSetSnapshot: (input) => ipcRenderer.invoke('ai:saveSetSnapshot', input),
+  renderLightingReference: (input) => ipcRenderer.invoke('ai:renderLightingReference', input),
   listCoverageAngles: () => ipcRenderer.invoke('ai:listCoverageAngles'),
   buildLocationRefMod: (input) => ipcRenderer.invoke('ai:buildLocationRefMod', input),
   pickAudioFile: () => ipcRenderer.invoke('ai:pickAudioFile'),
@@ -76,6 +77,20 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   showcaseLoad: () => ipcRenderer.invoke('ai:showcase:load'),
   showcaseRender: (input) => ipcRenderer.invoke('ai:showcase:render', input),
   stylizeMakeCharSheet: (input) => ipcRenderer.invoke('ai:stylize:makeCharSheet', input),
+  memoryList: () => ipcRenderer.invoke('ai:memory:list'),
+  memoryToggleRule: (input) => ipcRenderer.invoke('ai:memory:toggleRule', input),
+  memoryDeleteRule: (input) => ipcRenderer.invoke('ai:memory:deleteRule', input),
+  memoryVoteAgent: (input) => ipcRenderer.invoke('ai:memory:voteAgent', input),
+  memorySetAgentDisabled: (input) => ipcRenderer.invoke('ai:memory:setAgentDisabled', input),
+  memoryRemake: (input) => ipcRenderer.invoke('ai:memory:remake', input),
+  testingLoadSalabin: () => ipcRenderer.invoke('ai:testing:loadSalabin'),
+  testingRun: (input) => ipcRenderer.invoke('ai:testing:run', input),
+  testingCancel: () => ipcRenderer.invoke('ai:testing:cancel'),
+  onTestingEvent: (cb) => {
+    const fn = (_e, ev) => cb(ev);
+    ipcRenderer.on('ai:testing:event', fn);
+    return () => ipcRenderer.removeListener('ai:testing:event', fn);
+  },
   refmodsDelete: (input) => ipcRenderer.invoke('ai:refmods:delete', input),
   refmodsPickFiles: (kind) => ipcRenderer.invoke('ai:refmods:pickFiles', kind),
   refmodsBuild: (input) => ipcRenderer.invoke('ai:refmods:build', input),

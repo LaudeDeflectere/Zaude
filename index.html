@@ -86,6 +86,7 @@
       <button type="button" data-ai-mode="auto">🎨 Stylize &amp; Objects</button>
       <button type="button" data-ai-mode="set3d">🏛️ 3D Set &amp; Angles</button>
       <button type="button" data-ai-mode="script">📜 Multi-Shot (.md/.txt)</button>
+      <button type="button" data-ai-mode="testing">🧪 Test &amp; Memory</button>
     </div>
 
     <form id="t2v-form" class="t2v-form ai-studio-form">
@@ -100,6 +101,56 @@
       </div>
       <div class="t2v-wide ai-route-badge" id="ai-route-badge">Route: text-render · FL2VA model</div>
 
+      <div class="t2v-wide ai-testing-panel" data-modes="testing" id="ai-testing-panel" hidden>
+        <div class="ai-prompt-head">
+          <span>🧪 Progressive Testing Phase &amp; Shazam Shot Memory <span class="muted">(6f Framing → 2s Motion → Full · Rotating AI Critics · Auto-updates Help Page)</span></span>
+          <span class="ai-prompt-helpers">
+            <button type="button" class="ai-btn-purple" id="tm-load-salabin">📖 Load Salabin Story (21 Shots)</button>
+            <button type="button" id="tm-refresh-mem">↻ Refresh Memory</button>
+          </span>
+        </div>
+
+        <div class="tm-controls">
+          <label>AI Critic Mode
+            <select id="tm-critic-mode">
+              <option value="rotate" selected>🔄 Rotate All (Claude → Codex → OpenCode)</option>
+              <option value="claude">Claude Code only</option>
+              <option value="codex">Codex only</option>
+              <option value="opencode">OpenCode only</option>
+            </select>
+          </label>
+          <label>Pass Score
+            <input type="number" id="tm-threshold" min="1" max="10" step="0.5" value="7.5" style="width:64px">
+          </label>
+          <label>Max Retries/Stage
+            <input type="number" id="tm-retries" min="0" max="5" step="1" value="2" style="width:56px">
+          </label>
+          <label class="tm-chk"><input type="checkbox" id="tm-stage1" checked> Stage 1: ~6f Framing</label>
+          <label class="tm-chk"><input type="checkbox" id="tm-stage2" checked> Stage 2: 2s Motion</label>
+          <button type="button" class="ai-btn-purple" id="tm-run-btn">▶ Run Progressive Test</button>
+          <button type="button" class="danger-mini" id="tm-cancel-btn" hidden>⏹ Stop</button>
+        </div>
+
+        <div class="muted" id="tm-status" style="font-size:11.5px;margin:4px 0">Load Salabin or paste any Multi-Shot script to test progressively on Tranklena RTX 3090 ($0 cloud).</div>
+        <div class="tm-live-feed" id="tm-live-feed"></div>
+
+        <div class="tm-split">
+          <div class="tm-box">
+            <div class="tm-box-hdr"><strong>🧠 Growing Memory Rules</strong> <span class="muted" id="tm-rules-count"></span></div>
+            <div class="tm-list" id="tm-rules-list"></div>
+          </div>
+          <div class="tm-box">
+            <div class="tm-box-hdr"><strong>⚖️ AI Critic Calibration &amp; Bias</strong> <span class="muted">(disable bad judges)</span></div>
+            <div class="tm-list" id="tm-agents-list"></div>
+          </div>
+        </div>
+
+        <div class="tm-box" style="margin-top:8px">
+          <div class="tm-box-hdr"><strong>🎵 Shazam Shot Fingerprints</strong> <span class="muted" id="tm-fp-count">(compact reproducible recipes · click 🔁 Remake anytime)</span></div>
+          <div class="tm-list" id="tm-fp-list"></div>
+        </div>
+      </div>
+
       <div class="t2v-wide ai-set3d-panel" data-modes="set3d" id="ai-set3d-panel" hidden>
         <div class="ai-prompt-head">
           <span>🏛️ 3D Set Builder &amp; Camera Snapper <span class="muted">(Double-click viewport for Minecraft WASD Fly Mode · Click object to move XYZ)</span></span>
@@ -109,6 +160,7 @@
               <option value="classroom">🏫 Classroom</option>
               <option value="apartment">🏠 Apartment Room</option>
               <option value="empty">⬜ Blank Room Bounds</option>
+              <option value="window-room">Window Room</option>
             </select>
             <label class="ai-set3d-upload-btn" title="Load a .glb or .gltf 3D room model">📂 Load .glb<input type="file" id="ai-set3d-file" accept=".glb,.gltf" hidden></label>
             <button type="button" id="ai-set3d-add-char" title="Add a directional colored Character Stand-In box with Front Face + Standing/Sitting toggle">🧍 + Character</button>
@@ -125,20 +177,47 @@
               <option value="9:16">9:16</option>
             </select>
             <button type="button" id="ai-set3d-save-cam">+ Save Cam</button>
+            <button type="button" id="ai-set3d-save-set">Save Set to Project</button>
+            <button type="button" id="ai-set3d-load-set">Load Project Set</button>
+            <button type="button" id="ai-set3d-check-blocking">Check Blocking</button>
             <button type="button" id="ai-set3d-fly-btn" title="Enter Minecraft WASD Fly Mode (or double-click the 3D viewport)">🎮 Fly Mode</button>
             <button type="button" class="primary" id="ai-set3d-snap-bg">📸 Snap → BG</button>
             <button type="button" class="ai-btn-purple" id="ai-set3d-snap-first">📸 Snap → 1st Frame</button>
             <button type="button" class="ai-btn-purple" id="ai-set3d-build-locref" title="Capture 8 orbit views from this 3D set and encode a zero-training Location RefMod (.safetensors)">🧬 Location RefMod (8v)</button>
           </span>
         </div>
+        <div class="ai-prompt-helpers">
+          <label>Reference Lighting
+            <select id="ai-set3d-lighting">
+              <option value="practicals">Practical lights</option>
+              <option value="daylight">Direct daylight</option>
+              <option value="overcast">Overcast daylight</option>
+              <option value="night">Night</option>
+            </select>
+          </label>
+          <label>Exposure EV <input type="number" id="ai-set3d-exposure" min="-4" max="4" step="0.25" value="0"></label>
+          <label>Reference Slot
+            <select id="ai-set3d-lighting-slot">
+              <option value="backgroundImage">Background Picture</option>
+              <option value="firstFrame">First Frame</option>
+            </select>
+          </label>
+          <button type="button" id="ai-set3d-render-lighting">Render Lighting Reference</button>
+        </div>
         <div class="ai-set3d-cams" id="ai-set3d-cams"></div>
         <div class="set3d-sel-bar" id="ai-set3d-sel-bar" hidden>
-          <strong id="ai-set3d-sel-name">Selected</strong>
+          <input type="text" id="ai-set3d-sel-name" aria-label="Selected object name" maxlength="80">
           <label>X <input type="number" id="ai-set3d-pos-x" step="0.2" style="width:58px"></label>
           <label>Y <input type="number" id="ai-set3d-pos-y" step="0.2" style="width:58px"></label>
           <label>Z <input type="number" id="ai-set3d-pos-z" step="0.2" style="width:58px"></label>
           <label>Rot° <input type="number" id="ai-set3d-rot-y" step="15" style="width:58px"></label>
           <button type="button" id="ai-set3d-pose-toggle" hidden>🧍 Standing</button>
+          <button type="button" id="ai-set3d-look" hidden>Look at Camera Target</button>
+          <button type="button" id="ai-set3d-clear-gaze" hidden>Clear Gaze</button>
+          <span id="ai-set3d-light-settings" hidden>
+            <label>Power W <input type="number" id="ai-set3d-light-watts" min="0" max="2500" step="5"></label>
+            <label>Temperature K <input type="number" id="ai-set3d-light-kelvin" min="1800" max="10000" step="100"></label>
+          </span>
           <button type="button" id="ai-set3d-del-obj" class="danger-mini">🗑️ Delete</button>
         </div>
         <div class="ai-set3d-canvas-wrap" id="ai-set3d-canvas-wrap" style="position:relative"></div>
@@ -961,6 +1040,7 @@
 <script type="module" src="src/prompt-advancer-ui.js"></script>
 <script type="module" src="src/set3d-ui.js"></script>
 <script src="src/quality-showcase-ui.js"></script>
+<script src="src/memory-testing-ui.js"></script>
 <script type="module" src="src/recast-ui.js"></script>
 <script type="module" src="src/advisor-ui.js"></script>
 <script type="module" src="src/update-ui.js"></script>

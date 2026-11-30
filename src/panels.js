@@ -266,6 +266,8 @@ export function viewerPanel({ store, actions, engine }) {
     if (!engine.video.isConnected || engine.video.parentElement !== frame) frame.prepend(engine.video);
     if (engine.glCanvas && (!engine.glCanvas.isConnected || engine.glCanvas.parentElement !== frame)) engine.video.after(engine.glCanvas);
     if (engine.fxOverlay && (!engine.fxOverlay.isConnected || engine.fxOverlay.parentElement !== frame)) (engine.glCanvas || engine.video).after(engine.fxOverlay);
+    if (engine.overlayLayer && (!engine.overlayLayer.isConnected || engine.overlayLayer.parentElement !== frame)) (engine.fxOverlay || engine.glCanvas || engine.video).after(engine.overlayLayer);
+    if (engine.statusOverlay && (!engine.statusOverlay.isConnected || engine.statusOverlay.parentElement !== frame)) (engine.overlayLayer || engine.fxOverlay || engine.glCanvas || engine.video).after(engine.statusOverlay);
   }
   ensureVideoAttached();
 
@@ -2667,8 +2669,8 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
         <h4>🎬 Long-Form Cinematic Story System Prompt (Full Zaude Syntax)</h4>
         <p class="muted">Paste this system prompt into any AI agent (Claude, Codex, ChatGPT, Antigravity) to convert your story into a multi-shot Zaude script with RefMod casting, Background Picture / Set RefMod locks, FrameContinue / FL2V / Stylize routing, exact 2.0–2.5 wps dialogue timing, and engine selection.</p>
         <div class="help-prompt-card">
-          <div class="help-prompt-head"><b>🎬 Zaude Multi-Shot Director System Prompt (RefMods + Backgrounds + FrameContinue + Modal/Tranklena)</b><button type="button" data-copy="${esc(zaudeCinematicSystemPrompt)}">📋 Copy System Prompt</button></div>
-          <pre class="help-code" style="max-height:340px;overflow:auto">${esc(zaudeCinematicSystemPrompt)}</pre>
+          <div class="help-prompt-head"><b>🎬 Zaude Multi-Shot Director System Prompt (RefMods + Backgrounds + FrameContinue + Growing Memory Rules)</b><span class="muted" id="help-memory-badge" style="font-size:11px"></span><button type="button" id="help-copy-sysprompt" data-copy="${esc(zaudeCinematicSystemPrompt)}">📋 Copy System Prompt</button></div>
+          <pre class="help-code" id="help-sysprompt-pre" style="max-height:340px;overflow:auto">${esc(zaudeCinematicSystemPrompt)}</pre>
         </div>
 
         <h4>✨ Prompt Advancer, 30-Shot Library, Multi-Shot Import &amp; RefMod Creator</h4>
@@ -2702,6 +2704,24 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
           <pre class="help-code">${esc(sampleLtx)}</pre>
         </div>
       </div>`;
+      if (window.zaudeAI && window.zaudeAI.memoryList) {
+        window.zaudeAI.memoryList().then((mem) => {
+          if (!mem || !mem.ok) return;
+          const activeCount = (mem.rules || []).filter((r) => r.active !== false).length;
+          const badge = body.querySelector('#help-memory-badge');
+          if (badge) badge.textContent = activeCount ? `🧠 ${activeCount} Learned Memory Rules Auto-Included` : '🧠 0 Memory Rules yet (run 🧪 Test & Memory to grow)';
+          if (mem.systemPromptBlock) {
+            const combined = `${zaudeCinematicSystemPrompt}\n\n${mem.systemPromptBlock}`;
+            const pre = body.querySelector('#help-sysprompt-pre');
+            const btn = body.querySelector('#help-copy-sysprompt');
+            if (pre) pre.textContent = combined;
+            if (btn) {
+              btn.dataset.copy = combined;
+              btn.textContent = `📋 Copy Prompt (+ ${activeCount} Memory Rules)`;
+            }
+          }
+        }).catch(() => {});
+      }
       return;
     }
 

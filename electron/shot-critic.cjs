@@ -1,0 +1,210 @@
+// Integrated Multi-Agent Visual Critic for Zaude's Progressive Testing Phase.
+// Extracts compact contact sheets from rendered clips via ffmpeg, invokes a rotating
+// integrated CLI agent (claude / codex / opencode), parses structured 1-10 scores + prompt patches,
+// and records who scored each shot for judge calibration.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawn, spawnSync } = require('node:child_process');
+const aiChat = require('./ai-chat.cjs');
+const shotMemory = require('./shot-memory.cjs');
+
+// Extracts a compact labeled contact sheet JPG + a representative mid frame for dHash
+function extractContactSheet(videoPath, { outDir, stage = 'framing', prefix = 'shot' } = {}) {
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    return { ok: false, error: `Video not found: ${videoPath}` };
+  }
+  const dir = outDir || path.join(os.tmpdir(), 'zaude-critic');
+  fs.mkdirSync(dir, { recursive: true });
+  const stamp = Date.now();
+  const sheetPath = path.join(dir, `${prefix}_${stage}_${stamp}_sheet.jpg`);
+  const midFramePath = path.join(dir, `${prefix}_${stage}_${stamp}_mid.jpg`);
+
+  const tileMap = { framing: '3x1', motion: '3x2', final: '4x2' };
+  const framesMap = { framing: 3, motion: 6, final: 8 };
+  const tile = tileMap[stage] || '3x1';
+  const count = framesMap[stage] || 3;
+
+  // Probe duration to sample evenly across the clip
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', videoPath,
+  ], { encoding: 'utf8' });
+  const dur = Math.max(0.25, parseFloat(String(probe.stdout || '').trim()) || 1.0);
+  const fpsFilter = (count / dur).toFixed(3);
+
+  const ff = spawnSync('ffmpeg', [
+    '-y', '-v', 'error',
+    '-i', videoPath,
+    '-vf', `fps=${fpsFilter},scale=384:-2,tile=${tile}`,
+    '-frames:v', '1', '-q:v', '4',
+    sheetPath,
+  ], { encoding: 'utf8' });
+
+  // Also extract a single mid frame for Shazam-style 64-bit dHash
+  spawnSync('ffmpeg', [
+    '-y', '-v', 'error',
+    '-ss', (dur * 0.5).toFixed(2),
+    '-i', videoPath,
+    '-frames:v', '1', '-q:v', '4',
+    midFramePath,
+  ], { encoding: 'utf8' });
+
+  if (ff.status !== 0 || !fs.existsSync(sheetPath)) {
+    // Fallback: single first frame if clip is ultra-short
+    spawnSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, '-frames:v', '1', '-q:v', '4', sheetPath], { encoding: 'utf8' });
+  }
+  const visualHash = shotMemory.computeVisualHash(fs.existsSync(midFramePath) ? midFramePath : sheetPath);
+  return {
+    ok: fs.existsSync(sheetPath),
+    sheetPath: fs.existsSync(sheetPath) ? sheetPath : null,
+    midFramePath: fs.existsSync(midFramePath) ? midFramePath : null,
+    visualHash,
+    duration: dur,
+  };
+}
+
+function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThreshold = 7.5 }) {
+  const stageFocus = {
+    framing: 'STAGE 1 (FEW-FRAME FRAMING CHECK): Focus strictly on composition, camera angle, character presence/count, likeness, room layout, and lighting. Ignore minor motion roughness because this is only ~6 frames.',
+    motion: 'STAGE 2 (1-2s MOTION CHECK): Focus on physical motion coherence, action timing, hand/face stability, and identity persistence across movement.',
+    final: 'STAGE 3 (FINAL PRODUCTION CHECK): Score full cinematic quality — framing, character likeness, motion smoothness, lighting/reflections, props, and prompt adherence.',
+  }[stage] || 'Score overall video frame quality.';
+
+  const rulesBlock = activeRules.length
+    ? `\nACTIVE MEMORY RULES ALREADY KNOWN:\n${activeRules.map((r) => `- [${r.category}] ${r.fix}`).join('\n')}\n`
+    : '';
+
+  return [
+    'You are an expert AI Film Director & Visual QA Critic inside Zaude.',
+    stageFocus,
+    `Inspect the contact sheet image at this local path: ${sheetPath}`,
+    `Pass threshold: ${passThreshold}/10.`,
+    `Shot mode: ${shot.mode || 'refmod'} | Resolution: ${shot.resolution || 640}p | FPS: ${shot.fps || 24} | Duration: ${shot.seconds || 5}s`,
+    `Cast RefMods: ${(shot.refmods || []).map((r) => `${r.name || r.file} (id=${r.identityStrength ?? 1})`).join(', ') || 'None'}`,
+    `Shot Prompt:\n${shot.prompt || ''}`,
+    rulesBlock,
+    'Return ONLY a single valid JSON object wrapped in ```json ... ``` with this exact schema:',
+    '```json',
+    '{',
+    '  "scores": { "framing": 8, "identity": 8, "motion": 8, "lighting": 8, "promptAdherence": 8, "overall": 8.0 },',
+    '  "verdict": "pass" | "tweak_retry" | "fail",',
+    '  "issues": ["concise issue #1 if any"],',
+    '  "promptPatch": "improved full prompt if verdict is tweak_retry, else empty string",',
+    '  "settingsPatch": { "identityStrength": null, "steps": null },',
+    '  "learnedRule": { "category": "Framing", "pattern": "what caused the issue or success", "fix": "concise reusable guardrail for future shots" }',
+    '}',
+    '```',
+  ].join('\n');
+}
+
+function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
+  const txt = String(rawText || '');
+  const fenced = txt.match(/```json\s*([\s\S]*?)```/i) || txt.match(/(\{[\s\S]*"scores"[\s\S]*\})/);
+  let parsed = null;
+  if (fenced) {
+    try { parsed = JSON.parse(fenced[1].trim()); } catch { /* fallback below */ }
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      ok: false,
+      agentId,
+      stage,
+      scores: { framing: 7, identity: 7, motion: 7, lighting: 7, promptAdherence: 7, overall: 7.0 },
+      verdict: 'tweak_retry',
+      issues: ['Critic did not return valid JSON; kept raw notes.'],
+      promptPatch: '',
+      settingsPatch: {},
+      learnedRule: null,
+      raw: txt.slice(0, 800),
+    };
+  }
+  const s = parsed.scores || {};
+  const clamp = (v) => Math.max(1, Math.min(10, Number(v) || 7));
+  const scores = {
+    framing: clamp(s.framing),
+    identity: clamp(s.identity),
+    motion: clamp(s.motion),
+    lighting: clamp(s.lighting),
+    promptAdherence: clamp(s.promptAdherence),
+    overall: s.overall != null
+      ? Math.round(clamp(s.overall) * 10) / 10
+      : Math.round(((clamp(s.framing) + clamp(s.identity) + clamp(s.motion) + clamp(s.lighting) + clamp(s.promptAdherence)) / 5) * 10) / 10,
+  };
+  let verdict = String(parsed.verdict || '').toLowerCase();
+  if (!['pass', 'tweak_retry', 'fail'].includes(verdict)) {
+    verdict = scores.overall >= passThreshold ? 'pass' : 'tweak_retry';
+  }
+  return {
+    ok: true,
+    agentId,
+    stage,
+    scores,
+    overall: scores.overall,
+    verdict,
+    issues: Array.isArray(parsed.issues) ? parsed.issues.map(String).slice(0, 6) : [],
+    promptPatch: typeof parsed.promptPatch === 'string' ? parsed.promptPatch.trim() : '',
+    settingsPatch: (parsed.settingsPatch && typeof parsed.settingsPatch === 'object') ? parsed.settingsPatch : {},
+    learnedRule: (parsed.learnedRule && parsed.learnedRule.fix) ? parsed.learnedRule : null,
+  };
+}
+
+function runCliAgent(agentId, prompt, { cwd, timeoutMs = 90000 } = {}) {
+  const cmd = aiChat.buildCliCommand({ provider: agentId, prompt });
+  if (!cmd) return Promise.resolve({ ok: false, error: `Unknown critic agent: ${agentId}`, stdout: '' });
+  return new Promise((resolve) => {
+    const child = spawn(cmd.bin, cmd.args, {
+      cwd: cwd || process.cwd(),
+      env: process.env,
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      try { child.kill('SIGTERM'); } catch { /* ignore */ }
+      resolve({ ok: false, error: `Critic ${agentId} timed out after ${timeoutMs}ms`, stdout, stderr });
+    }, timeoutMs);
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: err.message, stdout, stderr });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ ok: code === 0, code, stdout, stderr });
+    });
+  });
+}
+
+async function critiqueStage({ appRoot, agentId = 'claude', stage = 'framing', shot, videoPath, passThreshold = 7.5, cwd, cliRunner = runCliAgent }) {
+  const sheet = extractContactSheet(videoPath, {
+    outDir: path.join(shotMemory.memoryDir(appRoot), 'sheets'),
+    stage,
+    prefix: `shot${shot.shotNumber || 1}`,
+  });
+  if (!sheet.ok || !sheet.sheetPath) {
+    return { ok: false, agentId, stage, error: sheet.error || 'Could not extract contact sheet' };
+  }
+
+  const activeRules = shotMemory.retrieveRelevantRules(appRoot, {
+    prompt: shot.prompt,
+    mode: shot.mode,
+    castCount: (shot.refmods || []).length,
+    limit: 6,
+  });
+  const prompt = buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, activeRules, passThreshold });
+  const run = await cliRunner(agentId, prompt, { cwd });
+  const critique = parseCriticJson(run.stdout || run.stderr || '', agentId, stage, passThreshold);
+  critique.sheetPath = sheet.sheetPath;
+  critique.visualHash = sheet.visualHash;
+  critique.duration = sheet.duration;
+  return critique;
+}
+
+module.exports = {
+  extractContactSheet,
+  buildCriticPrompt,
+  parseCriticJson,
+  runCliAgent,
+  critiqueStage,
+};

@@ -123,6 +123,15 @@ button.update-ready { background: rgba(52,211,153,.16); border-color: #34D399; c
 .program-video, .program-gl { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; z-index: 0; transition: transform .04s linear; }
 .program-video[hidden], .program-gl[hidden] { display: none; }
 .viewer-fx-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.viewer-overlays { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.program-overlay-video, .program-overlay-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: transparent; pointer-events: none; transition: transform .04s linear; }
+.program-overlay-video[hidden], .program-overlay-image[hidden] { display: none; }
+.viewer-status-overlay { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 999px; background: rgba(11, 17, 32, 0.86); border: 1px solid rgba(56, 189, 248, 0.45); color: #f8fafc; font-size: 13px; font-weight: 500; backdrop-filter: blur(8px); max-width: 85%; text-align: center; }
+.viewer-status-overlay[hidden] { display: none; }
+.viewer-status-overlay.is-error { border-color: rgba(244, 63, 94, 0.75); color: #fecdd3; }
+.viewer-spinner { width: 15px; height: 15px; border-radius: 50%; border: 2px solid rgba(56, 189, 248, 0.28); border-top-color: #38bdf8; animation: viewer-spin 0.8s linear infinite; flex-shrink: 0; }
+.viewer-spinner[hidden] { display: none; }
+@keyframes viewer-spin { to { transform: rotate(360deg); } }
 .viewer-export-matte { position: absolute; inset: 0; z-index: 2; pointer-events: none; border: 1.5px solid rgba(255, 255, 255, 0.94); box-shadow: 0 0 0 9999px rgba(4, 4, 8, 0.80), inset 0 0 0 1px rgba(255, 255, 255, 0.14); border-radius: 1px; }
 .viewer-aspect-tag { position: absolute; top: -18px; right: 0; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: rgba(236, 236, 242, 0.78); background: rgba(12, 12, 18, 0.78); padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
 .viewer-stage.eyedropper-on { cursor: crosshair; outline: 2px solid var(--accent2); outline-offset: -2px; }
@@ -2507,3 +2516,19 @@ button.update-ready { background: rgba(52,211,153,.16); border-color: #34D399; c
 .set3d-fly-hud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; background: rgba(15,23,42,.86); border: 1px solid #60a5fa; color: #eff6ff; font-size: 11.5px; font-weight: 600; padding: 5px 12px; border-radius: 999px; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
 .danger-mini { background: rgba(239,68,68,.18); border: 1px solid rgba(239,68,68,.45); color: #fecaca; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
 .danger-mini:hover { background: rgba(239,68,68,.35); }
+
+/* ---------- Progressive Testing Phase & Shazam Shot Memory UI ---------- */
+.tm-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; background: #181a21; border: 1px solid #2d303d; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 11.5px; }
+.tm-controls label { display: flex; flex-direction: column; gap: 3px; color: #cbd5e1; }
+.tm-controls .tm-chk { flex-direction: row; align-items: center; gap: 5px; padding-bottom: 4px; }
+.tm-live-feed { max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.tm-feed-row { background: #14161d; border: 1px solid #2b2e3c; border-radius: 6px; padding: 6px 8px; font-size: 11px; color: #e2e8f0; }
+.tm-split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; }
+.tm-box { background: #161820; border: 1px solid #2b2d3a; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.tm-box-hdr { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #f1f5f9; }
+.tm-list { max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
+.tm-item { background: #1d202a; border: 1px solid #2f3344; border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+.tm-item.off { opacity: 0.45; }
+.tm-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
+.tm-item-body { font-size: 11.5px; color: #cbd5e1; line-height: 1.35; }
+.tm-tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(139,92,246,.22); border: 1px solid #8b5cf6; color: #ede9fe; }

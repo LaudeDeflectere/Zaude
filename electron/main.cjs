@@ -35,7 +35,14 @@ const videoAnalyzer = require('./video-analyzer.cjs');
 const videoOutpaint = require('./video-outpaint.cjs');
 const qualityShowcase = require('./quality-showcase.cjs');
 const projectScriptExport = require('./project-script-export.cjs');
+const shotMemory = require('./shot-memory.cjs');
+const shotCritic = require('./shot-critic.cjs');
+const testingRunner = require('./testing-runner.cjs');
 const audioTts = require('./audio-tts.cjs');
+const { appendGenerationRecord } = require('./generation-log.cjs');
+const { prepareDialogueShot, startDialogueRender } = require('./dialogue-render.cjs');
+const dialogueTranscriber = require('./dialogue-transcriber.cjs');
+const { renderLightingReference } = require('./lighting-reference.cjs');
 const aiChat = require('./ai-chat.cjs');
 const render = require('./render.cjs');
 const updater = require('./updater.cjs');
@@ -338,6 +345,33 @@ function projectFolders() {
 }
 
 function registerAiHandlers() {
+  const recordGeneration = (data) => appendGenerationRecord(
+    path.join(app.getPath('userData'), 'generation-history.jsonl'), data,
+  ).catch(() => console.warn('Zaude could not write its generation history.'));
+
+  function beginGenerationRecord(jobId, request) {
+    const started = Date.now();
+    const recordedStart = recordGeneration({ event: 'start', jobId, request });
+    return (result) => recordedStart.then(() => recordGeneration({
+      event: 'end', jobId, request, result, durationMs: Date.now() - started,
+    })).then(() => result);
+  }
+
+  function logJob(jobId, request, start) {
+    const finish = beginGenerationRecord(jobId, request);
+    let runner;
+    try {
+      runner = start();
+    } catch {
+      runner = {
+        promise: Promise.resolve({ ok: false, error: 'The renderer could not start.' }),
+        cancel() {},
+      };
+    }
+    const promise = runner.promise.catch(() => ({ ok: false, error: 'The renderer failed unexpectedly.' })).then(finish);
+    return { promise, cancel: () => runner.cancel() };
+  }
+
   ipcMain.handle('ai:settings:get', () => loadSettings());
 
   ipcMain.handle('ai:settings:set', (_e, input) => {
@@ -359,19 +393,21 @@ function registerAiHandlers() {
     const send = (payload) => {
       if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...payload });
     };
-    const job = textToVideo.runTextToVideo({
+    const request = { ...checked.value, mode: 'text-render', backend: 'remote', fps: 24 };
+    const job = logJob(id, request, () => textToVideo.runTextToVideo({
       mannimmateDir: settings.mannimmateDir,
       python: settings.python,
-      request: checked.value,
+      request,
       promptDir: path.join(app.getPath('userData'), 'ai-prompts'),
       outDir: settings.outDir,
       onEvent: send,
-    });
+    }));
     activeJob = { id, cancel: job.cancel };
     job.promise.then((result) => {
       activeJob = null;
       if (result.ok) send({ type: 'done', path: result.path });
       else send({ type: result.cancelled ? 'cancelled' : 'error', message: result.error });
+      pumpJobQueue();
     });
     return { ok: true, id };
   });
@@ -392,17 +428,23 @@ function registerAiHandlers() {
     });
   }
 
-  let lastCompletedShot = { latent: '', path: '', quality: '' };
+  let lastCompletedShot = { id: '', latent: '', path: '', quality: '' };
   let pumpingQueue = false;
 
   async function pumpJobQueue() {
     if (activeJob || pumpingQueue || !jobQueue.length) return;
     pumpingQueue = true;
     const next = jobQueue.shift();
-    const { id, mannimmateDir, settings, send, estSec } = next;
+    const { id, mannimmateDir, settings, send, estSec, preparedDialogue } = next;
     let input = next.input;
     let job = null;
+    let finish;
     try {
+    if (input.continuationFrom && input.continuationFrom !== lastCompletedShot.id) {
+      send({ type: 'error', message: 'The preceding shot did not finish successfully. Render it before continuing.' });
+      queueMicrotask(() => { pumpJobQueue(); broadcastQueueStatus(); });
+      return;
+    }
     // Auto-chain Multi-Shot `mode: continue` shots to the just-finished previous shot's latent / video!
     if (
       input && input.mode === 'refmod' && input.refmodMode === 'continue'
@@ -432,7 +474,32 @@ function registerAiHandlers() {
         send({ ...ev, ...extra });
       }
     };
-    if (useEsrgan) {
+    if (!preparedDialogue) finish = beginGenerationRecord(id, input);
+    if (preparedDialogue) {
+      const ttsPython = path.join(path.dirname(mannimmateDir), 'qwen3-tts', '.venv', 'bin', 'python');
+      const python = process.env.ZAUDE_ASR_PYTHON || (fs.existsSync(ttsPython) ? ttsPython : settings.python);
+      job = startDialogueRender({
+        request: input,
+        prepared: preparedDialogue,
+        checkTranscriber: (options) => dialogueTranscriber.checkTranscriber({ python, ...options }),
+        transcribe: (options) => dialogueTranscriber.transcribeDialogue({ python, language: null, ...options }),
+        probeVideo: project.probeFile,
+        render: (request, attempt) => logJob(`${id}-${attempt}`, request, () => mannimmate.runJob({
+          mannimmateDir,
+          python: settings.python,
+          request,
+          promptDir: path.join(app.getPath('userData'), 'ai-prompts'),
+          previewDir: previewRoot(),
+          jobId: `${id}-${attempt}`,
+          outDir: settings.outDir,
+          onEvent: onEv,
+        })),
+        onProgress: (label) => onEv({ type: 'progress', label }),
+        onInspection: (result, request, attempt) => recordGeneration({
+          event: 'inspection', jobId: `${id}-${attempt}`, request, result,
+        }),
+      });
+    } else if (useEsrgan) {
       job = upscaleLib.runEsrganUpscale({
         videoPath: input.video,
         outDir: settings.outDir,
@@ -582,13 +649,20 @@ function registerAiHandlers() {
     }
     activeJob = { id, backend: (input && input.backend) || 'remote', cancel: job.cancel, send, estSec, remainingEta: estSec };
     broadcastQueueStatus();
+    } catch {
+      if (finish) await finish({ ok: false });
+      send({ type: 'error', message: 'The renderer could not start.' });
+      queueMicrotask(() => { pumpJobQueue(); broadcastQueueStatus(); });
+      return;
     } finally {
       pumpingQueue = false;
     }
     if (!job) return;
-    job.promise.then((result) => {
-      activeJob = null;
+    job.promise.catch(() => ({ ok: false, error: 'The render or dialogue verification failed unexpectedly.' }))
+      .then(finish)
+      .then(async (result) => {
       if (result.ok) {
+        const clip = result.clip || (input.shotNumber && result.path ? await project.probeFile(result.path) : null);
         let latentLabel = null;
         if (result.latent) {
           latentLabel = latentsLib.formatLatentLabel({
@@ -601,6 +675,7 @@ function registerAiHandlers() {
         if (result.path) pickedMediaDirs.add(path.dirname(result.path));
         if (result.latent || result.path) {
           lastCompletedShot = {
+            id,
             latent: result.latent || '',
             path: result.path || '',
             quality: String((input && (input.quality || input.resolution)) || ''),
@@ -614,11 +689,18 @@ function registerAiHandlers() {
           latent: result.latent || null,
           latentLabel,
           dryRun: Boolean(result.dryRun),
+          duration: result.dialogue ? clip?.videoDuration : clip?.duration,
+          hasAudio: clip?.hasAudio,
+          dialogue: result.dialogue,
           code: result.code,
         });
       } else {
-        send({ type: result.cancelled ? 'cancelled' : 'error', replaceClipId: (input && input.replaceClipId) || null, message: result.error, code: result.code });
+        send({ type: result.cancelled ? 'cancelled' : 'error', replaceClipId: (input && input.replaceClipId) || null, message: result.error, code: result.code, dialogue: result.dialogue });
       }
+    }).catch(() => {
+      send({ type: 'error', message: 'Failed to finalize the rendered shot.' });
+    }).finally(() => {
+      activeJob = null;
       pumpJobQueue();
       broadcastQueueStatus();
     });
@@ -691,6 +773,115 @@ function registerAiHandlers() {
 
   ipcMain.handle('ai:refmods:delete', (_e, { slug } = {}) => {
     return refmodsLib.deleteRefMod(refmodsRoot(), { slug });
+  });
+
+  let activeTestAbort = null;
+
+  ipcMain.handle('ai:memory:list', () => {
+    return {
+      ok: true,
+      fingerprints: shotMemory.listFingerprints(ROOT, 200),
+      rules: shotMemory.loadRules(ROOT),
+      agents: shotMemory.loadAgentScores(ROOT),
+      systemPromptBlock: shotMemory.formatRulesForSystemPrompt(ROOT, 40),
+    };
+  });
+
+  ipcMain.handle('ai:memory:toggleRule', (_e, { ruleId, active } = {}) => {
+    return shotMemory.toggleRule(ROOT, ruleId, active);
+  });
+
+  ipcMain.handle('ai:memory:deleteRule', (_e, { ruleId } = {}) => {
+    return shotMemory.deleteRule(ROOT, ruleId);
+  });
+
+  ipcMain.handle('ai:memory:voteAgent', (_e, { agentId, agree } = {}) => {
+    return { ok: true, agent: shotMemory.recordHumanVote(ROOT, { agentId, agree }) };
+  });
+
+  ipcMain.handle('ai:memory:setAgentDisabled', (_e, { agentId, disabled } = {}) => {
+    return { ok: true, agent: shotMemory.setAgentDisabled(ROOT, agentId, disabled) };
+  });
+
+  ipcMain.handle('ai:memory:remake', (_e, { fingerprint } = {}) => {
+    if (!fingerprint) return { ok: false, error: 'Missing fingerprint' };
+    return { ok: true, request: shotMemory.remakeRequestFromFingerprint(fingerprint) };
+  });
+
+  ipcMain.handle('ai:testing:loadSalabin', () => {
+    const p = path.join(ROOT, 'scripts', 'salabin_story_test.txt');
+    if (!fs.existsSync(p)) return { ok: false, error: 'scripts/salabin_story_test.txt not found' };
+    const text = fs.readFileSync(p, 'utf8');
+    const parsed = scriptParser.parseMultiShotScript(text);
+    return { ok: parsed.ok, filePath: p, text, parsed };
+  });
+
+  ipcMain.handle('ai:testing:cancel', () => {
+    if (activeTestAbort) {
+      activeTestAbort.abort();
+      activeTestAbort = null;
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('ai:testing:run', async (event, opts = {}) => {
+    if (activeTestAbort) activeTestAbort.abort();
+    const controller = new AbortController();
+    activeTestAbort = controller;
+    const manniDir = opts.mannimmateDir || mannimmate.detectMannimmateDir(ROOT);
+    const outDir = path.join(ROOT, 'outputs', 'testing');
+    fs.mkdirSync(outDir, { recursive: true });
+
+    const renderShotFn = async (stageReq) => {
+      const t0 = Date.now();
+      const built = mannimmate.buildCommand(stageReq, { outDir });
+      if (!built.ok) return { ok: false, error: built.error };
+      const { spawn } = require('node:child_process');
+      const promptTmp = path.join(outDir, `prompt_${stageReq.shotNumber || 1}_${Date.now()}.txt`);
+      if (built.promptContent) fs.writeFileSync(promptTmp, built.promptContent, 'utf8');
+      const finalArgs = built.args.map((a) => (a === '<prompt.txt>' ? promptTmp : a));
+      const py = process.platform === 'win32' ? 'python' : 'python3';
+      const cli = path.join(manniDir, 'mannimmate_cli.py');
+      const res = await new Promise((resolve) => {
+        const child = spawn(py, [cli, ...finalArgs], { cwd: manniDir, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
+        let out = '';
+        child.stdout.on('data', (d) => { out += d.toString(); });
+        child.stderr.on('data', (d) => { out += d.toString(); });
+        child.on('close', (code) => resolve({ code, out }));
+        child.on('error', (err) => resolve({ code: 1, out: err.message }));
+      });
+      if (res.code !== 0) return { ok: false, error: res.out.slice(-400) };
+      const matches = res.out.match(/([/\w.\- :]+\.mp4)/g);
+      const videoPath = matches ? matches[matches.length - 1].trim() : null;
+      const renderSec = Math.round((Date.now() - t0) / 100) / 10;
+      return videoPath && fs.existsSync(videoPath)
+        ? { ok: true, videoPath, renderSec }
+        : { ok: false, error: 'Render succeeded but output mp4 path was not found in stdout.' };
+    };
+
+    try {
+      const result = await testingRunner.runProgressiveTestBatch({
+        appRoot: ROOT,
+        shots: Array.isArray(opts.shots) ? opts.shots : [],
+        criticMode: opts.criticMode || 'rotate',
+        passThreshold: Number(opts.passThreshold || 7.5),
+        maxRetries: Number(opts.maxRetries ?? 2),
+        enableStage1: opts.enableStage1 !== false,
+        enableStage2: opts.enableStage2 !== false,
+        renderShotFn,
+        onEvent: (ev) => {
+          try {
+            const payload = { ...ev };
+            if (payload.sheetPath) payload.sheetUrl = mediaUrlFor(payload.sheetPath);
+            event.sender.send('ai:testing:event', payload);
+          } catch { /* window closed */ }
+        },
+        signal: controller.signal,
+      });
+      return result;
+    } finally {
+      if (activeTestAbort === controller) activeTestAbort = null;
+    }
   });
 
   ipcMain.handle('ai:showcase:load', () => {
@@ -997,6 +1188,19 @@ function registerAiHandlers() {
     return { ok: true, angles: angles.slice(0, 24) };
   });
 
+  let lightingRenderActive = false;
+  ipcMain.handle('ai:renderLightingReference', async (_e, definition) => {
+    if (lightingRenderActive) return { ok: false, error: 'A lighting reference is already rendering.' };
+    lightingRenderActive = true;
+    try {
+      const directory = path.join(loadSettings().outDir || defaultOutDir(), 'set-snapshots');
+      const result = await renderLightingReference(definition, directory);
+      return result.ok ? { ...result, url: mediaUrlFor(result.path) } : result;
+    } finally {
+      lightingRenderActive = false;
+    }
+  });
+
   ipcMain.handle('ai:buildLocationRefMod', async (event, input = {}) => {
     const comfyLive = require('./comfy-live.cjs');
     const baseUrl = String((input && input.baseUrl) || '').trim() || comfyLive.comfyBaseUrl();
@@ -1107,6 +1311,9 @@ function registerAiHandlers() {
     const refmodFile = String(input.refmod || '').trim();
     const refmodName = String(input.refmodName || 'Speaker').trim();
     const built = audioTts.buildCadenceVoicePrompt({ text: dialogue, refmodName, delivery });
+    if (built.estimate.overLimit) {
+      return { ok: false, error: 'This take exceeds 15 seconds. Split it at a dialogue boundary.' };
+    }
     const seconds = built.seconds;
 
     const req = {
@@ -1149,7 +1356,8 @@ function registerAiHandlers() {
     }
     pickedMediaDirs.add(outDir);
     const dur = await lipsync.probeDuration(wavPath);
-    return { ok: true, path: wavPath, url: mediaUrlFor(wavPath), name: path.basename(wavPath), dur: dur || seconds };
+    if (!dur) return { ok: false, error: 'Could not measure the generated voice track.' };
+    return { ok: true, path: wavPath, url: mediaUrlFor(wavPath), name: path.basename(wavPath), dur };
   });
 
   // Voice Changer: transform a recorded/picked user voice clip into a Character RefMod's voice
@@ -1533,19 +1741,25 @@ function registerAiHandlers() {
     return { path: chosen, url: mediaUrlFor(chosen) };
   });
 
-  ipcMain.handle('ai:mannimmate:start', (event, input) => {
+  ipcMain.handle('ai:mannimmate:start', (event, input = {}) => {
+    if (!input || typeof input !== 'object') return { ok: false, error: 'A generation request is required.' };
+    const preparedDialogue = input.dialogueCheck ? prepareDialogueShot(input) : null;
+    if (preparedDialogue && !preparedDialogue.ok) return preparedDialogue;
     const settings = loadSettings();
     const mannimmateDir = String((input && input.mannimmateDir) || '').trim() || settings.mannimmateDir;
     if (mannimmateDir !== settings.mannimmateDir) {
       saveSettings({ ...settings, mannimmateDir });
     }
     const id = crypto.randomUUID();
+    const shotNumber = Number.isSafeInteger(input.shotNumber) && input.shotNumber > 0 ? input.shotNumber : null;
     const send = (payload) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...payload });
+      if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, shotNumber, ...payload });
     };
-    const estSec = mannimmate.estimateJobSeconds(input);
+    const estimatedRequest = preparedDialogue?.timing ? { ...input, seconds: preparedDialogue.timing.seconds } : input;
+    const estSec = mannimmate.estimateJobSeconds(estimatedRequest);
     const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
-    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec });
+    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec, preparedDialogue });
+    if (shotNumber) send({ type: 'scriptQueued' });
     pumpJobQueue();
     broadcastQueueStatus();
     return { ok: true, id, queuePos, etaSec: estSec };
@@ -1669,6 +1883,7 @@ function registerAiHandlers() {
       resolution: input.resolution,
       clips: input.clips,
       media: input.media,
+      set3d: input.set3d,
     });
   });
 
