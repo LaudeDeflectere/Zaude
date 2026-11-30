@@ -39,8 +39,14 @@ console.log(`[SALABIN] Running Progressive Testing Phase on ${shots.length} shot
 async function renderShotFn(stageReq) {
   const t0 = Date.now();
   const promptDir = path.join(OUT_DIR, 'prompts');
+  const pythonBin = process.platform === 'win32'
+    ? (fs.existsSync('C:\\Users\\WitzP\\AppData\\Local\\Programs\\Python\\Python311\\python.exe')
+        ? 'C:\\Users\\WitzP\\AppData\\Local\\Programs\\Python\\Python311\\python.exe'
+        : 'python')
+    : 'python3';
   const { promise } = mannimmate.runJob({
     mannimmateDir: MANNI_DIR,
+    python: pythonBin,
     request: stageReq,
     promptDir,
     outDir: OUT_DIR,
