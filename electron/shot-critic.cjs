@@ -9,7 +9,9 @@ const { spawn, spawnSync } = require('node:child_process');
 const aiChat = require('./ai-chat.cjs');
 const shotMemory = require('./shot-memory.cjs');
 
-// Extracts a compact labeled contact sheet JPG + a representative mid frame for dHash
+// Extracts a high-density contact sheet JPG + a sequential array of individual frame JPGs
+// (so critics can rate dynamic animation, transitions, parallax, and temporal consistency frame-by-frame)
+// + a representative mid frame for Shazam-style 64-bit dHash.
 function extractContactSheet(videoPath, { outDir, stage = 'framing', prefix = 'shot' } = {}) {
   if (!videoPath || !fs.existsSync(videoPath)) {
     return { ok: false, error: `Video not found: ${videoPath}` };
@@ -19,11 +21,15 @@ function extractContactSheet(videoPath, { outDir, stage = 'framing', prefix = 's
   const stamp = Date.now();
   const sheetPath = path.join(dir, `${prefix}_${stage}_${stamp}_sheet.jpg`);
   const midFramePath = path.join(dir, `${prefix}_${stage}_${stamp}_mid.jpg`);
+  const framesDir = path.join(dir, `${prefix}_${stage}_${stamp}_frames`);
+  fs.mkdirSync(framesDir, { recursive: true });
 
-  const tileMap = { framing: '3x1', motion: '3x2', final: '4x2' };
-  const framesMap = { framing: 3, motion: 6, final: 8 };
-  const tile = tileMap[stage] || '3x1';
-  const count = framesMap[stage] || 3;
+  const tileMap = { framing: '3x2', motion: '4x3', final: '4x3' };
+  const framesMap = { framing: 6, motion: 12, final: 12 };
+  const arrayCountMap = { framing: 6, motion: 8, final: 8 };
+  const tile = tileMap[stage] || '3x2';
+  const count = framesMap[stage] || 6;
+  const arrayCount = arrayCountMap[stage] || 6;
 
   // Probe duration to sample evenly across the clip
   const probe = spawnSync('ffprobe', [
@@ -39,6 +45,23 @@ function extractContactSheet(videoPath, { outDir, stage = 'framing', prefix = 's
     '-frames:v', '1', '-q:v', '4',
     sheetPath,
   ], { encoding: 'utf8' });
+
+  // Extract a sequential array of individual pictures for frame-by-frame dynamic motion inspection
+  const arrFps = (arrayCount / dur).toFixed(3);
+  spawnSync('ffmpeg', [
+    '-y', '-v', 'error',
+    '-i', videoPath,
+    '-vf', `fps=${arrFps},scale=512:-2`,
+    '-frames:v', String(arrayCount), '-q:v', '4',
+    path.join(framesDir, 'frame_%02d.jpg'),
+  ], { encoding: 'utf8' });
+
+  const framePaths = fs.existsSync(framesDir)
+    ? fs.readdirSync(framesDir)
+        .filter((f) => /^frame_\d+\.jpg$/i.test(f))
+        .sort()
+        .map((f) => path.join(framesDir, f))
+    : [];
 
   // Also extract a single mid frame for Shazam-style 64-bit dHash
   spawnSync('ffmpeg', [
@@ -57,17 +80,18 @@ function extractContactSheet(videoPath, { outDir, stage = 'framing', prefix = 's
   return {
     ok: fs.existsSync(sheetPath),
     sheetPath: fs.existsSync(sheetPath) ? sheetPath : null,
+    framePaths,
     midFramePath: fs.existsSync(midFramePath) ? midFramePath : null,
     visualHash,
     duration: dur,
   };
 }
 
-function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThreshold = 7.5 }) {
+function buildCriticPrompt({ stage, shot, sheetPath, framePaths = [], activeRules = [], passThreshold = 7.5 }) {
   const stageFocus = {
     framing: 'STAGE 1 (FEW-FRAME FRAMING CHECK): Focus strictly on composition, camera angle, character presence/count, likeness, room layout, and lighting. Ignore minor motion roughness because this is only ~6 frames.',
-    motion: 'STAGE 2 (1-2s MOTION CHECK): Focus on physical motion coherence, action timing, hand/face stability, and identity persistence across movement.',
-    final: 'STAGE 3 (FINAL PRODUCTION CHECK): Score full cinematic quality — framing, character likeness, motion smoothness, lighting/reflections, props, and prompt adherence.',
+    motion: 'STAGE 2 (1-2s MOTION CHECK): Inspect the sequential frame array chronologically from frame_01 to the last frame. Rate dynamic animation fluidity, hand/body transitions, background parallax direction, and identity persistence.',
+    final: 'STAGE 3 (FINAL PRODUCTION CHECK): Inspect both the 12-tile contact sheet and sequential frame array chronologically. Score full cinematic quality — framing, likeness, dynamic animation fluidity, background parallax, temporal consistency, lighting/reflections, props, and prompt adherence.',
   }[stage] || 'Score overall video frame quality.';
 
   const rulesBlock = activeRules.length
@@ -75,18 +99,24 @@ function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThres
     : '';
 
   const focusChecklist = [
-    'DEEP QUALITY CHECKLIST (catch subtle/obscure AI defects):',
-    '1. LIGHTING: Check light direction, warm vs cool color temperature motivation, rim lighting on hair/face, and contact shadows — flag flat, mismatched, or flickering lighting.',
-    '2. HELD OBJECTS & HAND CONTINUITY: Verify ONLY props belonging to THIS shot appear (zero leftover props from earlier scenes), held cleanly in the named hand without morphing, melting, or teleporting.',
-    '3. BACKGROUND PARALLAX & MOTION DIRECTION: When a character runs, walks, or moves forward, verify the background scrolls strictly OPPOSITE to their travel direction (correct parallax/optical flow) — flag any reverse-scrolling background, moonwalking, or contradictory camera/subject motion.',
-    '4. ART STYLE FIDELITY: Respect the native art style of the RefMods (e.g. 2D anime illustration if the RefMods are 2D anime) — do NOT penalize 2D anime RefMods for being 2D.',
+    'DEEP QUALITY CHECKLIST (catch subtle/obscure AI & dynamic animation defects):',
+    '1. DYNAMIC ANIMATION & TRANSITIONS: Compare consecutive sequential frames (frame_01 -> frame_02 -> ... -> last). Verify real fluid limb/body/camera progression — flag frozen/static poses, sudden hand/prop teleporting, or morphing joints.',
+    '2. BACKGROUND PARALLAX & MOTION DIRECTION: When a character runs, walks, or moves forward, verify the background scrolls strictly OPPOSITE to their travel direction (correct parallax/optical flow) — flag any reverse-scrolling background, moonwalking, or contradictory camera/subject motion.',
+    '3. LIGHTING: Check light direction, warm vs cool color temperature motivation, rim lighting on hair/face, and contact shadows — flag flat, mismatched, or flickering lighting across frames.',
+    '4. HELD OBJECTS & HAND CONTINUITY: Verify ONLY props belonging to THIS shot appear (zero leftover props from earlier scenes), held cleanly in the named hand without morphing, melting, or teleporting.',
+    '5. ART STYLE FIDELITY: Respect the native art style of the RefMods (e.g. 2D anime illustration if the RefMods are 2D anime) — do NOT penalize 2D anime RefMods for being 2D.',
   ].join('\n');
+
+  const frameListBlock = Array.isArray(framePaths) && framePaths.length
+    ? `Sequential animation frames in exact chronological order (${framePaths.length} pictures):\n${framePaths.map((p, idx) => `  [${idx + 1}] ${p}`).join('\n')}`
+    : '';
 
   return [
     'You are an expert AI Film Director & Visual QA Critic inside Zaude.',
     stageFocus,
     focusChecklist,
-    `Inspect the contact sheet image at this local path: ${sheetPath}`,
+    `Overview contact sheet image: ${sheetPath}`,
+    frameListBlock,
     `Pass threshold: ${passThreshold}/10.`,
     `Shot mode: ${shot.mode || 'refmod'} | Resolution: ${shot.resolution || 640}p | FPS: ${shot.fps || 24} | Duration: ${shot.seconds || 5}s`,
     `Cast RefMods: ${(shot.refmods || []).map((r) => `${r.name || r.file} (id=${r.identityStrength ?? 1})`).join(', ') || 'None'}`,
@@ -95,7 +125,7 @@ function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThres
     'Return ONLY a single valid JSON object wrapped in ```json ... ``` with this exact schema:',
     '```json',
     '{',
-    '  "scores": { "framing": 8, "identity": 8, "motion": 8, "lighting": 8, "promptAdherence": 8, "overall": 8.0 },',
+    '  "scores": { "framing": 8, "identity": 8, "motion": 8, "dynamicMotion": 8, "backgroundParallax": 8, "temporalConsistency": 8, "lighting": 8, "promptAdherence": 8, "overall": 8.0 },',
     '  "verdict": "pass" | "tweak_retry" | "fail",',
     '  "issues": ["concise issue #1 if any"],',
     '  "promptPatch": "improved full prompt if verdict is tweak_retry, else empty string",',
@@ -161,6 +191,9 @@ function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
     framing: clamp(s.framing),
     identity: clamp(s.identity),
     motion: clamp(s.motion),
+    dynamicMotion: s.dynamicMotion != null ? clamp(s.dynamicMotion) : clamp(s.motion),
+    backgroundParallax: s.backgroundParallax != null ? clamp(s.backgroundParallax) : clamp(s.motion),
+    temporalConsistency: s.temporalConsistency != null ? clamp(s.temporalConsistency) : clamp(s.identity),
     lighting: clamp(s.lighting),
     promptAdherence: clamp(s.promptAdherence),
     overall: s.overall != null
@@ -185,17 +218,21 @@ function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
   };
 }
 
-function runCliAgent(agentId, prompt, { cwd, sheetPath = null, timeoutMs = 120000 } = {}) {
+function runCliAgent(agentId, prompt, { cwd, sheetPath = null, framePaths = [], timeoutMs = 120000 } = {}) {
   const cmd = aiChat.buildCliCommand({ provider: agentId, prompt });
   if (!cmd) return Promise.resolve({ ok: false, error: `Unknown critic agent: ${agentId}`, stdout: '' });
   const args = [...cmd.args];
-  if (sheetPath) {
+  const images = (Array.isArray(framePaths) && framePaths.length)
+    ? framePaths.slice(0, 8)
+    : (sheetPath ? [sheetPath] : []);
+  if (images.length) {
     if (agentId === 'codex') {
-      // Insert `-i <sheetPath> --` right before the final prompt argument (since -i is variadic)
-      args.splice(args.length - 1, 0, '-i', sheetPath, '--');
+      // Pass the entire sequential frame array via Codex's variadic `-i <f1> <f2> ... --` flag
+      args.splice(args.length - 1, 0, '-i', ...images, '--');
     } else if (agentId === 'opencode') {
-      // Insert `-f <sheetPath>` right before the final message argument
-      args.splice(args.length - 1, 0, '-f', sheetPath);
+      const fArgs = [];
+      for (const img of images) fArgs.push('-f', img);
+      args.splice(args.length - 1, 0, ...fArgs);
     }
   }
   return new Promise((resolve) => {
@@ -240,10 +277,11 @@ async function critiqueStage({ appRoot, agentId = 'claude', stage = 'framing', s
     castCount: (shot.refmods || []).length,
     limit: 6,
   });
-  const prompt = buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, activeRules, passThreshold });
-  const run = await cliRunner(agentId, prompt, { cwd, sheetPath: sheet.sheetPath });
+  const prompt = buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, framePaths: sheet.framePaths || [], activeRules, passThreshold });
+  const run = await cliRunner(agentId, prompt, { cwd, sheetPath: sheet.sheetPath, framePaths: sheet.framePaths || [] });
   const critique = parseCriticJson(run.stdout || run.stderr || '', agentId, stage, passThreshold);
   critique.sheetPath = sheet.sheetPath;
+  critique.framePaths = sheet.framePaths || [];
   critique.visualHash = sheet.visualHash;
   critique.duration = sheet.duration;
   return critique;

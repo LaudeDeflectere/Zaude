@@ -158,3 +158,27 @@ test('parseCriticJson parses Codex output cleanly even when Codex echoes JSON tw
   assert.equal(parsed.overall, 8.0);
   assert.equal(parsed.verdict, 'pass');
 });
+
+test('buildCriticPrompt includes sequential framePaths array and parses dynamic animation sub-scores', () => {
+  const prompt = shotCritic.buildCriticPrompt({
+    stage: 'motion',
+    shot: { mode: 'refmod', resolution: 480, fps: 12, seconds: 2, prompt: 'Sprint through pine forest.' },
+    sheetPath: '/tmp/sheet.jpg',
+    framePaths: ['/tmp/f1.jpg', '/tmp/f2.jpg', '/tmp/f3.jpg'],
+  });
+  assert.match(prompt, /Sequential animation frames in exact chronological order \(3 pictures\)/);
+  assert.match(prompt, /dynamicMotion/);
+  assert.match(prompt, /backgroundParallax/);
+  assert.match(prompt, /temporalConsistency/);
+
+  const parsed = shotCritic.parseCriticJson(
+    '```json\n{"scores":{"framing":8,"identity":8,"motion":7,"dynamicMotion":9,"backgroundParallax":6,"temporalConsistency":8,"lighting":8,"promptAdherence":8,"overall":7.8},"verdict":"pass","issues":[]}\n```',
+    'codex',
+    'motion',
+    7.5,
+  );
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.scores.dynamicMotion, 9);
+  assert.equal(parsed.scores.backgroundParallax, 6);
+  assert.equal(parsed.scores.temporalConsistency, 8);
+});
