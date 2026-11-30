@@ -11,8 +11,10 @@ zaude_cast:
 - <Subject 7>: refmod=salabin\salabin_sarah_child | name=Young Sarah | identity=1.0 | voice=0.0
 - <Subject 8>: refmod=salabin\salabin_blonde_girl_unnamed | name=Blonde Girl | identity=1.0 | voice=0.0
 
+# Style lock: 2D anime cinematic illustration style strictly matching the Salabin RefMods; clean linework, rich atmospheric lighting, no garbled text on walls or clothing.
+
 subject_definitions:
-<Subject 1> is Sebastian from RefMod (salabin\salabin_sebastian_present_visual_pilot): 185cm neatly groomed young man, wearing smart evening shirt and dark jacket, holding a bouquet of flowers and a box of chocolates.
+<Subject 1> is Sebastian from RefMod (salabin\salabin_sebastian_present_visual_pilot): 185cm neatly groomed young man, wearing smart evening shirt and dark jacket.
 <Subject 2> is Sarah from RefMod (salabin\salabin_sarah_present): warm, athletic, intelligent young woman in cozy casual evening wear.
 <Subject 3> is Konrad from RefMod (salabin\salabin_konrad): broad-shouldered imposing father (180cm, strong aura), sturdy build, stern protective gaze.
 <Subject 4> is Katerina from RefMod (salabin\salabin_katerina): warm, welcoming mother in a tidy home sweater.
