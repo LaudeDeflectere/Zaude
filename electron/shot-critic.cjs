@@ -97,13 +97,41 @@ function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThres
   ].join('\n');
 }
 
+function extractLastJsonObject(txt) {
+  const fencedAll = [...txt.matchAll(/```json\s*([\s\S]*?)```/gi)];
+  for (let i = fencedAll.length - 1; i >= 0; i--) {
+    try { return JSON.parse(fencedAll[i][1].trim()); } catch { /* try previous */ }
+  }
+  // Scan backwards for balanced JSON objects containing "scores" (handles CLIs like Codex that echo output twice)
+  for (let end = txt.lastIndexOf('}'); end >= 0; end = txt.lastIndexOf('}', end - 1)) {
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let i = end; i >= 0; i--) {
+      const ch = txt[i];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\') { esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (inStr) continue;
+      if (ch === '}') depth++;
+      else if (ch === '{') {
+        depth--;
+        if (depth === 0) {
+          const candidate = txt.slice(i, end + 1);
+          if (candidate.includes('"scores"')) {
+            try { return JSON.parse(candidate); } catch { /* keep scanning */ }
+          }
+          break;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
   const txt = String(rawText || '');
-  const fenced = txt.match(/```json\s*([\s\S]*?)```/i) || txt.match(/(\{[\s\S]*"scores"[\s\S]*\})/);
-  let parsed = null;
-  if (fenced) {
-    try { parsed = JSON.parse(fenced[1].trim()); } catch { /* fallback below */ }
-  }
+  const parsed = extractLastJsonObject(txt);
   if (!parsed || typeof parsed !== 'object') {
     return {
       ok: false,

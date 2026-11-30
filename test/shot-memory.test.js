@@ -144,3 +144,17 @@ test('Salabin complete story script parses cleanly with all 8 Salabin RefMods ma
   assert.ok(parsed.shots.some((s) => s.refmods.some((r) => /salabin_masked_man/.test(r.file))));
   assert.ok(parsed.shots.some((s) => s.refmods.some((r) => /salabin_blonde_girl_unnamed/.test(r.file))));
 });
+
+test('parseCriticJson parses Codex output cleanly even when Codex echoes JSON twice around token summary', () => {
+  const doubled = [
+    'codex',
+    '{"scores":{"framing":8,"identity":9,"motion":7,"lighting":8,"promptAdherence":8,"overall":8.0},"verdict":"pass","issues":[]}',
+    'tokens used',
+    '11,234',
+    '{"scores":{"framing":8,"identity":9,"motion":7,"lighting":8,"promptAdherence":8,"overall":8.0},"verdict":"pass","issues":[]}',
+  ].join('\n');
+  const parsed = shotCritic.parseCriticJson(doubled, 'codex', 'framing', 7.5);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.overall, 8.0);
+  assert.equal(parsed.verdict, 'pass');
+});
