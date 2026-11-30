@@ -235,8 +235,17 @@ function runCliAgent(agentId, prompt, { cwd, sheetPath = null, framePaths = [], 
       args.splice(args.length - 1, 0, ...fArgs);
     }
   }
+  let spawnBin = cmd.bin;
+  let spawnArgs = args;
+  if (process.platform === 'win32' && agentId === 'codex') {
+    const codexJs = path.join(path.dirname(process.execPath), 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (fs.existsSync(codexJs)) {
+      spawnBin = process.execPath;
+      spawnArgs = [codexJs, ...args];
+    }
+  }
   return new Promise((resolve) => {
-    const child = spawn(cmd.bin, args, {
+    const child = spawn(spawnBin, spawnArgs, {
       cwd: cwd || process.cwd(),
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe'],
