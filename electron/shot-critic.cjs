@@ -148,11 +148,21 @@ function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
   };
 }
 
-function runCliAgent(agentId, prompt, { cwd, timeoutMs = 90000 } = {}) {
+function runCliAgent(agentId, prompt, { cwd, sheetPath = null, timeoutMs = 120000 } = {}) {
   const cmd = aiChat.buildCliCommand({ provider: agentId, prompt });
   if (!cmd) return Promise.resolve({ ok: false, error: `Unknown critic agent: ${agentId}`, stdout: '' });
+  const args = [...cmd.args];
+  if (sheetPath) {
+    if (agentId === 'codex') {
+      // Insert `-i <sheetPath>` right before the final prompt argument
+      args.splice(args.length - 1, 0, '-i', sheetPath);
+    } else if (agentId === 'opencode') {
+      // Insert `-f <sheetPath>` right before the final message argument
+      args.splice(args.length - 1, 0, '-f', sheetPath);
+    }
+  }
   return new Promise((resolve) => {
-    const child = spawn(cmd.bin, cmd.args, {
+    const child = spawn(cmd.bin, args, {
       cwd: cwd || process.cwd(),
       env: process.env,
       windowsHide: true,
@@ -193,7 +203,7 @@ async function critiqueStage({ appRoot, agentId = 'claude', stage = 'framing', s
     limit: 6,
   });
   const prompt = buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, activeRules, passThreshold });
-  const run = await cliRunner(agentId, prompt, { cwd });
+  const run = await cliRunner(agentId, prompt, { cwd, sheetPath: sheet.sheetPath });
   const critique = parseCriticJson(run.stdout || run.stderr || '', agentId, stage, passThreshold);
   critique.sheetPath = sheet.sheetPath;
   critique.visualHash = sheet.visualHash;
