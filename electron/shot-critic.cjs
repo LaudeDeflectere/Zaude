@@ -74,9 +74,18 @@ function buildCriticPrompt({ stage, shot, sheetPath, activeRules = [], passThres
     ? `\nACTIVE MEMORY RULES ALREADY KNOWN:\n${activeRules.map((r) => `- [${r.category}] ${r.fix}`).join('\n')}\n`
     : '';
 
+  const focusChecklist = [
+    'DEEP QUALITY CHECKLIST (catch subtle/obscure AI defects):',
+    '1. LIGHTING: Check light direction, warm vs cool color temperature motivation, rim lighting on hair/face, and contact shadows — flag flat, mismatched, or flickering lighting.',
+    '2. HELD OBJECTS & HAND CONTINUITY: Verify ONLY props belonging to THIS shot appear (zero leftover props from earlier scenes), held cleanly in the named hand without morphing, melting, or teleporting.',
+    '3. BACKGROUND PARALLAX & MOTION DIRECTION: When a character runs, walks, or moves forward, verify the background scrolls strictly OPPOSITE to their travel direction (correct parallax/optical flow) — flag any reverse-scrolling background, moonwalking, or contradictory camera/subject motion.',
+    '4. ART STYLE FIDELITY: Respect the native art style of the RefMods (e.g. 2D anime illustration if the RefMods are 2D anime) — do NOT penalize 2D anime RefMods for being 2D.',
+  ].join('\n');
+
   return [
     'You are an expert AI Film Director & Visual QA Critic inside Zaude.',
     stageFocus,
+    focusChecklist,
     `Inspect the contact sheet image at this local path: ${sheetPath}`,
     `Pass threshold: ${passThreshold}/10.`,
     `Shot mode: ${shot.mode || 'refmod'} | Resolution: ${shot.resolution || 640}p | FPS: ${shot.fps || 24} | Duration: ${shot.seconds || 5}s`,
@@ -193,6 +202,7 @@ function runCliAgent(agentId, prompt, { cwd, sheetPath = null, timeoutMs = 12000
     const child = spawn(cmd.bin, args, {
       cwd: cwd || process.cwd(),
       env: process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
     let stdout = '';

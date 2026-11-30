@@ -11,12 +11,13 @@ const shotMemory = require('../electron/shot-memory.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const MANNI_DIR = path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate');
-const OUT_DIR = path.join(ROOT, 'outputs', 'testing', 'salabin');
-fs.mkdirSync(OUT_DIR, { recursive: true });
-
 const args = process.argv.slice(2);
 const maxShotsArg = args.find((a) => a.startsWith('--max='));
 const startAtArg = args.find((a) => a.startsWith('--start='));
+const outNameArg = args.find((a) => a.startsWith('--out='));
+const outName = outNameArg ? outNameArg.split('=')[1].replace(/[^a-zA-Z0-9_-]/g, '') : 'salabin';
+const OUT_DIR = path.join(ROOT, 'outputs', 'testing', outName);
+fs.mkdirSync(OUT_DIR, { recursive: true });
 const startAt = startAtArg ? Math.max(1, Number(startAtArg.split('=')[1]) || 1) : 1;
 const maxShots = maxShotsArg ? Math.max(1, Number(maxShotsArg.split('=')[1]) || 21) : 21;
 
