@@ -154,8 +154,8 @@ function runCliAgent(agentId, prompt, { cwd, sheetPath = null, timeoutMs = 12000
   const args = [...cmd.args];
   if (sheetPath) {
     if (agentId === 'codex') {
-      // Insert `-i <sheetPath>` right before the final prompt argument
-      args.splice(args.length - 1, 0, '-i', sheetPath);
+      // Insert `-i <sheetPath> --` right before the final prompt argument (since -i is variadic)
+      args.splice(args.length - 1, 0, '-i', sheetPath, '--');
     } else if (agentId === 'opencode') {
       // Insert `-f <sheetPath>` right before the final message argument
       args.splice(args.length - 1, 0, '-f', sheetPath);
