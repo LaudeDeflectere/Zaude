@@ -10,11 +10,16 @@ const testingRunner = require('../electron/testing-runner.cjs');
 const shotMemory = require('../electron/shot-memory.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
-const MANNI_DIR = path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate');
 const args = process.argv.slice(2);
 const maxShotsArg = args.find((a) => a.startsWith('--max='));
 const startAtArg = args.find((a) => a.startsWith('--start='));
 const outNameArg = args.find((a) => a.startsWith('--out='));
+const manniArg = args.find((a) => a.startsWith('--manni-dir='));
+const MANNI_DIR = manniArg
+  ? manniArg.split('=')[1]
+  : (process.platform === 'win32'
+      ? 'E:\\AI-Workspace\\SAUDE\\mannimmate'
+      : path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate'));
 const outName = outNameArg ? outNameArg.split('=')[1].replace(/[^a-zA-Z0-9_-]/g, '') : 'salabin';
 const OUT_DIR = path.join(ROOT, 'outputs', 'testing', outName);
 fs.mkdirSync(OUT_DIR, { recursive: true });
