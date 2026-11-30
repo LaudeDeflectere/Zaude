@@ -6,6 +6,9 @@
 import * as THREE from './vendor/three/three.module.min.js';
 import { OrbitControls } from './vendor/three/OrbitControls.js';
 import { GLTFLoader } from './vendor/three/GLTFLoader.js';
+import { validSetState } from './set3d-state.js';
+import { buildLightingReference } from './lighting-reference.js';
+import { inspectBlocking } from './set3d-blocking.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -99,6 +102,7 @@ function buildStarterBilliardBarScene() {
     group.add(shade);
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), bulbMat);
     bulb.position.set(x, y - 0.1, z);
+    bulb.userData.previewOnly = true;
     group.add(bulb);
     const pt = new THREE.PointLight(0xffb45c, 4.5, 9.5, 1.4);
     pt.position.set(x, y - 0.22, z);
@@ -158,54 +162,265 @@ function buildEmptyRoomScene() {
   return group;
 }
 
+// Complete architectural 3D set of the Zuse Family House at night:
+// Porch + Front Door -> Entry Foyer & Stairs (solid warm hallway wall behind Konrad, NO impossible window!)
+// -> Warm Kitchen -> Dining Room (table + angled wall mirror + pitch-dark night window)
+// -> Upstairs Hallway & Sarah's Bedroom (anime poster frames + vanity desk + bed)
+function buildZuseFamilyHouseScene() {
+  const group = new THREE.Group();
+  group.name = 'ZuseFamilyHouse_Night';
+
+  const matFloorWood = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.72 });
+  const matPorch = new THREE.MeshStandardMaterial({ color: 0x2a2625, roughness: 0.88 });
+  const matWallWarm = new THREE.MeshStandardMaterial({ color: 0x42362e, roughness: 0.85 });
+  const matWallBed = new THREE.MeshStandardMaterial({ color: 0x282d3b, roughness: 0.85 });
+  const matWoodDark = new THREE.MeshStandardMaterial({ color: 0x3a2315, roughness: 0.65 });
+  const matWoodMid = new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.68 });
+  const matNightGlass = new THREE.MeshStandardMaterial({ color: 0x050812, emissive: 0x060b18, emissiveIntensity: 0.4, roughness: 0.12, metalness: 0.6 });
+  const matMirror = new THREE.MeshStandardMaterial({ color: 0x8ea6c4, roughness: 0.08, metalness: 0.92 });
+  const matDoorbell = new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb703, emissiveIntensity: 2.2 });
+  const matLamp = new THREE.MeshBasicMaterial({ color: 0xffcf86 });
+
+  // Ground floor slab (Porch z: +4..+7, Foyer/Kitchen/Dining z: -5..+4)
+  const mainFloor = new THREE.Mesh(new THREE.BoxGeometry(16, 0.16, 10), matFloorWood);
+  mainFloor.position.set(0, -0.08, -0.5);
+  group.add(mainFloor);
+
+  const porchDeck = new THREE.Mesh(new THREE.BoxGeometry(6, 0.16, 3.2), matPorch);
+  porchDeck.position.set(-4, -0.1, 6.0);
+  group.add(porchDeck);
+
+  // Exterior front wall (z = +4.4) with wooden front door opening at x = -4
+  const frontWallLeft = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.6, 0.22), matWallWarm);
+  frontWallLeft.position.set(-6.4, 1.8, 4.4);
+  group.add(frontWallLeft);
+  const frontWallRight = new THREE.Mesh(new THREE.BoxGeometry(11.0, 3.6, 0.22), matWallWarm);
+  frontWallRight.position.set(2.5, 1.8, 4.4);
+  group.add(frontWallRight);
+  const doorHeader = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.22), matWallWarm);
+  doorHeader.position.set(-4.0, 3.05, 4.4);
+  group.add(doorHeader);
+
+  // Open wooden front door (hinged inward so foyer is visible, warm solid hallway wall behind Konrad!)
+  const frontDoor = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.35, 0.08), matWoodDark);
+  frontDoor.position.set(-4.65, 1.18, 3.85);
+  frontDoor.rotation.y = 1.05;
+  group.add(frontDoor);
+
+  // Glowing porch doorbell + warm amber porch sconce
+  const bell = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.04), matDoorbell);
+  bell.position.set(-3.25, 1.32, 4.54);
+  group.add(bell);
+  const sconceBulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 12), matLamp);
+  sconceBulb.position.set(-3.25, 2.15, 4.65);
+  group.add(sconceBulb);
+  const porchLight = new THREE.PointLight(0xffb45c, 4.5, 8.5, 1.4);
+  porchLight.position.set(-3.25, 2.1, 4.85);
+  group.add(porchLight);
+
+  // Solid warm interior back wall (z = -5.4) — NO impossible daylight window behind Konrad!
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 3.6, 0.22), matWallWarm);
+  backWall.position.set(0, 1.8, -5.4);
+  group.add(backWall);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 10), matWallWarm);
+  leftWall.position.set(-8.0, 1.8, -0.5);
+  group.add(leftWall);
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 10), matWallWarm);
+  rightWall.position.set(8.0, 1.8, -0.5);
+  group.add(rightWall);
+
+  // Entry Foyer Wooden Staircase (left-back, climbing up to 2nd floor)
+  for (let i = 0; i < 10; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 0.36), matWoodMid);
+    step.position.set(-6.5, 0.11 + i * 0.24, 1.6 - i * 0.38);
+    group.add(step);
+  }
+  const foyerLight = new THREE.PointLight(0xffcb8c, 4.0, 9.0, 1.3);
+  foyerLight.position.set(-4.0, 3.1, 2.0);
+  group.add(foyerLight);
+
+  // Warm Kitchen (center-back, x: -2.2..+2.2, z: -5.2..-1.8)
+  const kitchenCounter = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.92, 0.78), matWoodMid);
+  kitchenCounter.position.set(0.0, 0.46, -4.8);
+  group.add(kitchenCounter);
+  const upperCab = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.75, 0.42), matWoodDark);
+  upperCab.position.set(0.0, 2.35, -5.05);
+  group.add(upperCab);
+  const kitchenLight = new THREE.PointLight(0xffd299, 4.5, 9.5, 1.3);
+  kitchenLight.position.set(0.0, 3.1, -3.2);
+  group.add(kitchenLight);
+
+  // Dining Room (right side, x: +3.0..+7.5, z: -4.2..+2.8)
+  const diningTable = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.78, 1.25), matWoodDark);
+  diningTable.position.set(4.8, 0.39, -0.6);
+  group.add(diningTable);
+  // Framed wall mirror on back wall (x = 4.8, z = -5.22) reflecting the pitch-dark night window on right wall
+  const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.1, 0.08), matWoodDark);
+  mirrorFrame.position.set(4.8, 1.75, -5.24);
+  group.add(mirrorFrame);
+  const mirrorGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.34, 0.94), matMirror);
+  mirrorGlass.position.set(4.8, 1.75, -5.19);
+  group.add(mirrorGlass);
+  // Pitch-dark Night Window on right exterior wall (x = 7.86, z = -0.6) — NO daylight!
+  const nightWindow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 2.2), matNightGlass);
+  nightWindow.position.set(7.86, 1.7, -0.6);
+  group.add(nightWindow);
+  const diningLight = new THREE.PointLight(0xffc985, 4.8, 10.0, 1.3);
+  diningLight.position.set(4.8, 2.95, -0.6);
+  group.add(diningLight);
+
+  // Second-Floor Bedroom Nook (Sarah's Bedroom, elevated at y = 3.6, x: -7.5..-1.5, z: -5.2..+0.5)
+  const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.16, 6.0), matFloorWood);
+  bedFloor.position.set(-4.5, 3.6, -2.2);
+  group.add(bedFloor);
+  const bedBackWall = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.0, 0.2), matWallBed);
+  bedBackWall.position.set(-4.5, 5.1, -5.2);
+  group.add(bedBackWall);
+  const bedLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.0, 6.0), matWallBed);
+  bedLeftWall.position.set(-7.7, 5.1, -2.2);
+  group.add(bedLeftWall);
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 2.1), new THREE.MeshStandardMaterial({ color: 0x3b4d71, roughness: 0.85 }));
+  bed.position.set(-6.5, 3.95, -3.5);
+  group.add(bed);
+  // Vanity desk with makeup drawer + cool evening bedroom glow
+  const vanity = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.78, 0.6), matWoodMid);
+  vanity.position.set(-3.2, 4.05, -4.7);
+  group.add(vanity);
+  // Colored poster rectangles (no garbled text)
+  [0xe11d48, 0x3b82f6, 0x8b5cf6].forEach((hex, idx) => {
+    const poster = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.9), new THREE.MeshStandardMaterial({ color: hex, roughness: 0.7 }));
+    poster.position.set(-5.8 + idx * 1.1, 5.4, -5.08);
+    group.add(poster);
+  });
+  const bedLight = new THREE.PointLight(0x9ec5ff, 3.4, 8.0, 1.3);
+  bedLight.position.set(-4.2, 6.2, -2.6);
+  group.add(bedLight);
+
+  return group;
+}
+
+const ZUSE_HOUSE_BOOKMARKS = [
+  { name: '1. Porch Doorbell', pos: [-2.2, 1.65, 7.3], target: [-3.9, 1.4, 4.4], focal: 35 },
+  { name: '2. Foyer Doorway (Konrad)', pos: [-3.6, 1.6, 6.1], target: [-4.1, 1.45, 2.2], focal: 50 },
+  { name: '3. Foyer Handshake', pos: [-2.5, 1.55, 3.8], target: [-4.3, 1.45, 2.6], focal: 50 },
+  { name: '4. Kitchen Welcome', pos: [-1.4, 1.6, -1.6], target: [0.2, 1.4, -4.6], focal: 35 },
+  { name: '5. Stairs Leap', pos: [-3.1, 1.5, 2.9], target: [-6.1, 1.6, 0.6], focal: 35 },
+  { name: '6. Dining Table Group', pos: [2.2, 1.7, 2.3], target: [4.9, 1.2, -0.8], focal: 28 },
+  { name: '7. Mirror & Night Window', pos: [4.6, 1.65, -2.2], target: [5.0, 1.72, -5.2], focal: 50 },
+  { name: '8. Sarah Bedroom Vanity', pos: [-2.8, 5.15, -2.5], target: [-3.3, 4.55, -4.8], focal: 50 },
+];
+
 // Creates a directional colored Character Stand-In box with a bright Front Face indicator & Standing/Sitting pose
 function createCharacterStandIn(idx) {
-  const pal = STANDIN_PALETTE[idx % STANDIN_PALETTE.length];
-  const g = new THREE.Group();
-  g.name = `Char ${idx + 1} (${pal.name})`;
-  g.userData = { selectable: true, kind: 'character', pose: 'standing', colorHex: pal.hex };
+  const palette = idx % STANDIN_PALETTE.length;
+  const pal = STANDIN_PALETTE[palette];
+  const group = new THREE.Group();
+  group.name = `Char ${idx + 1} (${pal.name})`;
+  group.userData = { selectable: true, kind: 'character', pose: 'standing', palette, gaze: null };
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: pal.hex, roughness: 0.45, metalness: 0.1 });
-  const frontMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdbeafe, emissiveIntensity: 0.8, roughness: 0.2 });
+  const body = new THREE.MeshStandardMaterial({ color: pal.hex, roughness: 0.65 });
+  const face = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.55 });
+  const box = (name, size, parent, material = body) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    mesh.name = name;
+    parent.add(mesh);
+    return mesh;
+  };
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.52, 1.15, 0.34), bodyMat);
-  torso.position.y = 0.88;
-  torso.name = 'torso';
-  g.add(torso);
-
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.30, 0.28), bodyMat);
-  head.position.y = 1.62;
+  box('torso', [0.46, 0.57, 0.28], group);
+  const head = new THREE.Group();
   head.name = 'head';
-  g.add(head);
+  group.add(head);
+  box('skull', [0.24, 0.29, 0.24], head);
+  box('visor', [0.20, 0.065, 0.03], head, face).position.set(0, 0.035, 0.125);
 
-  // Bright Front-Face Visor & Chest Arrow (+Z = Front)
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.10, 0.06), frontMat);
-  visor.position.set(0, 1.65, 0.15);
-  visor.name = 'visor';
-  g.add(visor);
+  for (const side of [-1, 1]) {
+    box(`arm${side}`, [0.13, 0.55, 0.15], group);
+    box(`thigh${side}`, [0.16, 0.43, 0.18], group);
+    box(`shin${side}`, [0.14, 0.42, 0.15], group);
+    box(`foot${side}`, [0.16, 0.08, 0.26], group);
+  }
+  group.position.set((idx - 1) * 1.1, 0, 0.5);
+  setCharacterPose(group, 'standing');
+  return group;
+}
 
-  const frontStripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.32, 0.05), frontMat);
-  frontStripe.position.set(0, 1.05, 0.18);
-  frontStripe.name = 'frontStripe';
-  g.add(frontStripe);
-
-  g.position.set((idx - 1) * 1.1, 0, 0.5);
-  return g;
+function updateCharacterGaze(group) {
+  const head = group.getObjectByName('head');
+  head.rotation.set(0, 0, 0);
+  if (!group.userData.gaze) return;
+  const target = group.worldToLocal(new THREE.Vector3(...group.userData.gaze)).sub(head.position);
+  const horizontal = Math.hypot(target.x, target.z);
+  if (target.lengthSq() < 1e-6) return;
+  head.rotation.y = THREE.MathUtils.clamp(Math.atan2(target.x, target.z), -1.2, 1.2);
+  head.rotation.x = THREE.MathUtils.clamp(-Math.atan2(target.y, horizontal), -0.55, 0.55);
 }
 
 function setCharacterPose(group, pose) {
-  if (!group || group.userData.kind !== 'character') return;
-  group.userData.pose = pose === 'sitting' ? 'sitting' : 'standing';
-  const torso = group.getObjectByName('torso');
-  const head = group.getObjectByName('head');
-  const visor = group.getObjectByName('visor');
-  const stripe = group.getObjectByName('frontStripe');
-  const isSit = group.userData.pose === 'sitting';
-  if (torso) { torso.scale.y = isSit ? 0.65 : 1.0; torso.position.y = isSit ? 0.62 : 0.88; }
-  if (head) head.position.y = isSit ? 1.16 : 1.62;
-  if (visor) visor.position.y = isSit ? 1.19 : 1.65;
-  if (stripe) stripe.position.y = isSit ? 0.72 : 1.05;
+  group.userData.pose = pose;
+  const sitting = pose === 'sitting';
+  group.getObjectByName('torso').position.y = sitting ? 0.86 : 1.18;
+  group.getObjectByName('head').position.y = sitting ? 1.31 : 1.63;
+  for (const side of [-1, 1]) {
+    const arm = group.getObjectByName(`arm${side}`);
+    arm.position.set(side * 0.31, sitting ? 0.80 : 1.16, sitting ? 0.14 : 0);
+    arm.rotation.x = sitting ? -0.86 : 0;
+    const thigh = group.getObjectByName(`thigh${side}`);
+    thigh.position.set(side * 0.12, sitting ? 0.50 : 0.70, sitting ? 0.21 : 0);
+    thigh.rotation.x = sitting ? Math.PI / 2 : 0;
+    group.getObjectByName(`shin${side}`).position.set(side * 0.12, 0.27, sitting ? 0.40 : 0);
+    group.getObjectByName(`foot${side}`).position.set(side * 0.12, 0.04, sitting ? 0.46 : 0.06);
+  }
+  updateCharacterGaze(group);
 }
+
+function createEditableProp() {
+  const prop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.9, 0.75, 0.9),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65 }),
+  );
+  prop.position.set(0, 0.375, 0);
+  prop.userData = { selectable: true, kind: 'prop' };
+  return prop;
+}
+
+function createEditableLight() {
+  const group = new THREE.Group();
+  group.userData = { selectable: true, kind: 'light' };
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe082 }));
+  marker.userData.previewOnly = true;
+  const bulb = new THREE.PointLight(0xffdca8, 5, 10, 1.3);
+  bulb.userData = { referenceWatts: 60, kelvin: 3000 };
+  group.add(marker, bulb);
+  group.position.set(0, 2.5, 0);
+  return group;
+}
+
+function buildWindowRoom() {
+  const group = buildRoomShell(8, 3.4, 8, 0x54504a, 0x483a2f);
+  group.name = 'Window Room';
+  const backWall = group.children[1];
+  const material = backWall.material;
+  group.remove(backWall);
+  const wall = (w, h, d, x, y, z) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+  wall(2.8, 3.4, 0.2, -2.6, 1.7, -4);
+  wall(2.8, 3.4, 0.2, 2.6, 1.7, -4);
+  wall(2.4, 0.8, 0.2, 0, 0.4, -4);
+  wall(2.4, 1, 0.2, 0, 2.9, -4);
+  wall(8, 3.4, 0.2, 0, 1.7, 4);
+  wall(8, 0.2, 8, 0, 3.4, 0);
+  return group;
+}
+
+const SET_BUILDERS = {
+  zuse_house: buildZuseFamilyHouseScene,
+  bar: buildStarterBilliardBarScene, classroom: buildClassroomScene,
+  apartment: buildApartmentScene, empty: buildEmptyRoomScene, 'window-room': buildWindowRoom,
+};
 
 function initSet3dUi() {
   const host = $('ai-set3d-canvas-wrap');
@@ -225,6 +440,8 @@ function initSet3dUi() {
   let focalMm = 35;
   let charCounter = 0;
   let propCounter = 0;
+  let preset = 'zuse_house';
+  let lighting = { setup: 'practicals', exposureEV: 0 };
 
   // Minecraft PointerLock WASD Fly Mode state
   let flyActive = false;
@@ -233,12 +450,93 @@ function initSet3dUi() {
   const flyKeys = new Set();
   let flyHud = null;
 
-  const bookmarks = [
+  const defaultBookmarks = [
     { name: 'Wide Billiard Bar', pos: [-4.6, 2.0, 4.2], target: [0.6, 1.1, -1.4], focal: 35 },
     { name: 'Bar Counter Two-Shot', pos: [1.8, 1.55, 1.3], target: [2.2, 1.25, -2.0], focal: 50 },
     { name: 'OTS Behind Bar', pos: [0.6, 1.55, -0.6], target: [2.9, 1.3, -2.8], focal: 50 },
     { name: 'Back-Bar Printer Nook', pos: [3.2, 1.55, -2.1], target: [4.85, 1.05, -3.75], focal: 35 },
   ];
+
+  let bookmarks = defaultBookmarks.map(({ name, pos, target, focal }) => ({
+    name, position: pos, target, focalMm: focal, aspect: '16:9',
+  }));
+
+  function currentCamera() {
+    const position = camera.position.toArray();
+    const target = flyActive
+      ? camera.getWorldDirection(new THREE.Vector3()).add(camera.position).toArray()
+      : controls.target.toArray();
+    return { position, target, focalMm, aspect: aspectMode };
+  }
+
+  function applyCamera(view) {
+    focalMm = view.focalMm;
+    aspectMode = view.aspect;
+    $('ai-set3d-focal').value = String(focalMm);
+    $('ai-set3d-aspect').value = aspectMode;
+    camera.position.fromArray(view.position);
+    controls.target.fromArray(view.target);
+    resizeViewport();
+    controls.update();
+  }
+
+  function applyPreset(key) {
+    scene.remove(activeModelGroup);
+    preset = key;
+    activeModelGroup = SET_BUILDERS[preset]();
+    scene.add(activeModelGroup);
+    $('ai-set3d-preset').value = key;
+  }
+
+  function applyLightingControls() {
+    $('ai-set3d-lighting').value = lighting.setup;
+    $('ai-set3d-exposure').value = String(lighting.exposureEV);
+  }
+
+  function setDefinition() {
+    const placements = editableGroup.children.map((obj) => {
+      const { kind, pose, palette, gaze } = obj.userData;
+      const item = {
+        kind, name: obj.name, position: obj.position.toArray(),
+        yaw: THREE.MathUtils.euclideanModulo(THREE.MathUtils.radToDeg(obj.rotation.y) + 180, 360) - 180,
+      };
+      if (kind === 'character') return { ...item, pose, palette, gaze };
+      if (kind !== 'light') return item;
+      const { referenceWatts, kelvin } = obj.children.find((child) => child.isPointLight).userData;
+      return { ...item, watts: referenceWatts, kelvin };
+    });
+    return { version: 1, preset, camera: currentCamera(), lighting, placements, bookmarks };
+  }
+
+  function restoreSet(saved) {
+    applyPreset(saved.preset);
+    selectedObj = null;
+    editableGroup.clear();
+    for (const item of saved.placements) {
+      const obj = item.kind === 'character' ? createCharacterStandIn(item.palette)
+        : item.kind === 'light' ? createEditableLight() : createEditableProp();
+      obj.name = item.name;
+      obj.position.fromArray(item.position);
+      obj.rotation.y = THREE.MathUtils.degToRad(item.yaw);
+      editableGroup.add(obj);
+      if (item.kind === 'character') {
+        obj.userData.gaze = item.gaze;
+        setCharacterPose(obj, item.pose);
+      } else if (item.kind === 'light' && item.watts != null) {
+        const bulb = obj.children.find((child) => child.isPointLight);
+        bulb.userData = { referenceWatts: item.watts, kelvin: item.kelvin };
+        bulb.intensity = item.watts / 12;
+      }
+    }
+    charCounter = saved.placements.length;
+    propCounter = saved.placements.length;
+    bookmarks = saved.bookmarks.map((bookmark) => ({ ...bookmark }));
+    lighting = { ...saved.lighting };
+    applyLightingControls();
+    applyCamera(saved.camera);
+    renderBookmarks();
+    updateSelectionBar();
+  }
 
   function updateSelectionBar() {
     const bar = $('ai-set3d-sel-bar');
@@ -249,14 +547,23 @@ function initSet3dUi() {
       return;
     }
     bar.hidden = false;
-    $('ai-set3d-sel-name').textContent = selectedObj.name || 'Object';
+    $('ai-set3d-sel-name').value = selectedObj.name || 'Object';
+    const isChar = selectedObj.userData.kind === 'character';
+    $('ai-set3d-look').hidden = !isChar;
+    $('ai-set3d-clear-gaze').hidden = !isChar || !selectedObj.userData.gaze;
+    const isLight = selectedObj.userData.kind === 'light';
+    $('ai-set3d-light-settings').hidden = !isLight;
+    if (isLight) {
+      const bulb = selectedObj.children.find((child) => child.isPointLight);
+      $('ai-set3d-light-watts').value = String(bulb.userData.referenceWatts);
+      $('ai-set3d-light-kelvin').value = String(bulb.userData.kelvin);
+    }
     $('ai-set3d-pos-x').value = selectedObj.position.x.toFixed(2);
     $('ai-set3d-pos-y').value = selectedObj.position.y.toFixed(2);
     $('ai-set3d-pos-z').value = selectedObj.position.z.toFixed(2);
     $('ai-set3d-rot-y').value = Math.round(THREE.MathUtils.radToDeg(selectedObj.rotation.y));
     const poseBtn = $('ai-set3d-pose-toggle');
     if (poseBtn) {
-      const isChar = selectedObj.userData && selectedObj.userData.kind === 'character';
       poseBtn.hidden = !isChar;
       if (isChar) {
         poseBtn.textContent = selectedObj.userData.pose === 'sitting' ? '🪑 Sitting' : '🧍 Standing';
@@ -291,8 +598,11 @@ function initSet3dUi() {
     grid.position.y = 0.005;
     scene.add(grid);
 
-    activeModelGroup = buildStarterBilliardBarScene();
+    activeModelGroup = buildZuseFamilyHouseScene();
     scene.add(activeModelGroup);
+    if (Array.isArray(ZUSE_HOUSE_BOOKMARKS)) {
+      bookmarks.splice(0, bookmarks.length, ...ZUSE_HOUSE_BOOKMARKS.map((b) => ({ ...b })));
+    }
 
     editableGroup = new THREE.Group();
     editableGroup.name = 'EditablePropsAndCharacters';
@@ -428,20 +738,14 @@ function initSet3dUi() {
     const el = $('ai-set3d-cams');
     if (!el) return;
     el.innerHTML = bookmarks.map((b, idx) => `
-      <button type="button" class="pa-master-pill" data-set3d-cam="${idx}" title="${b.focal}mm">🎥 ${esc(b.name)}</button>
+      <button type="button" class="pa-master-pill" data-set3d-cam="${idx}" title="${b.focalMm}mm">🎥 ${esc(b.name)}</button>
     `).join('');
   }
 
   function applyBookmark(idx) {
     const b = bookmarks[idx];
     if (!b || !camera || !controls) return;
-    focalMm = b.focal || 35;
-    const focalSel = $('ai-set3d-focal');
-    if (focalSel) focalSel.value = String(focalMm);
-    camera.position.set(b.pos[0], b.pos[1], b.pos[2]);
-    controls.target.set(b.target[0], b.target[1], b.target[2]);
-    resizeViewport();
-    controls.update();
+    applyCamera(b);
   }
 
   function loadGlbFile(file) {
@@ -454,6 +758,7 @@ function initSet3dUi() {
     loader.load(url, (gltf) => {
       URL.revokeObjectURL(url);
       if (activeModelGroup) scene.remove(activeModelGroup);
+      preset = null;
       activeModelGroup = gltf.scene || gltf.scenes[0];
       activeModelGroup.name = file.name.replace(/\.[^.]+$/, '');
       const box = new THREE.Box3().setFromObject(activeModelGroup);
@@ -516,18 +821,40 @@ function initSet3dUi() {
   // Bind controls
   const fileIn = $('ai-set3d-file');
   if (fileIn) fileIn.addEventListener('change', () => loadGlbFile(fileIn.files && fileIn.files[0]));
+  $('ai-set3d-lighting').addEventListener('change', (e) => {
+    lighting = { ...lighting, setup: e.target.value };
+  });
+  $('ai-set3d-exposure').addEventListener('change', (e) => {
+    lighting = { ...lighting, exposureEV: THREE.MathUtils.clamp(Number(e.target.value) || 0, -4, 4) };
+    applyLightingControls();
+  });
+  $('ai-set3d-sel-name').addEventListener('change', (e) => {
+    if (!selectedObj) return;
+    selectedObj.name = e.target.value.trim() || selectedObj.name;
+    e.target.value = selectedObj.name;
+  });
+  for (const [id, key] of [['ai-set3d-light-watts', 'referenceWatts'], ['ai-set3d-light-kelvin', 'kelvin']]) {
+    $(id).addEventListener('change', (e) => {
+      if (selectedObj?.userData.kind !== 'light') return;
+      const bulb = selectedObj.children.find((child) => child.isPointLight);
+      const field = e.target;
+      const value = field.valueAsNumber;
+      if (Number.isFinite(value)) bulb.userData[key] = THREE.MathUtils.clamp(value, Number(field.min), Number(field.max));
+      bulb.intensity = bulb.userData.referenceWatts / 12;
+      field.value = String(bulb.userData[key]);
+    });
+  }
 
   const presetSel = $('ai-set3d-preset');
   if (presetSel) {
     presetSel.addEventListener('change', () => {
       ensureRenderer();
-      if (activeModelGroup) scene.remove(activeModelGroup);
-      const v = presetSel.value;
-      if (v === 'classroom') activeModelGroup = buildClassroomScene();
-      else if (v === 'apartment') activeModelGroup = buildApartmentScene();
-      else if (v === 'empty') activeModelGroup = buildEmptyRoomScene();
-      else activeModelGroup = buildStarterBilliardBarScene();
-      scene.add(activeModelGroup);
+      applyPreset(presetSel.value);
+      if (preset === 'window-room') {
+        applyCamera({ position: [2.7, 1.6, 3.3], target: [0, 1.1, -1.7], focalMm: 28, aspect: aspectMode });
+        lighting = { setup: 'daylight', exposureEV: 0 };
+        applyLightingControls();
+      }
       const status = $('ai-set3d-status');
       if (status) status.textContent = `Loaded 3D Set preset: ${activeModelGroup.name}`;
     });
@@ -560,6 +887,7 @@ function initSet3dUi() {
         Number($('ai-set3d-pos-z').value) || 0,
       );
       selectedObj.rotation.y = THREE.MathUtils.degToRad(Number($('ai-set3d-rot-y').value) || 0);
+      if (selectedObj.userData.kind === 'character') updateCharacterGaze(selectedObj);
       if (selectionHelper) selectionHelper.update();
     });
   });
@@ -567,6 +895,73 @@ function initSet3dUi() {
   panel.addEventListener('click', (e) => {
     const camBtn = e.target.closest('[data-set3d-cam]');
     if (camBtn) { applyBookmark(Number(camBtn.dataset.set3dCam)); return; }
+
+    const status = $('ai-set3d-status');
+    if (e.target.closest('#ai-set3d-check-blocking')) {
+      ensureRenderer();
+      const count = editableGroup.children.filter((item) => item.userData.kind === 'character').length;
+      if (!count) {
+        status.textContent = 'Add a character stand-in to check blocking.';
+        return;
+      }
+      const issues = inspectBlocking(activeModelGroup, editableGroup);
+      status.textContent = issues.length
+        ? issues.map(({ name, reason }) => `${name} · ${reason}`).join(' · ')
+        : 'Foot support and assigned gaze paths cleared the geometry check.';
+      return;
+    }
+    if (e.target.closest('#ai-set3d-save-set')) {
+      ensureRenderer();
+      const definition = setDefinition();
+      if (!validSetState(definition)) {
+        status.textContent = preset
+          ? 'This set has an invalid camera or exceeds the supported placement limits.'
+          : 'Project set storage supports built-in presets. Imported geometry remains available for snapshots.';
+        return;
+      }
+      window.__zaudeSaveProjectSet?.(definition);
+      status.textContent = 'Set stored in this project. Save the .zd file to carry it with the timeline.';
+      return;
+    }
+    if (e.target.closest('#ai-set3d-load-set')) {
+      const definition = window.__zaudeGetProjectSet?.();
+      if (!validSetState(definition)) {
+        status.textContent = 'This project has no saved set.';
+        return;
+      }
+      ensureRenderer();
+      restoreSet(definition);
+      status.textContent = 'Loaded the project set, placements, lighting and camera bookmarks.';
+      return;
+    }
+    const lightingButton = e.target.closest('#ai-set3d-render-lighting');
+    if (lightingButton) {
+      if (!window.zaudeAI?.renderLightingReference) {
+        status.textContent = 'Rendering lighting references requires the desktop app.';
+        return;
+      }
+      ensureRenderer();
+      const slot = $('ai-set3d-lighting-slot').value;
+      lightingButton.disabled = true;
+      status.textContent = 'Rendering a Blender lighting reference…';
+      (async () => {
+        try {
+          const definition = buildLightingReference({
+            groups: [activeModelGroup, editableGroup], camera: currentCamera(), lighting,
+          });
+          const result = await window.zaudeAI.renderLightingReference(definition);
+          if (!result?.ok) throw new Error(result?.error || 'The reference render failed.');
+          window.__zaudeSetMediaSlot?.(slot, result.path, result.url);
+          status.textContent = `Blender lighting reference set as the ${slot === 'firstFrame' ? 'first frame' : 'background picture'}.`;
+          refreshCoverageAngles();
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          lightingButton.disabled = false;
+        }
+      })();
+      return;
+    }
 
     if (e.target.closest('#ai-set3d-add-char')) {
       ensureRenderer();
@@ -580,13 +975,8 @@ function initSet3dUi() {
     }
     if (e.target.closest('#ai-set3d-add-prop')) {
       ensureRenderer();
-      const prop = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.75, 0.9),
-        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65 }),
-      );
+      const prop = createEditableProp();
       prop.name = `Prop ${++propCounter}`;
-      prop.position.set(0, 0.375, 0);
-      prop.userData = { selectable: true, kind: 'prop' };
       editableGroup.add(prop);
       selectedObj = prop;
       updateSelectionBar();
@@ -594,12 +984,8 @@ function initSet3dUi() {
     }
     if (e.target.closest('#ai-set3d-add-light')) {
       ensureRenderer();
-      const g = new THREE.Group();
+      const g = createEditableLight();
       g.name = `Light ${++propCounter}`;
-      g.userData = { selectable: true, kind: 'light' };
-      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), new THREE.MeshBasicMaterial({ color: 0xffe082 })));
-      g.add(new THREE.PointLight(0xffdca8, 5.0, 10, 1.3));
-      g.position.set(0, 2.5, 0);
       editableGroup.add(g);
       selectedObj = g;
       updateSelectionBar();
@@ -608,6 +994,13 @@ function initSet3dUi() {
     if (e.target.closest('#ai-set3d-pose-toggle') && selectedObj) {
       const nextPose = selectedObj.userData.pose === 'sitting' ? 'standing' : 'sitting';
       setCharacterPose(selectedObj, nextPose);
+      updateSelectionBar();
+      return;
+    }
+    const gazeButton = e.target.closest('#ai-set3d-look, #ai-set3d-clear-gaze');
+    if (gazeButton && selectedObj?.userData.kind === 'character') {
+      selectedObj.userData.gaze = gazeButton.id === 'ai-set3d-look' ? currentCamera().target : null;
+      updateCharacterGaze(selectedObj);
       updateSelectionBar();
       return;
     }
@@ -626,9 +1019,7 @@ function initSet3dUi() {
       const idx = bookmarks.length + 1;
       bookmarks.push({
         name: `Cam ${idx} (${focalMm}mm)`,
-        pos: [camera.position.x, camera.position.y, camera.position.z],
-        target: [controls.target.x, controls.target.y, controls.target.z],
-        focal: focalMm,
+        ...currentCamera(),
       });
       renderBookmarks();
       return;

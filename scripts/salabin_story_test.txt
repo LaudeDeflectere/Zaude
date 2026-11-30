@@ -33,11 +33,11 @@ cast_in_shot: <Subject 1>
 settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51001
 
 [Shot 1] 35mm medium exterior shot lasting 00:00.000–00:05.000.
-summary: Sebastian arrives at Sarah's doorstep on a gloomy evening with flowers and chocolates.
+summary: Sebastian arrives at the Zuse family house porch at night with flowers and chocolates, looking strictly at the door (never at camera).
 00:00.000–00:02.500:
-Dusk settles over a quiet suburban house porch lit by a warm amber wall sconce. <Subject 1> (S1), sharply dressed and freshly combed, holds a bouquet of flowers and chocolates in his left hand, exhales nervously, and raises his right index finger to press the illuminated doorbell button.
+Nighttime on the Zuse family house front porch lit by a single warm amber wall sconce against a pitch-dark night yard. <Subject 1> (S1), sharply dressed, stands angled 40 degrees toward the wooden front door (never looking into the camera lens). Holding a bouquet of flowers and a box of chocolates at mid-torso height in his left arm (fully inside frame with 10% bottom margin), he looks directly at the illuminated doorbell and presses it cleanly with his right index finger.
 00:02.500–00:05.000:
-He straightens his collar, rehearsing a polite smile as soft interior footsteps approach behind the wooden front door. Slow gentle dolly-in, cool evening blue sky contrasting warm porch light.
+Keeping his eyes focused strictly on the wooden front door (never looking at the camera), he lowers his free right hand to straighten his collar and exhales calmly as footsteps approach inside.
 
 ---
 
@@ -50,11 +50,11 @@ speaking: <Subject 1>
 settings: 640p | 24fps | 5s | 6 steps | 16:9 | seed=51002
 
 [Shot 2] 50mm over-the-shoulder two-shot lasting 00:00.000–00:05.000.
-summary: Konrad opens the door with intimidating aura; Sebastian introduces himself.
+summary: Konrad opens the Zuse house front door revealing a solid warm interior foyer (NO window behind Konrad); Sebastian introduces himself naturally.
 00:00.000–00:01.800:
-The front door swings open revealing <Subject 3> (S3) filling the doorway with heavy, quiet presence, staring steadily down the threshold at <Subject 1> (S1) for a tense beat.
+The Zuse house wooden front door swings inward revealing <Subject 3> (S3) standing in the warm wood-paneled entry foyer — behind Konrad is a solid warm interior hallway wall and wooden staircase (STRICTLY NO window and NO bright light from behind; it is dark night outside). Both men stand relaxed and naturally angled 35 degrees toward each other (neither looking into the camera), locking steady eye contact.
 00:01.800–00:04.700:
-<Subject 1> (S1) holds eye contact respectfully and speaks warmly: <d>[German] Hallo, ich bin Sebastian, der Freund von Sarah. Du bist Konrad, oder? Freut mich dich kennenzulernen.</d> Warm hallway backlight framing Konrad's broad shoulders.
+<Subject 1> (S1) maintains warm, respectful eye contact with Konrad (never looking at the lens), shifts his weight slightly with a natural nod, and speaks warmly: <d>[German] Hallo, ich bin Sebastian, der Freund von Sarah. Du bist Konrad, oder? Freut mich dich kennenzulernen.</d> Warm overhead foyer tungsten light only.
 
 ---
 
