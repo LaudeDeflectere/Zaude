@@ -834,29 +834,20 @@ function registerAiHandlers() {
 
     const renderShotFn = async (stageReq) => {
       const t0 = Date.now();
-      const built = mannimmate.buildCommand(stageReq, { outDir });
-      if (!built.ok) return { ok: false, error: built.error };
-      const { spawn } = require('node:child_process');
-      const promptTmp = path.join(outDir, `prompt_${stageReq.shotNumber || 1}_${Date.now()}.txt`);
-      if (built.promptContent) fs.writeFileSync(promptTmp, built.promptContent, 'utf8');
-      const finalArgs = built.args.map((a) => (a === '<prompt.txt>' ? promptTmp : a));
-      const py = process.platform === 'win32' ? 'python' : 'python3';
-      const cli = path.join(manniDir, 'mannimmate_cli.py');
-      const res = await new Promise((resolve) => {
-        const child = spawn(py, [cli, ...finalArgs], { cwd: manniDir, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
-        let out = '';
-        child.stdout.on('data', (d) => { out += d.toString(); });
-        child.stderr.on('data', (d) => { out += d.toString(); });
-        child.on('close', (code) => resolve({ code, out }));
-        child.on('error', (err) => resolve({ code: 1, out: err.message }));
+      const promptDir = path.join(outDir, 'prompts');
+      const { promise } = mannimmate.runJob({
+        mannimmateDir: manniDir,
+        request: stageReq,
+        promptDir,
+        outDir,
+        onEvent: () => {},
       });
-      if (res.code !== 0) return { ok: false, error: res.out.slice(-400) };
-      const matches = res.out.match(/([/\w.\- :]+\.mp4)/g);
-      const videoPath = matches ? matches[matches.length - 1].trim() : null;
+      const res = await promise;
       const renderSec = Math.round((Date.now() - t0) / 100) / 10;
-      return videoPath && fs.existsSync(videoPath)
+      const videoPath = (res && (res.path || res.videoPath || res.outputPath)) || null;
+      return (res && res.ok && videoPath && fs.existsSync(videoPath))
         ? { ok: true, videoPath, renderSec }
-        : { ok: false, error: 'Render succeeded but output mp4 path was not found in stdout.' };
+        : { ok: false, error: (res && res.error) || 'Render failed' };
     };
 
     try {

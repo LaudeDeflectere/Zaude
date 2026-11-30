@@ -32,33 +32,21 @@ console.log(`[SALABIN] Running Progressive Testing Phase on ${shots.length} shot
 
 async function renderShotFn(stageReq) {
   const t0 = Date.now();
-  return new Promise((resolve) => {
-    let lastErr = '';
-    let videoPath = null;
-    const handle = mannimmate.runJob(stageReq, {
-      mannimmateDir: MANNI_DIR,
-      outDir: OUT_DIR,
-      onEvent: (ev) => {
-        if (ev.type === 'log' && ev.text) {
-          const m = String(ev.text).match(/([/\w.\- :]+\.mp4)/g);
-          if (m) videoPath = m[m.length - 1].trim();
-        } else if (ev.type === 'done') {
-          const finalPath = ev.outputPath || videoPath;
-          const renderSec = Math.round((Date.now() - t0) / 100) / 10;
-          if (ev.ok && finalPath && fs.existsSync(finalPath)) {
-            resolve({ ok: true, videoPath: finalPath, renderSec });
-          } else {
-            resolve({ ok: false, error: ev.error || lastErr || 'Render failed' });
-          }
-        } else if (ev.type === 'error') {
-          lastErr = ev.error || '';
-        }
-      },
-    });
-    if (!handle || !handle.ok) {
-      resolve({ ok: false, error: (handle && handle.error) || 'Failed to launch mannimmate job' });
-    }
+  const promptDir = path.join(OUT_DIR, 'prompts');
+  const { promise } = mannimmate.runJob({
+    mannimmateDir: MANNI_DIR,
+    request: stageReq,
+    promptDir,
+    outDir: OUT_DIR,
+    onEvent: () => {},
   });
+  const res = await promise;
+  const renderSec = Math.round((Date.now() - t0) / 100) / 10;
+  const videoPath = (res && (res.path || res.videoPath || res.outputPath)) || null;
+  if (res && res.ok && videoPath && fs.existsSync(videoPath)) {
+    return { ok: true, videoPath, renderSec };
+  }
+  return { ok: false, error: (res && res.error) || 'Render failed' };
 }
 
 (async () => {
