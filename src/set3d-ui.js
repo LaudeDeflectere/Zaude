@@ -723,9 +723,11 @@ function initSet3dUi() {
   function resizeViewport() {
     if (!renderer || !camera) return;
     const w = Math.max(320, host.clientWidth || 720);
-    const h = aspectMode === '9:16' ? Math.min(440, Math.round(w * 0.72)) : Math.round(w * 9 / 16);
-    const targetAspect = aspectMode === '9:16' ? 9 / 16 : 16 / 9;
-    const cw = aspectMode === '9:16' ? Math.round(h * targetAspect) : w;
+    const h = aspectMode === '9:16'
+      ? Math.min(440, Math.round(w * 0.72))
+      : (aspectMode === '1:1' ? Math.min(440, Math.round(w * 0.62)) : Math.round(w * 9 / 16));
+    const targetAspect = aspectMode === '9:16' ? 9 / 16 : (aspectMode === '1:1' ? 1 : 16 / 9);
+    const cw = aspectMode === '16:9' ? w : Math.round(h * targetAspect);
     renderer.setSize(cw, h, false);
     renderer.domElement.style.width = `${cw}px`;
     renderer.domElement.style.height = `${h}px`;
@@ -870,7 +872,7 @@ function initSet3dUi() {
   const aspSel = $('ai-set3d-aspect');
   if (aspSel) {
     aspSel.addEventListener('change', () => {
-      aspectMode = aspSel.value === '9:16' ? '9:16' : '16:9';
+      aspectMode = ['16:9', '1:1', '9:16'].includes(aspSel.value) ? aspSel.value : '16:9';
       resizeViewport();
     });
   }

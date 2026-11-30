@@ -169,6 +169,7 @@ function dimsForLocal(resolution, aspect = '16:9', multiple = 32) {
   const snap = (v) => Math.max(multiple * 4, Math.round(v / multiple) * multiple);
   const w = snap(rw);
   const h = snap(rh);
+  if (aspect === '1:1') return { width: h, height: h };
   return aspect === '9:16' ? { width: h, height: w } : { width: w, height: h };
 }
 

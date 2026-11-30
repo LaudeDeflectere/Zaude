@@ -29,6 +29,7 @@ function dimsForQuality(quality, aspect = '16:9') {
     720: [1280, 704],
   };
   const [w, h] = table[q] || table[480];
+  if (aspect === '1:1') return { width: h, height: h };
   return aspect === '9:16' ? { width: h, height: w } : { width: w, height: h };
 }
 

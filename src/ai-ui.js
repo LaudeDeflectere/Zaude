@@ -928,6 +928,27 @@ async function onSubmit() {
 }
 
 function onJob(payload) {
+  if (payload.shotNumber) {
+    const label = `Shot ${payload.shotNumber}`;
+    if (payload.type === 'scriptQueued') notifyEditor(payload);
+    if (payload.type === 'progress' && payload.label) setStatus(`${label} · ${payload.label}`);
+    if (payload.type === 'done') {
+      notifyEditor(payload);
+      if (payload.dryRun) return;
+      const accepted = Boolean(payload.path && payload.duration > 0);
+      const status = accepted
+        ? `${label} saved${payload.dialogue?.ok ? ' · dialogue matched' : ''}.`
+        : `${label} finished but its video duration could not be read.`;
+      setStatus(status, !accepted);
+      appendLog(accepted ? 'DONE' : 'ERR', status);
+    } else if (payload.type === 'error' || payload.type === 'cancelled') {
+      notifyEditor(payload);
+      const status = `${label} · ${payload.message || 'Cancelled.'}`;
+      setStatus(status, payload.type === 'error');
+      appendLog(payload.type.toUpperCase(), status);
+    }
+    return;
+  }
   const info = trackedJobs.get(payload.id);
   if (!info && !payload.replaceClipId) return;
   if (payload.type === 'cmd') {
@@ -1307,6 +1328,22 @@ function init() {
       return;
     }
 
+    // Format toggle (Landscape 16:9 | Square 1:1 | Portrait 9:16)
+    const aspectBtn = e.target.closest('[data-ai-aspect]');
+    if (aspectBtn) {
+      const val = aspectBtn.dataset.aiAspect || '16:9';
+      const inp = $('ai-aspect-input');
+      if (inp) inp.value = val;
+      const grp = $('ai-aspect-toggle');
+      if (grp) {
+        grp.querySelectorAll('[data-ai-aspect]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.aiAspect === val);
+        });
+      }
+      updateCommandPreview();
+      return;
+    }
+
     // Production presets
     const presetBtn = e.target.closest('[data-ai-preset]');
     if (presetBtn) {
@@ -1353,6 +1390,13 @@ function init() {
         form.elements.seconds.value = '3';
         form.elements.aspect.value = '9:16';
         setStatus('Applied LTX Portrait preset (9:16 · 480p · 8 steps · 3s).');
+      }
+      const grp = $('ai-aspect-toggle');
+      if (grp && form && form.elements.aspect) {
+        const curAsp = form.elements.aspect.value || '16:9';
+        grp.querySelectorAll('[data-ai-aspect]').forEach((b) => {
+          b.classList.toggle('on', b.dataset.aiAspect === curAsp);
+        });
       }
       updateCommandPreview();
       return;
@@ -1801,6 +1845,9 @@ function init() {
       mode,
       mannimmateDir: String((form && form.elements.mannimmateDir && form.elements.mannimmateDir.value) || '').trim(),
       prompt: shot.prompt,
+      dialogueCheck: shot.dialogueCheck,
+      dialogueAudio: shot.dialogueAudio,
+      shotNumber: shot.shotNumber,
       seconds: shot.seconds || 5,
       resolution: shot.resolution || 640,
       quality: String(shot.resolution || 640),
@@ -1808,7 +1855,7 @@ function init() {
       aspect: shot.aspect || '16:9',
       fps: shot.fps || 24,
       steps: shot.steps || null,
-      seed: shot.seed || null,
+      seed: shot.seed ?? null,
       refmods: shot.refmods || [],
       refmod: first ? first.file : '',
       refmodName: first ? first.name : '',
@@ -1862,11 +1909,12 @@ function init() {
               <span class="ai-script-pill">${esc(modeTag)}</span>
               <span class="ai-script-pill">${esc(s.resolution)}p · ${esc(s.seconds)}s · ${esc(s.aspect)}</span>
               <span class="ai-script-pill">🧑 ${esc(castText)}</span>
+              ${s.dialogueCheck ? '<span class="ai-script-pill">Dialogue check</span>' : ''}
             </div>
             <div class="ai-script-preview muted">${esc(s.prompt.slice(0, 220))}${s.prompt.length > 220 ? '…' : ''}</div>
           </div>
           <div class="ai-script-card-btns">
-            <button type="button" data-script-load="${idx}" title="Load this shot into AI Studio to tweak before rendering">Load</button>
+            <button type="button" data-script-load="${idx}" ${s.dialogueCheck ? 'disabled title="Edit this shot in the script to preserve dialogue checks"' : 'title="Load this shot into AI Studio to tweak before rendering"'}>Load</button>
             <button type="button" class="primary" data-script-run="${idx}" title="Queue just this shot">▶ Run</button>
           </div>
         </div>
@@ -2055,11 +2103,23 @@ function init() {
         .filter((idx) => parsedScriptShots[idx]);
       if (!checked.length) return setStatus('Check at least one shot to queue.', true);
       let queued = 0;
+      let previous = null;
       for (const idx of checked) {
         const req = buildRequestForScriptShot(parsedScriptShots[idx]);
+        if (req.refmodMode === 'continue') {
+          if (previous?.idx !== idx - 1) {
+            appendLog('ERR', `Shot ${req.shotNumber}: queue its preceding shot before continuing.`);
+            continue;
+          }
+          req.continuationFrom = previous.id;
+        }
         const r = await api.mannimmateStart(req);
-        if (r && r.ok) queued += 1;
-        else appendLog('ERR', `Shot ${parsedScriptShots[idx].shotNumber}: ${(r && r.error) || 'failed'}`);
+        if (r && r.ok) {
+          queued += 1;
+          previous = { idx, id: r.id };
+        } else {
+          appendLog('ERR', `Shot ${req.shotNumber}: ${(r && r.error) || 'failed'}`);
+        }
       }
       setStatus(`Queued ${queued}/${checked.length} multi-shot clips into Zaude's render queue!`);
     });

@@ -175,6 +175,7 @@
             </select>
             <select id="ai-set3d-aspect" title="Frame aspect ratio">
               <option value="16:9" selected>16:9</option>
+              <option value="1:1">1:1</option>
               <option value="9:16">9:16</option>
             </select>
             <button type="button" id="ai-set3d-save-cam">+ Save Cam</button>
@@ -654,12 +655,15 @@
           </select>
         </label>
 
-        <label class="ai-sm" data-modes="text-render">Aspect
-          <select name="aspect">
-            <option value="16:9" selected>16:9</option>
-            <option value="9:16">9:16</option>
-          </select>
-        </label>
+        <div class="ai-aspect-wrap" data-modes="text-render,refmod">
+          <span class="ai-aspect-lbl">Format</span>
+          <div class="ai-aspect-toggle" id="ai-aspect-toggle" role="group" aria-label="Generation format">
+            <button type="button" class="on" data-ai-aspect="16:9" title="Landscape 16:9 (Widescreen)">📺 16:9</button>
+            <button type="button" data-ai-aspect="1:1" title="Square 1:1 (Instagram / Feed)">⬜ 1:1</button>
+            <button type="button" data-ai-aspect="9:16" title="Portrait 9:16 (TikTok / Shorts / Reels)">📱 9:16</button>
+          </div>
+          <input type="hidden" name="aspect" id="ai-aspect-input" value="16:9">
+        </div>
 
         <label class="ai-sm" data-modes="refmod">Mode
           <select name="refmodMode">

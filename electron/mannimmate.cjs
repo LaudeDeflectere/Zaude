@@ -61,7 +61,7 @@ function buildCommand(input, { promptFile = null, outDir = '' } = {}) {
     const seconds = Number((input && input.seconds) || 7);
     const quality = String((input && input.quality) || '640');
     const preset = String((input && input.preset) || 'normal');
-    const aspect = input && input.aspect === '9:16' ? '9:16' : '16:9';
+    const aspect = ['16:9', '1:1', '9:16'].includes(input && input.aspect) ? input.aspect : '16:9';
     const ref = String((input && input.ref) || '').trim();
     const bgImage = String((input && input.backgroundImage) || '').trim();
     if (!prompt) return { ok: false, error: 'Write a prompt describing the video.' };
@@ -151,11 +151,13 @@ function buildCommand(input, { promptFile = null, outDir = '' } = {}) {
     if (!Number.isFinite(seconds) || seconds < 1 || seconds > 30) {
       return { ok: false, error: 'Seconds must be between 1 and 30.' };
     }
+    const aspect = ['16:9', '1:1', '9:16'].includes(input && input.aspect) ? input.aspect : '16:9';
     const args = ['refmod', '--mode', subMode];
     for (const slot of slots) args.push('--refmod', slot);
     args.push(
       '--prompt', finalPrompt,
       '--quality', quality,
+      '--aspect', aspect,
       '--seconds', String(seconds),
       '--fps', String(fps),
       '--save-latent',
