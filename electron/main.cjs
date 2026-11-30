@@ -828,7 +828,7 @@ function registerAiHandlers() {
     if (activeTestAbort) activeTestAbort.abort();
     const controller = new AbortController();
     activeTestAbort = controller;
-    const manniDir = opts.mannimmateDir || mannimmate.detectMannimmateDir(ROOT);
+    const manniDir = opts.mannimmateDir || loadAiSettings().mannimmateDir || defaultMannimmateDir();
     const outDir = path.join(ROOT, 'outputs', 'testing');
     fs.mkdirSync(outDir, { recursive: true });
 
@@ -922,7 +922,7 @@ function registerAiHandlers() {
     if (!targetItem) return { ok: false, error: `Unknown benchmark item: ${itemId}` };
     const mods = refmodsLib.listRefMods(refmodsRoot());
     const chosenRefmod = refmodFile || (mods.find((m) => /karlsten/i.test(m.file)) || mods[0] || {}).file || 'karlsten_malco';
-    const manniDir = mannimmate.detectMannimmateDir(ROOT);
+    const manniDir = loadAiSettings().mannimmateDir || defaultMannimmateDir();
     const outDir = qualityShowcase.benchmarksDir(ROOT);
     fs.mkdirSync(outDir, { recursive: true });
     const t0 = Date.now();
