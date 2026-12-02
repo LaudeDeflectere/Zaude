@@ -100,7 +100,11 @@ def check_clip(video_path: str, expected_text: str = "") -> dict:
                 "-ac", "1", "-ar", "16000", wav,
             ], check=True)
             model = get_whisper()
-            segs, info = model.transcribe(wav, beam_size=1, vad_filter=True)
+            import wave, numpy as np
+            with wave.open(wav, "rb") as wf:
+                raw_pcm = wf.readframes(wf.getnframes())
+            audio_np = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32768.0
+            segs, info = model.transcribe(audio_np, beam_size=1, vad_filter=True)
             transcript = " ".join(s.text.strip() for s in segs).strip()
             language = getattr(info, "language", "unknown") or "unknown"
             lang_prob = round(float(getattr(info, "language_probability", 0.0) or 0.0), 2)

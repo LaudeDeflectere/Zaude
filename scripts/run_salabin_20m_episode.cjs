@@ -333,6 +333,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
 
   let prevSceneId = null;
   let prevLatent = null;
+  let prevLatentRes = null;
   let prevVideoPath = null;
   let lastAct = null;
 
@@ -349,6 +350,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
       log(`SKIP Shot ${baseShot.shotNumber} (passed ${state.completed[key].overall}/10)`);
       prevSceneId = baseShot.sceneId;
       prevLatent = state.completed[key].latent || null;
+      prevLatentRes = state.completed[key].resolution || null;
       prevVideoPath = state.completed[key].videoPath;
       continue;
     }
@@ -381,7 +383,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
       ? extractLastFrame(prevVideoPath, path.join(OUT_DIR, 'sheets', `prev_s${String(baseShot.shotNumber).padStart(3, '0')}.jpg`))
       : null;
 
-    const useContinue = Boolean(baseShot.continueFromPrev && prevSceneId === baseShot.sceneId && prevLatent);
+    let useContinue = Boolean(baseShot.continueFromPrev && prevSceneId === baseShot.sceneId && (prevLatent || prevVideoPath));
     const lockedSeed = 88000 + baseShot.shotNumber * 2971;
     const relevantRules = shotMemory.retrieveRelevantRules(ROOT, {
       prompt: baseShot.prompt,
@@ -416,6 +418,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
 
     let bestVideo = null;
     let bestLatent = null;
+    let bestRes = null;
     let bestScore = 0;
     const learnedRuleIds = [];
 
@@ -426,11 +429,13 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
       while (!passed && attempt <= MAX_RETRIES) {
         attempt += 1;
         const curSec = st.id === 'final' ? workingSeconds : st.seconds;
+        const sameResLatent = (useContinue && st.id === 'final' && prevLatent && prevLatentRes === st.resolution);
+        const canContinue = (useContinue && st.id === 'final' && (sameResLatent || prevVideoPath));
         const req = {
           mode: 'refmod',
-          refmodMode: (useContinue && st.id === 'final') ? 'continue' : 'generate',
-          latent: (useContinue && st.id === 'final') ? prevLatent : undefined,
-          seedVideo: (useContinue && st.id === 'final') ? prevVideoPath : undefined,
+          refmodMode: canContinue ? 'continue' : 'generate',
+          latent: sameResLatent ? prevLatent : undefined,
+          seedVideo: canContinue ? prevVideoPath : undefined,
           saveLatent: st.id === 'final',
           refmods: baseShot.refmods,
           prompt: workingPrompt,
@@ -444,13 +449,14 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
           backend: 'tranklena',
         };
 
-        log(`  ▶ ${st.id.toUpperCase()} attempt ${attempt} (${curSec}s @ ${st.resolution}p · ${st.steps} steps${req.refmodMode === 'continue' ? ' · continue' : ''})`);
+        log(`  ▶ ${st.id.toUpperCase()} attempt ${attempt} (${curSec}s @ ${st.resolution}p · ${st.steps} steps${req.refmodMode === 'continue' ? (sameResLatent ? ' · continue-latent' : ' · continue-video') : ''})`);
         const rend = await renderClip(req);
         if (!rend.ok) {
           log(`  ✗ Render failed (${rend.renderSec}s): ${rend.error}`);
-          // If continue failed, fall back cleanly to generate on next attempt
-          if (req.refmodMode === 'continue') {
-            prevLatent = null;
+          if (req.refmodMode === 'continue' && attempt <= MAX_RETRIES) {
+            log(`  ↩️ Continue mode failed; retrying immediately with fresh generate...`);
+            useContinue = false;
+            continue;
           }
           break;
         }
@@ -511,6 +517,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
           bestScore = overall;
           bestVideo = clipVideo;
           bestLatent = rend.latent || null;
+          bestRes = st.resolution;
         }
 
         if (verdict === 'pass') {
@@ -530,6 +537,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
         summary: baseShot.summary,
         videoPath: bestVideo,
         latent: bestLatent,
+        resolution: bestRes,
         overall: bestScore,
         judge: 'codex',
         seconds: workingSeconds,
@@ -539,6 +547,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
       saveState(state);
       prevSceneId = baseShot.sceneId;
       prevLatent = bestLatent;
+      prevLatentRes = bestRes;
       prevVideoPath = bestVideo;
       log(`  ✅ Saved Shot ${baseShot.shotNumber} (${bestScore.toFixed(1)}/10 Codex) -> ${path.basename(bestVideo)}`);
     }
