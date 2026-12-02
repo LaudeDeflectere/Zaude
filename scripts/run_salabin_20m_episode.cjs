@@ -221,8 +221,8 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
     audioNote,
     rulesBlock,
     `SHOT PROMPT:\n${shot.prompt}`,
-    'Return ONLY a single JSON object (no prose outside JSON):',
-    '{"scores":{"framing":7.5,"identity":7.5,"motion":7.5,"continuity":7.5,"lighting":7.5,"overall":7.5},"verdict":"pass","issues":[],"promptPatch":null,"learnedRule":null}',
+    'Return ONLY a single JSON object (no prose outside JSON) matching this schema:',
+    '{"scores":{"framing":<1-10>,"identity":<1-10>,"motion":<1-10>,"continuity":<1-10>,"lighting":<1-10>,"overall":<1-10>},"verdict":"pass|tweak_retry","issues":["..."],"promptPatch":null,"learnedRule":null}',
     `If overall < ${PASS_THRESHOLD}, set verdict="tweak_retry", provide a concrete improved "promptPatch" (full rewritten prompt), and optionally a generalizable "learnedRule":{"category":"...","pattern":"...","fix":"..."}.`,
   ].filter(Boolean).join('\n\n');
 
@@ -232,7 +232,11 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
     framePaths,
     timeoutMs: 120000,
   });
-  const parsed = shotCritic.parseCriticJson(run.stdout || run.stderr || '', 'codex', stage, PASS_THRESHOLD);
+  if (!run.ok || !String(run.stdout || '').trim()) {
+    log(`  ⚠️ Codex CLI error (code=${run.code}): ${String(run.stderr || run.error || '').slice(0, 180)}`);
+    return { ok: false, agentId: 'codex', stage, scores: { overall: 0 }, verdict: 'tweak_retry', issues: ['Codex CLI failed'] };
+  }
+  const parsed = shotCritic.parseCriticJson(run.stdout, 'codex', stage, PASS_THRESHOLD);
   parsed.sheetPath = sheet.sheetPath;
   parsed.visualHash = sheet.visualHash;
   return parsed;
