@@ -1,0 +1,1607 @@
+{
+  "part": 3,
+  "shots": [
+    {
+      "shotNumber": 133,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Footsteps echo in the upstairs hall; Sebastian freezes beside Sarah's vanity",
+      "judgeFocus": "Check warm lamp-lit bedroom with pitch-black night window, single Sebastian on right by white vanity holding cracked silver compact camera, sudden head-snap toward closed door on left, zero camera gaze.",
+      "prompt": "Modern seinen 2D anime cinematic style in the vein of Steins;Gate. Medium-wide shot inside Sarah's warm lamp-lit bedroom at night; the exterior window shows pitch-black night sky with zero daylight. Sebastian (20, dark charcoal crewneck sweater, dark jeans) stands at right beside the white vanity table, gripping the glowing cracked silver compact digital camera in both hands. Suddenly crisp, quick footsteps creak across the wooden upstairs hallway outside. Sebastian stiffens instantly, shoulders locking as his head snaps sharply left toward the closed bedroom door. Eyes stay fixed on the door, never at the camera."
+    },
+    {
+      "shotNumber": 134,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian frantically rewinds the silver camera back to the harmless age-7 photo",
+      "judgeFocus": "Check tight OTS close-up of Sebastian's hands holding the cracked silver camera, right thumb rapidly tapping the left rewind button, tiny LCD flashing backward to a bright harmless childhood photo of 7-year-old Sarah, clean hand anatomy.",
+      "prompt": "Tight over-the-shoulder close-up of Sebastian's hands hovering above the white vanity table in warm bedroom lamplight. His left hand steadies the cracked silver compact digital camera while his right thumb taps the left rewind button rapidly and instinctively. The small glowing LCD screen flickers quickly backward past dark, blurry later frames until it lands squarely on the very first bright, harmless photo of a smiling 7-year-old girl. The upstairs footsteps stop right outside the door."
+    },
+    {
+      "shotNumber": 135,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "The bedroom door swings open; Sarah freezes in manic-shocked horror at the camera",
+      "judgeFocus": "Check dramatic doorway framing with warm interior hallway behind Sarah (zero daylight windows), Sarah center-left in loose cream crewneck sweatshirt and black leggings, eyes impossibly wide in rigid manic shock staring off-right at the camera in Sebastian's hands, never at lens.",
+      "prompt": "Medium shot angled 35 degrees toward the bedroom doorway, warm interior hallway visible behind. The wooden door swings open briskly and Sarah (20, straight center-parted orange-auburn hair, subtle freckles, loose cream crewneck sweatshirt, black leggings) freezes dead in her tracks at center-left. Her hand locks on the doorknob; her pupils shrink and her eyes snap impossibly wide in raw, manic-shocked dread as she stares rigidly off-right toward the glowing silver camera in Sebastian's hands. Chilling silent beat, no camera gaze."
+    },
+    {
+      "shotNumber": 136,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Two seconds of suffocating silence between Sarah in the doorway and Sebastian by the vanity",
+      "judgeFocus": "Check exact screen slots: Sarah left in doorway, Sebastian right by vanity (zero duplicate characters), pitch-black night window behind, suffocating silent standoff with subtle chest breathing and tense stillness.",
+      "prompt": "Tense wide two-shot across Sarah's bedroom at night, pitch-black sky outside the window. Sarah stands frozen on the left in the open doorway, posture unnaturally rigid, staring unblinking across the room. Sebastian stands on the right beside the vanity holding the silver camera at mid-chest, a faint drop of cold sweat along his temple as his chest rises once in silent dread. Two full seconds of heavy, suffocating bedroom silence before Sebastian subtly steels himself."
+    },
+    {
+      "shotNumber": 137,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Bloß so eine süße kleine Sarah kann so ein Gesicht machen — sind deine Nudes drauf?"
+        }
+      ],
+      "summary": "Sebastian masks his cold fear with a disarming cheeky grin and teasing joke",
+      "judgeFocus": "Check Sebastian right-of-center angled 35 degrees left toward Sarah, confident actor's smirk masking underlying tension, German line finishes cleanly with +0.5s silent trailing beat, zero camera gaze.",
+      "prompt": "Medium close-up on Sebastian at right-of-center, angled 35 degrees left toward the doorway in warm bedside lamplight. Pushing down the cold terror in his chest, he shifts smoothly into his most disarming, cheeky actor's grin, tilts his head slightly, and teases lightly in natural Austrian-flavored German: \"Bloß so eine süße kleine Sarah kann so ein Gesicht machen — sind deine Nudes drauf?\" Hold 0.6 seconds of playful raised-eyebrow silence after his line. Eyes stay on Sarah off-left, never at the camera."
+    },
+    {
+      "shotNumber": 138,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sarah's rigid eyes drop sharply to check the glowing camera LCD",
+      "judgeFocus": "Check reverse medium close-up on Sarah left-of-center angled 35 degrees right, eyes darting sharply downward toward the camera LCD off-right, breath hitching as she verifies what photo is displayed.",
+      "prompt": "Reverse medium close-up on Sarah at left-of-center in the bedroom doorway, angled 35 degrees right. Her terrifyingly wide, rigid stare twitches as her eyes dart sharply down toward the glowing silver camera in Sebastian's hands off-right. Her fingers tighten briefly on the door edge as she scans the tiny LCD screen."
+    },
+    {
+      "shotNumber": 139,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 5.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Insert on the camera LCD showing only the innocent childhood photo of 7-year-old Sarah",
+      "judgeFocus": "Check tight insert on cracked silver compact camera held naturally in Sebastian's hands, small LCD clearly displaying only a harmless sunny childhood photo of a smiling 7-year-old girl with auburn hair, subtle hand breath motion.",
+      "prompt": "Tight insert close-up on the cracked silver compact digital camera held casually at chest level in Sebastian's hands. The glowing rectangular LCD clearly displays only the harmless, bright childhood snapshot of a smiling 7-year-old Sarah with orange-auburn hair. Warm bedroom light glints off the hairline crack across the silver casing."
+    },
+    {
+      "shotNumber": 140,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Spinnst du?! Was gehst du überhaupt an meine Kamera?"
+        }
+      ],
+      "summary": "Seeing only the childhood photo, Sarah's manic terror visibly softens into sharp annoyance",
+      "judgeFocus": "Check clear emotional transition on Sarah left-of-center: rigid horror melting into flustered sternness as she steps into the room, German line finishes cleanly with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium close-up on Sarah at left-of-center as a visible wave of relief drops her taut shoulders by an inch. The chilling manic look dissolves rapidly into flustered, sharp annoyance; she lets go of the door, steps firmly into the room toward right, and snaps in German: \"Spinnst du?! Was gehst du überhaupt an meine Kamera?\" Hold 0.6 seconds of stern glaring silence after she finishes."
+    },
+    {
+      "shotNumber": 141,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Sie lag direkt da — und ich war halt neugierig auf die kleine Sarah."
+        }
+      ],
+      "summary": "Sebastian stays smooth and contrite as Sarah steps closer with folded arms",
+      "judgeFocus": "Check natural 35-degree two-shot: Sarah stepping to left-center folding arms, Sebastian right-center holding camera casually lower, pitch-black window behind, German line finishes with +0.5s headroom.",
+      "prompt": "Medium two-shot in Sarah's warm-lit bedroom with pitch-black night outside the window. Sarah (left-center) walks closer and folds her arms sternly across her cream sweatshirt. Sebastian (right-center) lowers the silver camera slightly to waist height, offering a disarming, sheepish half-smile as he replies smoothly in German: \"Sie lag direkt da — und ich war halt neugierig auf die kleine Sarah.\" Hold 0.5 seconds as Sarah narrows her eyes."
+    },
+    {
+      "shotNumber": 142,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Mach das nie wieder ohne mich zu fragen, sonst werd ich wirklich grantig!"
+        }
+      ],
+      "summary": "Sarah confronts him firmly, warning him never to touch it without asking",
+      "judgeFocus": "Check OTS past Sebastian's right shoulder (foreground right) onto Sarah (left-center), firm serious eyes with authentic Austrian 'grantig', line finishes with +0.5s headroom, zero camera gaze.",
+      "prompt": "Over-the-shoulder medium close-up past Sebastian's dark charcoal right shoulder (foreground right) onto Sarah (left-center). Her brow is knitted seriously, a subtle residual edge still lingering beneath her firm tone as she warns him clearly in Austrian-flavored German: \"Mach das nie wieder ohne mich zu fragen, sonst werd ich wirklich grantig!\" Hold 0.6 seconds of tense eye contact before the cut."
+    },
+    {
+      "shotNumber": 143,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Ja, ich weiß, ich hätt's nicht machen dürfen — tut mir echt leid."
+        }
+      ],
+      "summary": "Sebastian apologizes smoothly with genuine warmth",
+      "judgeFocus": "Check reverse OTS past Sarah's cream-clad left shoulder (foreground left) onto Sebastian (right-center), sincere contrite nod, German line completes with +0.5s trailing headroom.",
+      "prompt": "Reverse over-the-shoulder medium close-up past Sarah's left shoulder (foreground left) onto Sebastian (right-center). Sebastian drops his teasing posture, nods earnestly with warm apologetic eyes, and says softly in German: \"Ja, ich weiß, ich hätt's nicht machen dürfen — tut mir echt leid.\" Brief 0.6-second sincere pause."
+    },
+    {
+      "shotNumber": 144,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Aber ich war bereit, dir meine Fotos zu zeigen. Bei einem bin ich Tarzan, aber ohne Blatt."
+        }
+      ],
+      "summary": "Sebastian breaks the remaining ice with his self-deprecating Tarzan joke",
+      "judgeFocus": "Check natural 35-deg two-shot: Sarah left, Sebastian right, warm playful delivery, Sarah's stiff posture beginning to relax, German dialogue finishes cleanly with +0.5s headroom.",
+      "prompt": "Medium two-shot in the warm bedroom (Sarah left-center, Sebastian right-center, pitch-black window behind). Sebastian tilts his head with an easy, charming crooked smile and adds humorously in German: \"Aber ich war bereit, dir meine Fotos zu zeigen. Bei einem bin ich Tarzan, aber ohne Blatt.\" Hold 0.5 seconds as the corner of Sarah's mouth twitches upward."
+    },
+    {
+      "shotNumber": 145,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Oh Gott, das will ich gar nicht sehen!"
+        }
+      ],
+      "summary": "Sarah can't help smiling and laughing softly at his joke",
+      "judgeFocus": "Check close-up on Sarah left-of-center angled right, genuine warm laugh breaking through her stern facade, freckles softly lit by warm bedside lamp, line finishes with +0.5s headroom.",
+      "prompt": "Close-up on Sarah at left-of-center angled 35 degrees right in soft amber lamplight. She tries for half a second to stay stern, then breaks into an affectionate, amused smile, letting out a quiet breathy laugh as she shakes her head and says in German: \"Oh Gott, das will ich gar nicht sehen!\" Hold 0.6 seconds of warm smiling eye contact."
+    },
+    {
+      "shotNumber": 146,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sarah steps right up to Sebastian and gently boops his nose with her right index finger",
+      "judgeFocus": "Check exact slots: Sarah left, Sebastian right, Sarah's RIGHT index finger reaching up cleanly to touch the tip of Sebastian's nose, Sebastian holding silver camera subtly low in his right hand, zero duplicate characters.",
+      "prompt": "Medium two-shot in the warm bedroom (Sarah left, Sebastian right). Smiling softly, Sarah unfolds her arms, closes the last half-step between them, and lifts her right hand to gently tap the tip of Sebastian's nose with her right index finger. Sebastian crinkles his eyes with a warm smile while keeping the silver camera angled subtly low in his right hand beside his hip."
+    },
+    {
+      "shotNumber": 147,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Du kleiner Spinner."
+        }
+      ],
+      "summary": "Sarah murmurs 'Du kleiner Spinner' with warm affection",
+      "judgeFocus": "Check tight medium close-up: Sarah left-center, Sebastian's profile softly at right edge, her right fingertip resting briefly on his nose then lowering gently, German line finishes with +0.6s tender beat.",
+      "prompt": "Tight medium close-up in warm intimate lamplight (Sarah left-center, Sebastian's smiling profile at right edge). Sarah's right index finger rests lightly against his nose for a heartbeat before drifting down; her eyes shine warmly as she murmurs in German: \"Du kleiner Spinner.\" Hold 0.8 seconds of quiet tender closeness."
+    },
+    {
+      "shotNumber": 148,
+      "act": 5,
+      "sceneId": "S16_caught",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Kleiner Spinner, der verliebt ist in die wunderschönste Spinnerin, die es gibt."
+        }
+      ],
+      "summary": "Sebastian replies softly, drawing her focus fully to his eyes",
+      "judgeFocus": "Check reverse close-up: Sebastian right-center, Sarah's auburn hair soft at left foreground, smooth romantic delivery masking sharp focus, German line finishes cleanly with +0.5s headroom.",
+      "prompt": "Reverse close-up on Sebastian (right-center, Sarah's orange-auburn hair framing the soft left edge). His gaze locks warmly and deeply onto hers as he lowers his voice to a tender murmur in German: \"Kleiner Spinner, der verliebt ist in die wunderschönste Spinnerin, die es gibt.\" Hold 0.6 seconds as he leans slowly closer."
+    },
+    {
+      "shotNumber": 149,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sarah blushes and they lean into a tender, unhurried kiss",
+      "judgeFocus": "Check romantic medium two-shot: Sarah left, Sebastian right, pitch-black night window behind, warm lamp glow, natural unhurried kiss motion, Sebastian's right hand staying cleanly down behind her near the vanity edge.",
+      "prompt": "Medium two-shot in the amber-lit bedroom at night (Sarah left, Sebastian right, pitch-black window behind). A soft blush rises across Sarah's freckled cheeks; her eyes flutter shut as Sebastian leans in gently and their lips meet in a warm, unhurried kiss. Behind her back, Sebastian's right hand stays low and still beside the white vanity edge."
+    },
+    {
+      "shotNumber": 150,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Tight close-up: Sebastian's LEFT hand tenderly cups Sarah's chin during the kiss",
+      "judgeFocus": "Check ONE job per hand: ONLY Sebastian's LEFT hand visible rising to cup Sarah's chin/jaw tenderly during the kiss (Sarah left, Sebastian right), Sarah's eyes peacefully closed, clean finger anatomy.",
+      "prompt": "Tight intimate close-up of the kiss in warm golden lamplight (Sarah left, Sebastian right). Sebastian's LEFT hand rises slowly into frame and cups Sarah's chin and jawline with gentle, reassuring tenderness. Sarah sighs softly into the kiss, her eyes completely closed, trusting and absorbed in the moment."
+    },
+    {
+      "shotNumber": 151,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Low close-up: Sebastian's RIGHT hand deftly flicks open the camera's bottom SD latch",
+      "judgeFocus": "Check ONE job per hand: tight low close-up showing ONLY Sebastian's RIGHT hand holding the cracked silver camera behind Sarah's cream sweatshirt hem beside the vanity, right thumb deftly sliding open the small bottom compartment latch silently.",
+      "prompt": "Low tight close-up angled behind Sarah's cream sweatshirt waist beside the white vanity table edge. Working entirely by touch out of Sarah's sight, Sebastian's RIGHT hand cradles the cracked silver compact camera while his right thumb deftly slides and flips open the small silver bottom SD-card latch with practiced, silent precision."
+    },
+    {
+      "shotNumber": 152,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Macro insert: Sebastian's RIGHT fingers press and eject the bright blue SD memory card",
+      "judgeFocus": "Check macro hand insert: ONE job for RIGHT hand — fingertip pressing recessed BLUE SD memory card inside open silver camera slot, card springing out cleanly, thumb and index finger pinching the vivid blue SD card free.",
+      "prompt": "Suspenseful macro close-up on Sebastian's RIGHT hand gripping the open bottom of the cracked silver camera in warm shadow. His right index fingertip presses the recessed bright BLUE SD memory card gently inward; it pops out smoothly on its tiny spring. With calm, surgical steadiness, his right thumb and index finger pinch the blue SD card cleanly out of the slot."
+    },
+    {
+      "shotNumber": 153,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "During the kiss, Sebastian's eyes crack open cold and razor-sharp",
+      "judgeFocus": "Check stark psychological thriller contrast: Sarah left eyes softly shut in romance, Sebastian right with left hand cradling her chin while his own eyes crack open cold, alert, and calculating, zero camera gaze.",
+      "prompt": "Tight side-profile close-up of the kiss in moody amber light (Sarah left, Sebastian right). Sarah remains completely lost in the tender kiss with her eyes closed while Sebastian's left hand gently supports her chin. Suddenly Sebastian's eyes crack open a razor-thin sliver — cold, hyper-focused, and calculating, glancing down toward the vanity table off-right."
+    },
+    {
+      "shotNumber": 154,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian's RIGHT hand silently sets the cracked silver camera down on the vanity table",
+      "judgeFocus": "Check ONE job for RIGHT hand: setting the cracked silver camera silently flat onto the white vanity tabletop while palming the small blue SD card securely between thumb and middle finger, zero clatter.",
+      "prompt": "Tight close-up at the edge of the white wooden vanity table. Sebastian's RIGHT hand clicks the camera's bottom latch softly shut and sets the cracked silver compact camera down flat onto the vanity surface without making a sound, keeping the small blue SD memory card palmed cleanly between his fingertips as he withdraws his hand."
+    },
+    {
+      "shotNumber": 155,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian's RIGHT hand slips the blue SD card smoothly into his right jeans pocket",
+      "judgeFocus": "Check ONE job for RIGHT hand: tight close-up at Sebastian's right hip, fingertips smoothly sliding the visible blue SD memory card down inside his dark jeans front pocket until hidden, natural denim motion.",
+      "prompt": "Tight close-up at Sebastian's right hip in warm bedroom shadow. His RIGHT hand glides down smoothly from the vanity and slips the vivid blue SD memory card cleanly inside the front right pocket of his dark jeans. His hand pulls back empty, the denim settling flat."
+    },
+    {
+      "shotNumber": 156,
+      "act": 5,
+      "sceneId": "S17_kiss_sd_theft",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian's right hand settles calmly onto Sarah's waist, completing the embrace seamlessly",
+      "judgeFocus": "Check medium two-shot: Sarah left, Sebastian right, cracked silver camera clearly resting harmlessly on the white vanity behind Sebastian, pitch-black night window, seamless calm romantic posture.",
+      "prompt": "Medium two-shot in Sarah's warm bedroom (Sarah left, Sebastian right, pitch-black window behind). The cracked silver camera now sits innocently on the white vanity behind Sebastian. Sebastian's right hand rises smoothly to rest gently on Sarah's waist as he closes his eyes again, completing the kiss seamlessly without breaking rhythm."
+    },
+    {
+      "shotNumber": 157,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Katerina knocks firmly on the open bedroom door frame and looks in calmly",
+      "judgeFocus": "Check Katerina (late 40s, chin-length blonde bob, dark navy-blue midi dress) center-left at the open doorway rapping her right knuckles twice against the wooden door frame, calm perceptive gaze directed off-right into the room, zero camera gaze.",
+      "prompt": "Medium shot of the open bedroom doorway with warm hallway sconces behind. Katerina (late 40s, chin-length blonde bob, dark navy-blue midi dress) appears on the threshold at center-left and raps her right knuckles twice cleanly against the wooden door frame — knock, knock. She pauses calmly, looking off-right into the room with gentle, perceptive maternal poise."
+    },
+    {
+      "shotNumber": 158,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian and Sarah spring apart with awkward, embarrassed grins",
+      "judgeFocus": "Check comedic-awkward timing: Sarah left and Sebastian right springing a half-step apart simultaneously, flushed cheeks, sheepish embarrassed grins angled toward the doorway off-left, pitch-black window behind.",
+      "prompt": "Medium two-shot in Sarah's bedroom (Sarah left-center, Sebastian right-center, pitch-black window behind). Startled by the knock, Sebastian and Sarah spring a half-step apart simultaneously, hands dropping stiffly to their sides. Both turn toward the doorway off-left with flushed cheeks and awkward, sheepishly embarrassed grins."
+    },
+    {
+      "shotNumber": 159,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Katerina",
+          "text": "Entschuldigt, ich wollt nur schauen, ob alles passt."
+        }
+      ],
+      "summary": "Katerina gives a calm, knowing half-smile and quietly walks back down the hall",
+      "judgeFocus": "Check Katerina center-left in doorway, warm knowing half-smile, German line finishes cleanly before she turns and walks quietly back down the warm hallway with +0.6s trailing beat.",
+      "prompt": "Medium shot on Katerina in the bedroom doorway. She holds a calm, lightly amused silence for a beat, offers a warm knowing half-smile toward off-right, and says gently in German: \"Entschuldigt, ich wollt nur schauen, ob alles passt.\" She gives a tiny nod, turns gracefully, and walks quietly back down the warm-lit hallway out of sight."
+    },
+    {
+      "shotNumber": 160,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Ich muss langsam gehen — morgen früh steht die Prüfung an, ich muss noch lernen."
+        }
+      ],
+      "summary": "Sebastian checks his watch and smoothly excuses himself to leave",
+      "judgeFocus": "Check medium two-shot: Sarah left, Sebastian right glancing down briefly at his wrist then looking warmly at Sarah, smooth unhurried German line finishing with +0.5s headroom.",
+      "prompt": "Medium two-shot in Sarah's warm bedroom (Sarah left, Sebastian right) once the hallway falls quiet. Sebastian lets out a quiet sheepish chuckle, glances down briefly at his wristwatch, and turns back to Sarah with an apologetic warm smile, saying gently in German: \"Ich muss langsam gehen — morgen früh steht die Prüfung an, ich muss noch lernen.\" Hold 0.5 seconds of soft silence."
+    },
+    {
+      "shotNumber": 161,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam11_sarah_doorway_caught.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Okay, mein Spinnchen. Dann halt ich dich nicht auf."
+        }
+      ],
+      "summary": "Sarah smiles warmly and calls him 'mein Spinnchen'",
+      "judgeFocus": "Check close-up on Sarah left-of-center angled 35 degrees right, fond tender smile, natural Austrian diminutive 'Spinnchen', line finishes cleanly with +0.6s headroom, zero camera gaze.",
+      "prompt": "Close-up on Sarah at left-of-center angled 35 degrees right in soft golden bedroom light. A flicker of disappointment gives way immediately to an affectionate, understanding smile as she nods gently and says in warm German: \"Okay, mein Spinnchen. Dann halt ich dich nicht auf.\" Hold 0.6 seconds of tender smiling reaction."
+    },
+    {
+      "shotNumber": 162,
+      "act": 5,
+      "sceneId": "S18_katerina_knock",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian kisses Sarah's forehead/crown gently as they head out toward the stairs",
+      "judgeFocus": "Check medium two-shot: Sarah left, Sebastian right leaning in to press a gentle kiss to her forehead/crown, then taking her hand lightly as they walk together toward the open bedroom door, pitch-black window behind.",
+      "prompt": "Medium two-shot in Sarah's bedroom (Sarah left, Sebastian right, pitch-black night window behind). Sebastian smiles softly, leans forward to press a tender goodbye kiss against Sarah's forehead and crown, then takes her hand gently as they turn together and walk through the open doorway toward the stairs."
+    },
+    {
+      "shotNumber": 163,
+      "act": 6,
+      "sceneId": "S19_goodbye_house",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Downstairs in the warm entry hall, Konrad and Katerina step out to see Sebastian off",
+      "judgeFocus": "Check clean 4-character staging with zero duplicates: Sebastian & Sarah descending wooden stairs at center-back, Konrad (burgundy sweater, grey beard) standing left foreground, Katerina (navy dress, blonde bob) standing right foreground, warm sconce hallway with zero daylight windows.",
+      "prompt": "Wide-medium shot in the warm wooden entry hall with staircase descending at center-back and solid warm interior walls (zero daylight windows). Sebastian and Sarah walk down the last wooden steps together into the foyer. Konrad (stout broad build, short grey hair, full grey beard, dark burgundy sweater) steps up on the left with a relaxed nod, while Katerina (chin-length blonde bob, dark navy-blue midi dress) waits warmly on the right to see Sebastian off."
+    },
+    {
+      "shotNumber": 164,
+      "act": 6,
+      "sceneId": "S19_goodbye_house",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.5,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Konrad",
+          "text": "Mach's gut, Bua. Nächstes Mal schauen ma uns die Celica g'scheit in der Garage an."
+        },
+        {
+          "speaker": "Sebastian",
+          "text": "Abgemacht, Konrad!"
+        }
+      ],
+      "summary": "Konrad gives Sebastian a warm shoulder pat and Celica follow-up joke",
+      "judgeFocus": "Check natural 35-deg two-shot: Konrad left (broad stout 180cm) patting Sebastian's (right, 185cm) shoulder firmly with warm car-guy grin, both short Austrian-German lines finish cleanly with +0.5s headroom, zero camera gaze.",
+      "prompt": "Medium two-shot angled 35 degrees in the warm entry hall (Konrad left, Sebastian right). Konrad steps in and claps a broad, hearty hand approvingly onto Sebastian's shoulder with a warm, gruff car-guy grin, saying in deep Austrian-German: \"Mach's gut, Bua. Nächstes Mal schauen ma uns die Celica g'scheit in der Garage an.\" Sebastian grins back easily and replies: \"Abgemacht, Konrad!\" Hold 0.5 seconds of mutual smiling nods."
+    },
+    {
+      "shotNumber": 165,
+      "act": 6,
+      "sceneId": "S19_goodbye_house",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Katerina",
+          "text": "Schön, dass du da warst, Sebastian. Komm gut heim, ja?"
+        }
+      ],
+      "summary": "Katerina gives Sebastian a warm maternal hug and wishes him a safe drive home",
+      "judgeFocus": "Check medium two-shot: Katerina left embracing Sebastian right warmly then stepping back half a pace smiling, warm hallway lighting, German line finishes with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium two-shot in the warm entry hall (Katerina left, Sebastian right). Katerina steps in and wraps Sebastian in a genuine, warm maternal hug, patting his back gently before pulling back a half-step with a gentle smile and saying in German: \"Schön, dass du da warst, Sebastian. Komm gut heim, ja?\" Hold 0.6 seconds as Sebastian nods warmly."
+    },
+    {
+      "shotNumber": 166,
+      "act": 6,
+      "sceneId": "S19_goodbye_house",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Danke euch für das super Essen — bis ganz bald!"
+        }
+      ],
+      "summary": "Sebastian puts on his dark jacket by the door and calls out a warm goodbye",
+      "judgeFocus": "Check Sebastian center-right slipping cleanly into his dark charcoal light jacket over his sweater, Sarah left smiling fondly by the front door handle, German line finishes with +0.5s headroom.",
+      "prompt": "Medium shot beside the wooden coat rack near the front door (Sarah left reaching for the brass handle, Sebastian right). Sebastian pulls his dark charcoal jacket smoothly over his sweater, adjusts the collar, and calls back warmly toward Konrad and Katerina off-left in German: \"Danke euch für das super Essen — bis ganz bald!\" Brief 0.5-second warm smile as Sarah opens the front door to the pitch-black night."
+    },
+    {
+      "shotNumber": 167,
+      "act": 6,
+      "sceneId": "S19_goodbye_house",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam02_front_porch_doorbell.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian and Sarah step out onto the front porch into the cool pitch-black night",
+      "judgeFocus": "Check warm amber porch lamp contrasting with pitch-black night sky behind, Sarah left crossing arms lightly against cool night air, Sebastian right in dark jacket closing the wooden door softly behind them, zero camera gaze.",
+      "prompt": "Medium-wide shot on the front porch under the glowing amber porch lamp against a pitch-black night sky. Sebastian (right, wearing his dark jacket) pulls the heavy wooden front door softly shut behind them. Sarah (left, cream sweatshirt, hugging her elbows lightly against the crisp night air) smiles up at him as they step down the porch steps toward the stone walkway."
+    },
+    {
+      "shotNumber": 168,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Walking side-by-side to Sebastian's silver sedan parked at the dark quiet curb",
+      "judgeFocus": "Check moody night suburban street under pitch-black starless sky, silver sedan parked at wet curb under pale streetlight, Sarah left and Sebastian right walking calmly side by side down the path, Steins;Gate atmosphere.",
+      "prompt": "Wide atmospheric night establishing shot from across the quiet suburban street. Under a pitch-black starless sky and a single pale streetlight, Sebastian's plain silver sedan sits parked along the damp curb. Sarah (left) and Sebastian (right) walk closely side-by-side down the stone garden path toward the car, their breath faintly visible in the cool night air."
+    },
+    {
+      "shotNumber": 169,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Wegen dem Wochenende — besprechen wir morgen an der Uni, passt?"
+        },
+        {
+          "speaker": "Sarah",
+          "text": "Ja, voll gern."
+        }
+      ],
+      "summary": "Beside the silver sedan, they chat gently about weekend plans at university",
+      "judgeFocus": "Check natural 35-deg two-shot at curbside night: Sarah left, Sebastian right leaning lightly beside the silver sedan's driver door, pitch-black sky, both short German lines finish with +0.5s headroom, zero camera gaze.",
+      "prompt": "Medium two-shot at the curb beside the silver sedan in moody blue-amber night light (Sarah left, Sebastian right, pitch-black sky behind). Sebastian rests one hand lightly on the car roof, smiling gently at Sarah as he says in natural German: \"Wegen dem Wochenende — besprechen wir morgen an der Uni, passt?\" Sarah smiles warmly and nods: \"Ja, voll gern.\" Hold 0.5 seconds of quiet night breeze."
+    },
+    {
+      "shotNumber": 170,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Tender goodbye kiss at the curb; Sebastian steps back first",
+      "judgeFocus": "Check medium close-up two-shot: Sarah left, Sebastian right, gentle goodbye kiss under soft night streetlight, Sebastian pulling back first after a tender beat, pitch-black night background.",
+      "prompt": "Medium close-up two-shot beside the silver sedan at night (Sarah left, Sebastian right, pitch-black sky behind). They lean in and share a soft, unhurried goodbye kiss in the quiet streetlight glow. After a tender beat, Sebastian pulls back first with a gentle parting smile, his hand sliding lightly from her shoulder."
+    },
+    {
+      "shotNumber": 171,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "A fleeting flicker of quiet sadness crosses Sarah's eyes as he steps back",
+      "judgeFocus": "Check delicate emotional close-up on Sarah left-of-center angled right, subtle fragile shadow of sadness/loneliness passing over her eyes for a heartbeat in cool night light, zero camera gaze.",
+      "prompt": "Intimate close-up on Sarah at left-of-center angled 35 degrees right in the cool pale glow of the streetlamp, pitch-black night behind her. As Sebastian steps back off-right, her smile dips by just a millimeter and a quiet, fragile flicker of sadness passes across her eyes — a sudden unspoken reluctance to let him go."
+    },
+    {
+      "shotNumber": 172,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Ich liebe dich."
+        }
+      ],
+      "summary": "Noticing her sadness, Sebastian leans back in for one more soft kiss and whispers 'Ich liebe dich'",
+      "judgeFocus": "Check tender medium close-up two-shot: Sarah left, Sebastian right leaning back in for a gentle second kiss then whispering softly near her ear/cheek, German line finishes cleanly with +0.8s emotional beat.",
+      "prompt": "Medium close-up two-shot at the dark curb (Sarah left, Sebastian right). Catching that fleeting shadow in her eyes, Sebastian softens immediately, leans right back in to press one more slow, tender kiss to her lips, then pauses inches from her face and whispers warmly in German: \"Ich liebe dich.\" Hold 0.8 seconds of hushed night closeness."
+    },
+    {
+      "shotNumber": 173,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Ich liebe dich mehr."
+        }
+      ],
+      "summary": "Sarah's eyes fill with radiant warmth that lights up the dark night",
+      "judgeFocus": "Check close-up on Sarah left-of-center angled right, eyes flooding with luminous genuine warmth against the pitch-black night, whispered German reply finishing with +0.8s radiant beat, zero camera gaze.",
+      "prompt": "Close-up on Sarah at left-of-center angled 35 degrees right against the pitch-black night. Every trace of sadness vanishes instantly; her eyes fill with a bright, genuine warmth that seems to illuminate the dark evening around her. Smiling softly, she whispers back in German: \"Ich liebe dich mehr.\" Hold 0.8 seconds of luminous quiet warmth."
+    },
+    {
+      "shotNumber": 174,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian smiles warmly, climbs into the silver sedan, and starts the engine",
+      "judgeFocus": "Check medium-wide curbside night shot: Sarah left on sidewalk hugging her arms smiling, Sebastian right opening silver sedan driver door and climbing inside smoothly, headlights flaring softly onto dark asphalt.",
+      "prompt": "Medium-wide night shot at the suburban curb under a pitch-black sky (Sarah left on the sidewalk, Sebastian right beside the silver sedan). Sebastian gives her one last warm, reassuring smile, opens the driver door, climbs smoothly inside, and shuts it softly. The sedan's headlights blink on, casting twin beams across the wet dark road."
+    },
+    {
+      "shotNumber": 175,
+      "act": 6,
+      "sceneId": "S20_curbside_farewell",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam01_exterior_curb_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian waves one last time as the sedan pulls away; Sarah watches the taillights shrink into the night",
+      "judgeFocus": "Check atmospheric wide night shot: Sarah standing alone on left sidewalk waving softly as the silver sedan pulls away down the dark street toward right/distance, red taillights receding into pitch-black night.",
+      "prompt": "Wide cinematic night shot from the sidewalk. Through the silver sedan's driver window, a silhouette raises one hand in a final warm wave as the car pulls smoothly away from the curb. Sarah stands alone on the left sidewalk under the pale streetlamp, waving gently as the sedan's red taillights shrink down the empty road into the pitch-black night."
+    },
+    {
+      "shotNumber": 176,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "500 meters later, Sebastian's warm facade shatters into raw pale terror",
+      "judgeFocus": "Check dramatic tonal snap inside dark car cockpit at night (pitch-black windshield & side windows), Sebastian center-left lit by dim dashboard glow and passing streetlights, warm smile dissolving completely into stark pale terror, zero camera gaze.",
+      "prompt": "Medium close-up inside the dark interior of the moving silver sedan, 500 meters down a lonely road under a pitch-black night sky. Passing streetlights slash coldly across Sebastian's face (center-left) behind the steering wheel. The moment Sarah's house vanishes from the rearview mirror, his warm actor's facade shatters completely — color drains from his face, his jaw slackens, and raw, wide-eyed terror floods his expression."
+    },
+    {
+      "shotNumber": 177,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "His hands shake violently on the steering wheel as the car drifts slightly over the lane line",
+      "judgeFocus": "Check tight close-up on Sebastian's pale hands gripping the steering wheel in dim green-blue instrument glow, visible trembling shake, headlights outside windshield drifting slightly across the white lane line.",
+      "prompt": "Tight close-up on Sebastian's pale, white-knuckled hands gripping the steering wheel in the dim dashboard glow. Both hands begin to tremble violently; the wheel twitches slightly to the left, and through the pitch-black windshield ahead, the sedan's headlight beams drift noticeably across the white lane line."
+    },
+    {
+      "shotNumber": 178,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian brakes sharply and pulls onto the pitch-black roadside shoulder",
+      "judgeFocus": "Check dynamic side-angle cockpit shot: Sebastian gasping sharply, correcting the wheel right, braking abruptly as car jolts to a stop on dark shoulder, amber hazard lights ticking softly on dashboard.",
+      "prompt": "Dynamic side-angle medium shot inside the dark car cockpit. Sebastian sucks in a sharp, panicked breath, jerks the steering wheel smoothly right, and brakes hard. His body pitches slightly forward against the seatbelt as tires crunch onto the dark roadside gravel and the sedan jolts to a halt; the dashboard hazard-light arrow begins clicking in a slow amber pulse."
+    },
+    {
+      "shotNumber": 179,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian presses his forehead against the steering wheel, taking ragged deep breaths",
+      "judgeFocus": "Check intimate profile close-up inside stopped car at night, Sebastian dropping his forehead heavily onto the top of the steering wheel, eyes clenched shut, shoulders heaving with slow ragged breaths to calm his pounding heart.",
+      "prompt": "Close-up side profile inside the stopped sedan in pitch-black roadside stillness. Sebastian drops his forehead heavily against the top rim of the steering wheel, eyes squeezed tightly shut, fingers curled weakly around the leather. His shoulders heave with slow, ragged, trembling breaths as he fights to calm his hammering heart."
+    },
+    {
+      "shotNumber": 180,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Worum ging es da überhaupt? Warum kann ich mich an nichts erinnern?"
+        }
+      ],
+      "summary": "Lifting his pale face, Sebastian whispers his racing dread aloud to the empty cabin",
+      "judgeFocus": "Check tight close-up on Sebastian's pale, sweat-sheened face in dim dashboard light staring blankly out the pitch-black windshield, hollow whispered German line finishing with +0.6s haunted silence, zero camera gaze.",
+      "prompt": "Tight close-up on Sebastian slowly lifting his pale, sweat-sheened face from the wheel, staring hollowly out into the pitch-black windshield. In a quiet, shaken, barely audible German whisper to the empty cabin, he murmurs: \"Worum ging es da überhaupt? Warum kann ich mich an nichts erinnern?\" Hold 0.7 seconds of chilling, empty dashboard silence."
+    },
+    {
+      "shotNumber": 181,
+      "act": 6,
+      "sceneId": "S21_500m_breakdown",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "The harder he tries to remember, the emptier it feels; he slowly drives onward",
+      "judgeFocus": "Check moody close-up inside cabin: Sebastian rubbing his temple with a trembling right hand, eyes unfocused and hollow, then exhaling slowly, switching off hazards, and pulling gently back onto the dark road.",
+      "prompt": "Moody close-up inside the dark cabin. Sebastian presses his trembling right fingertips against his temple, eyes unfocused in the dim blue-green instrument glow — the harder he forces his mind backward, the colder and emptier the void feels. Taking one steadying breath, he clicks off the hazards, shifts back into drive, and rolls slowly onto the empty night road."
+    },
+    {
+      "shotNumber": 182,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian taps 'Mama' on his vent-mounted smartphone and puts it on speakerphone",
+      "judgeFocus": "Check medium close-up angled toward center dashboard vent: smartphone clipped in air-vent mount, Sebastian's right index finger tapping the call button for 'Mama' and speakerphone icon cleanly, soft dial tone ringing in dark cabin.",
+      "prompt": "Medium close-up angled toward the dark dashboard center vent where Sebastian's smartphone sits clipped in a magnetic mount. Sebastian's right hand reaches over steadily, taps \"Mama\" on the glowing screen, and activates the speakerphone icon. A faint, rhythmic German ringing tone echoes inside the quiet, pitch-black car."
+    },
+    {
+      "shotNumber": 183,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Mother",
+          "text": "Basti? Alles gut bei dir? So spät rufst du ja sonst nie an."
+        }
+      ],
+      "summary": "Sebastian's mother answers warmly on speakerphone, surprised he's calling late",
+      "judgeFocus": "Check medium shot inside moving dark car: Sebastian left behind wheel driving slowly, glowing mounted smartphone right on center vent showing active call, Mother's warm Austrian-German speakerphone audio finishes with +0.5s headroom.",
+      "prompt": "Medium shot inside the dimly lit moving sedan at night (Sebastian center-left driving slowly, glowing mounted smartphone right on the center air vent). The ringing clicks open into an active call; his Mother's warm, slightly surprised Austrian-German voice comes clearly through the phone speaker: \"Basti? Alles gut bei dir? So spät rufst du ja sonst nie an.\" Hold 0.5 seconds as Sebastian's grip tightens slightly on the wheel."
+    },
+    {
+      "shotNumber": 184,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Hey Mama, ja, alles gut. Sag mal — kannst du dich noch erinnern, als ich so fünfzehn, sechzehn war?"
+        }
+      ],
+      "summary": "Sebastian forces his voice calm and asks her about when he was 15 or 16",
+      "judgeFocus": "Check close-up on Sebastian angled 35 degrees right toward dark windshield, forcing a calm casual tone despite tense jaw, pitch-black night passing outside, German line finishes with +0.5s headroom.",
+      "prompt": "Close-up on Sebastian behind the wheel, angled 35 degrees right toward the pitch-black windshield. Forcing his voice steady and light despite the tight tension in his jaw, he speaks toward the speakerphone in natural German: \"Hey Mama, ja, alles gut. Sag mal — kannst du dich noch erinnern, als ich so fünfzehn, sechzehn war?\" Brief 0.5-second tense listening beat."
+    },
+    {
+      "shotNumber": 185,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Mother",
+          "text": "Na sicher, warum fragst du? Da warst du doch ständig unterwegs mit deinen Freunden."
+        }
+      ],
+      "summary": "Mother recalls cheerfully that he was constantly out with his friends back then",
+      "judgeFocus": "Check medium close-up favoring the glowing vent-mounted smartphone (right-center) with Sebastian's dark driving silhouette blurred on left, warm clear speakerphone German line finishing with +0.5s headroom.",
+      "prompt": "Medium close-up focusing on the pale glowing smartphone clipped to the dashboard vent (right-center), with Sebastian's tense profile softly out of focus on the left. Mother's warm, casual German voice comes through the speakerphone: \"Na sicher, warum fragst du? Da warst du doch ständig unterwegs mit deinen Freunden.\" Hold 0.5 seconds of low road hum."
+    },
+    {
+      "shotNumber": 186,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Hab ich damals bei Freunden übernachtet — und bin plötzlich viel länger geblieben als geplant?"
+        }
+      ],
+      "summary": "Sebastian presses carefully about sleeping over at friends' houses and staying much longer",
+      "judgeFocus": "Check close-up on Sebastian's pale, taut face in dim dashboard glow, eyes locked on the dark road ahead, careful restrained German question finishing cleanly with +0.5s headroom, zero camera gaze.",
+      "prompt": "Close-up on Sebastian's taut, pale face lit dimly by the dashboard instruments, dark trees slipping past the pitch-black side window. Keeping his voice carefully measured, he asks in German: \"Hab ich damals bei Freunden übernachtet — und bin plötzlich viel länger geblieben als geplant?\" Hold 0.6 seconds of anxious silence."
+    },
+    {
+      "shotNumber": 187,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Mother",
+          "text": "Ja, stimmt! Ein paar Mal warst du auf einmal tagelang weg — aber du hast mir immer geschrieben, also war ich nicht besorgt."
+        }
+      ],
+      "summary": "Mother confirms he stayed away for days — 'aber du hast mir immer geschrieben, also war ich nicht besorgt'",
+      "judgeFocus": "Check medium shot inside dark moving cabin: Sebastian slowing down slightly as he listens intently, Mother's pivotal warm German line clearly delivered over speakerphone with +0.5s chilling beat afterward.",
+      "prompt": "Medium shot inside the dark car cockpit as Sebastian eases off the gas, listening with razor-sharp focus to the glowing vent-mounted phone. Mother's warm, completely untroubled German voice rings out clearly over speakerphone: \"Ja, stimmt! Ein paar Mal warst du auf einmal tagelang weg — aber du hast mir immer geschrieben, also war ich nicht besorgt.\" Hold 0.6 seconds as Sebastian's eyes widen slightly."
+    },
+    {
+      "shotNumber": 188,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Cold realization strikes Sebastian — if he texted her back then, it must still be in his chat history!",
+      "judgeFocus": "Check tight close-up on Sebastian's eyes lighting up with sudden, urgent realization in the dim cabin glow, jaw setting hard as he flicks the right turn signal on, zero camera gaze.",
+      "prompt": "Tight close-up on Sebastian's face in the dark cockpit. A sudden bolt of ice-cold realization snaps into his eyes — if he texted her back then, those messages MUST still be sitting in his chat history! His jaw clenches decisively; his left hand flicks the turn-signal stalk down with an urgent click."
+    },
+    {
+      "shotNumber": 189,
+      "act": 6,
+      "sceneId": "S22_mother_call",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Danke, Mama, das wollt ich nur kurz wissen. Schlaf gut, ich meld mich morgen!"
+        }
+      ],
+      "summary": "Sebastian pulls over onto the dark shoulder, says a quick warm goodbye, and hangs up",
+      "judgeFocus": "Check medium shot inside car pulling cleanly onto dark shoulder and stopping, Sebastian speaking briskly yet gently so she doesn't worry, tapping the red End Call button right after his line with +0.5s headroom.",
+      "prompt": "Medium shot inside the dark sedan as Sebastian pulls neatly back onto the pitch-black roadside shoulder and shifts into park. Speaking quickly yet warmly so he won't alarm her, he says in German: \"Danke, Mama, das wollt ich nur kurz wissen. Schlaf gut, ich meld mich morgen!\" He reaches over immediately and taps the red End Call button; the cabin drops into dead silence."
+    },
+    {
+      "shotNumber": 190,
+      "act": 6,
+      "sceneId": "S23_phone_cliffhanger",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "In the silent parked car, Sebastian unclips his phone and opens his chat with 'Mama'",
+      "judgeFocus": "Check medium close-up inside dead-silent pitch-black car, Sebastian unclipping the smartphone from the vent mount with both hands, cold pale-blue screen glow flooding his tense expectant face as he opens the messenger app, zero camera gaze.",
+      "prompt": "Medium close-up inside the dead-silent parked sedan under a pitch-black night sky. Sebastian pulls the smartphone cleanly off the vent mount, holds it in both hands above the steering wheel, and opens his messaging thread with \"Mama\". Cold pale-blue screenlight washes over his tense, searching face."
+    },
+    {
+      "shotNumber": 191,
+      "act": 6,
+      "sceneId": "S23_phone_cliffhanger",
+      "continueFromPrev": true,
+      "tier": "phone_insert",
+      "seconds": 6.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "POV phone insert: Sebastian's thumb scrolls rapidly upward through 2020, 2019, 2018...",
+      "judgeFocus": "Check crisp legible POV smartphone screen insert held in dark car interior: dark-mode German chat header 'Mama', right thumb flicking upward rapidly as clear date pills '2020', '2019', '2018' scroll past until hitting a sudden hard stop.",
+      "prompt": "Crisp POV close-up insert of the glowing dark-mode German smartphone screen held in Sebastian's hands inside the pitch-black car interior. At the top bar reads \"Mama\". Sebastian's right thumb flicks upward rapidly through years of chat bubbles; legible date dividers flash past in reverse — \"2020\", \"2019\", \"2018\" — until the scrollbar suddenly slams into a hard upper limit and stops dead."
+    },
+    {
+      "shotNumber": 192,
+      "act": 6,
+      "sceneId": "S23_phone_cliffhanger",
+      "continueFromPrev": true,
+      "tier": "phone_insert",
+      "seconds": 6.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "CRITICAL READABLE PHONE INSERT: Chat history ends abruptly at Juni 2018 — everything before graduation is deleted",
+      "judgeFocus": "CRITICAL READABLE GERMAN PHONE UI held steady 6.0s: razor-sharp legible dark-mode chat screen ('Mama' header), top date pill 'Juni 2018' with single ordinary message 'Matura geschafft!! Bin gleich daheim', and directly above it empty dark space with crisp German banner 'Keine älteren Nachrichten vorhanden'. Thumb tries scrolling up twice in vain; zero garbled text.",
+      "prompt": "Steady, crystal-clear, razor-sharp POV close-up insert of the German smartphone screen inside the pitch-black car, held completely legible for the full 6 seconds. Dark-mode messenger UI with header \"Mama\" at top. Directly below an empty dark void sits the crisp German system notice: \"Keine älteren Nachrichten vorhanden\". Beneath that sits the very first remaining date pill \"Juni 2018\" and a single green outgoing message bubble: \"Matura geschafft!! Bin gleich daheim\". Every single message before 2018 is completely deleted. Sebastian's right thumb flicks upward twice in vain; the screen bounces helplessly against the empty top wall."
+    },
+    {
+      "shotNumber": 193,
+      "act": 6,
+      "sceneId": "S23_phone_cliffhanger",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Das kann nicht sein... Warum sollte ich das löschen?"
+        }
+      ],
+      "summary": "Lit only by the cold blue phone glow, Sebastian stares in hollow horror",
+      "judgeFocus": "Check chilling Steins;Gate cliffhanger close-up: Sebastian's pale face lit ONLY by pale blue smartphone light from below in pitch-black car, pupils wide in cold dread, hoarse whispered German line finishing with +1.0s dead-silent beat, zero camera gaze.",
+      "prompt": "Tight psychological-thriller close-up on Sebastian's face inside the pitch-black parked car, illuminated solely from below by the cold, pale-blue glow of the smartphone screen. All warmth and color are gone from his expression; his eyes stare down in hollowed, icy horror as he whispers hoarsely in German: \"Das kann nicht sein... Warum sollte ich das löschen?\" Hold 1.0 full second of frozen, breathless dread."
+    },
+    {
+      "shotNumber": 194,
+      "act": 6,
+      "sceneId": "S23_phone_cliffhanger",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam12_car_interior_night.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Chilling beat of night silence in the dark car — sharp cut to black. End Episode 1.",
+      "judgeFocus": "Check slow pull-back wide-medium shot inside dead-silent car parked in pitch-black night, Sebastian utterly motionless holding the faint blue-glowing phone, 4 seconds of suffocating silence followed by a clean sharp cut to solid black.",
+      "prompt": "Slow, steady pull-back medium-wide shot inside the silent parked sedan surrounded by pitch-black night. Sebastian sits utterly motionless in the driver's seat, head bowed slightly over the tiny pale-blue rectangle of smartphone light glowing in his hands. Only faint, shallow breathing breaks the suffocating night stillness for four full seconds — then a sharp, clean cut to solid black. End Episode 1."
+    }
+  ]
+}
