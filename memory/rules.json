@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T08:41:02.785Z",
+  "updatedAt": "2026-12-02T15:37:06.529Z",
   "rules": [
     {
       "id": "rule_gold_01",
@@ -847,6 +847,155 @@
       "active": true,
       "createdAt": "2026-12-02T08:41:02.775Z",
       "updatedAt": "2026-12-02T08:41:02.775Z"
+    },
+    {
+      "id": "rule_59914809",
+      "normKey": "continuity & casting::never allow duplicate characters in a shot state exact cast count assign",
+      "category": "Framing",
+      "pattern": "Dinner/group shots placed the same character twice at the table (duplicate Sebastian)",
+      "fix": "NEVER allow duplicate characters in a shot. State exact cast count, assign each unique character one explicit screen slot (left / mid-left / mid-right / right), and auto-fail any judge take where the same character appears twice.",
+      "tags": [
+        "duplicate",
+        "continuity",
+        "group",
+        "table",
+        "casting"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.487Z",
+      "updatedAt": "2026-12-02T15:37:06.487Z"
+    },
+    {
+      "id": "rule_4391eb21",
+      "normKey": "motion & direction::eliminate static lingering shots give every dialogue beat motivated phys",
+      "category": "Framing",
+      "pattern": "Conversations lingered on nearly static/frozen shots, making episodes feel like a slideshow instead of broadcast anime",
+      "fix": "Eliminate static lingering shots: give every dialogue beat motivated physical action, head/hand gestures, OTS shot-reverse-shot cuts, subtle camera drift/push-in, and breathing room between character movements so cuts flow like mid-tier broadcast anime (7/10 baseline).",
+      "tags": [
+        "motion",
+        "static",
+        "acting",
+        "anime",
+        "pacing"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.515Z",
+      "updatedAt": "2026-12-02T15:37:06.515Z"
+    },
+    {
+      "id": "rule_b59033c8",
+      "normKey": "dialogue & audio timing::explicitly declare the spoken language in every dialogue prompt e g natu",
+      "category": "Framing",
+      "pattern": "2D anime prompts caused MiniMax-H3 to drift into Japanese speech instead of German",
+      "fix": "Explicitly declare the spoken language in every dialogue prompt (e.g. natural German, NEVER Japanese), verify Pass-1 audio automatically with faster-whisper (reading 16kHz PCM via wave+numpy to bypass PyAV 14 bugs), and apply clean neural voice dubbing if non-target language bleeds through.",
+      "tags": [
+        "audio",
+        "german",
+        "japanese",
+        "whisper",
+        "tts",
+        "language"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.518Z",
+      "updatedAt": "2026-12-02T15:37:06.518Z"
+    },
+    {
+      "id": "rule_f49053d8",
+      "normKey": "latent continuity::for shot to shot latent continuity refmod mode continue only pass latent",
+      "category": "Framing",
+      "pattern": "Passing a 480p saved latent into a 640p FrameContinue shot failed with a resolution mismatch error",
+      "fix": "For shot-to-shot latent continuity (refmod --mode continue), only pass --latent when the previous shot matches the target resolution (e.g. 640p -> 640p). Across resolution changes, pass --seed-video only, and always keep a clean generate fallback.",
+      "tags": [
+        "latent",
+        "continue",
+        "framecontinue",
+        "resolution",
+        "continuity"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.521Z",
+      "updatedAt": "2026-12-02T15:37:06.521Z"
+    },
+    {
+      "id": "rule_e38e2999",
+      "normKey": "refmod identity::when a story spans childhood to late teens ages 8 14 17 20 generate and ",
+      "category": "RefMod Identity",
+      "pattern": "Childhood flashbacks spanning ages 8 to 17 looked stuck as young children when using only one child RefMod",
+      "fix": "When a story spans childhood to late teens (ages 8 -> 14 -> 17 -> 20), generate and extract dedicated intermediate RefMods (e.g. age 14 and age 17) bridging the child and adult sheets so characters age believably.",
+      "tags": [
+        "refmod",
+        "age",
+        "childhood",
+        "teen",
+        "continuity"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.523Z",
+      "updatedAt": "2026-12-02T15:37:06.523Z"
+    },
+    {
+      "id": "rule_6fc58595",
+      "normKey": "visual storytelling::never rely on raw diffusion text for plot critical phone screen reveals ",
+      "category": "Framing",
+      "pattern": "Critical text reveals (final smartphone deleted-messages screen) were blurry or cut away too fast to read",
+      "fix": "Never rely on raw diffusion text for plot-critical phone/screen reveals: render a crisp legible graphic insert (PNG -> subtle Ken Burns push-in) and hold it on screen for 4.5-6.0 seconds so viewers can read it effortlessly.",
+      "tags": [
+        "phone",
+        "text",
+        "insert",
+        "readable",
+        "reveal"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.526Z",
+      "updatedAt": "2026-12-02T15:37:06.526Z"
+    },
+    {
+      "id": "rule_8c8566f6",
+      "normKey": "assembly & export::never use tpad stop mode clone apad or f mpegts concat c copy for episod",
+      "category": "Framing",
+      "pattern": "Episodes assembled with tpad=stop_mode=clone, apad, and -f mpegts + concat -c copy had 0.4s frozen last frames and chopped audio",
+      "fix": "NEVER use tpad=stop_mode=clone + apad or -f mpegts + concat -c copy for episode assembly. Always use single-pass FFmpeg filter_complex concat=n=N:v=1:a=1 with exact trim/atrim, setpts/asetpts, and 15ms/25ms de-click fades at true clip boundaries.",
+      "tags": [
+        "ffmpeg",
+        "freeze",
+        "audio",
+        "concat",
+        "assembly",
+        "mpegts"
+      ],
+      "confidence": 0.65,
+      "verifiedCount": 1,
+      "learnedByAgent": "human-director",
+      "sourceFingerprints": [],
+      "active": true,
+      "createdAt": "2026-12-02T15:37:06.528Z",
+      "updatedAt": "2026-12-02T15:37:06.528Z"
     }
   ]
 }
