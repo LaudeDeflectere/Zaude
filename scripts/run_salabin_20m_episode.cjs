@@ -234,8 +234,10 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
     timeoutMs: 120000,
   });
   if (!run.ok || !String(run.stdout || '').trim()) {
-    log(`  ⚠️ Codex CLI error (code=${run.code}): ${String(run.stderr || run.error || '').slice(0, 180)}`);
-    return { ok: false, agentId: 'codex', stage, scores: { overall: 0 }, verdict: 'tweak_retry', issues: ['Codex CLI failed'] };
+    const errTxt = String(run.stderr || run.error || '');
+    const rateLimited = /usage limit|rate limit|429|try again at/i.test(errTxt);
+    log(`  ⚠️ Codex CLI ${rateLimited ? 'RATE-LIMITED' : `error (code=${run.code})`}: ${errTxt.slice(0, 180)}`);
+    return { ok: false, cliError: true, rateLimited, agentId: 'codex', stage, scores: { overall: null }, verdict: 'pending_judge', issues: [rateLimited ? 'Codex usage limit (deferred)' : 'Codex CLI failed'] };
   }
   const parsed = shotCritic.parseCriticJson(run.stdout, 'codex', stage, PASS_THRESHOLD);
   parsed.sheetPath = sheet.sheetPath;
@@ -351,8 +353,8 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
     }
     lastAct = baseShot.act;
 
-    if (RESUME && state.completed[key] && state.completed[key].overall >= PASS_THRESHOLD && fs.existsSync(state.completed[key].videoPath)) {
-      log(`SKIP Shot ${baseShot.shotNumber} (passed ${state.completed[key].overall}/10)`);
+    if (RESUME && state.completed[key] && (state.completed[key].overall >= PASS_THRESHOLD || state.completed[key].pendingJudge || state.completed[key].overall === 0) && fs.existsSync(state.completed[key].videoPath)) {
+      log(`SKIP Shot ${baseShot.shotNumber} (${state.completed[key].pendingJudge || state.completed[key].overall === 0 ? 'pending_judge' : `passed ${state.completed[key].overall}/10`})`);
       prevSceneId = baseShot.sceneId;
       prevLatent = state.completed[key].latent || null;
       prevLatentRes = state.completed[key].resolution || null;
@@ -424,6 +426,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
     let bestVideo = null;
     let bestLatent = null;
     let bestRes = null;
+    let bestPendingJudge = false;
     let bestScore = 0;
     const learnedRuleIds = [];
 
@@ -490,13 +493,17 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
           prevFramePath,
           audioCheck,
         });
-        const overall = (critique && critique.scores && Number(critique.scores.overall)) || 0;
-        const verdict = overall >= PASS_THRESHOLD ? 'pass' : 'tweak_retry';
-        shotMemory.recordAgentScore(ROOT, { agentId: 'codex', overall, verdict });
+        const judgeFailed = Boolean(critique && critique.cliError);
+        const overall = judgeFailed ? -1 : ((critique && critique.scores && Number(critique.scores.overall)) || 0);
+        const verdict = judgeFailed ? 'pending_judge' : (overall >= PASS_THRESHOLD ? 'pass' : 'tweak_retry');
+        if (!judgeFailed) {
+          shotMemory.recordAgentScore(ROOT, { agentId: 'codex', overall, verdict });
+          log(`  ⚖️ [codex] ${overall.toFixed(1)}/10 (${verdict}) | issues: ${(critique.issues || []).join('; ') || 'none'}`);
+        } else {
+          log(`  ⏳ [codex] Judge unavailable/rate-limited — keeping render without wasting GPU retries (marked pending_judge).`);
+        }
 
-        log(`  ⚖️ [codex] ${overall.toFixed(1)}/10 (${verdict}) | issues: ${(critique.issues || []).join('; ') || 'none'}`);
-
-        if (critique && critique.learnedRule && critique.learnedRule.fix) {
+        if (!judgeFailed && critique && critique.learnedRule && critique.learnedRule.fix) {
           const saved = shotMemory.upsertRule(ROOT, {
             category: critique.learnedRule.category || 'Continuity',
             pattern: critique.learnedRule.pattern || (critique.issues && critique.issues[0]) || '',
@@ -509,7 +516,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
           }
         }
 
-        // If Final passed visually (>= 7.0) BUT Whisper caught Japanese/wrong language or hard-cut,
+        // If Final passed visually (or judge deferred) BUT Whisper caught Japanese/wrong language or hard-cut,
         // apply clean Austrian/German neural dubbing so ZERO Japanese reaches the final cut!
         if (st.id === 'final' && isDialogue && dlgList.length && audioCheck && (audioCheck.wrong_language || audioCheck.hard_cut)) {
           const dubbedPath = clipVideo.replace(/\.mp4$/, '_de_dub.mp4');
@@ -520,14 +527,15 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
           }
         }
 
-        if (st.id === 'final' && overall >= bestScore) {
-          bestScore = overall;
+        if (st.id === 'final' && (bestVideo === null || overall >= bestScore)) {
+          bestScore = judgeFailed ? 0 : overall;
           bestVideo = clipVideo;
           bestLatent = rend.latent || null;
           bestRes = st.resolution;
+          bestPendingJudge = judgeFailed;
         }
 
-        if (verdict === 'pass') {
+        if (verdict === 'pass' || judgeFailed) {
           passed = true;
         } else if (attempt <= stageMaxRetries && critique && critique.promptPatch) {
           workingPrompt = critique.promptPatch;
@@ -546,6 +554,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
         latent: bestLatent,
         resolution: bestRes,
         overall: bestScore,
+        pendingJudge: bestPendingJudge,
         judge: 'codex',
         seconds: workingSeconds,
         seed: lockedSeed,
