@@ -11,7 +11,7 @@
       "seconds": 3.5,
       "bg3d": "cam01_exterior_curb_night.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Arrival at Sarah's house on a dark moody evening",
       "judgeFocus": "Check moody dark-night suburban atmosphere, silver sedan at curb, two-story house with warm porch lamp, Sebastian stepping out neat and enthusiastic in dark charcoal crewneck sweater and jeans, no daylight sky.",
@@ -24,7 +24,7 @@
       "seconds": 4.0,
       "bg3d": "cam02_front_porch_doorbell.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Front porch: Sebastian rings the doorbell and steadies his nerves",
       "judgeFocus": "Check medium-wide framing keeping bouquet and chocolates fully inside frame with bottom margin, right index finger pressing the illuminated doorbell cleanly, warm porch lamp vs pitch-black night behind him, eyes on the door (never at camera).",
@@ -37,8 +37,8 @@
       "seconds": 4.0,
       "bg3d": "cam03_front_doorway_inside.png",
       "refmods": [
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Konrad opens the door — silent intimidating stare-down",
       "judgeFocus": "Check solid warm hallway wall behind Konrad (NO daylight window!), Konrad broad stout build (180cm, grey beard, burgundy sweater) filling doorway with massive aura despite Sebastian being slightly taller (185cm), natural 35-degree blocking, neither looks at camera.",
@@ -51,8 +51,8 @@
       "seconds": 6.5,
       "bg3d": "cam02_front_porch_doorbell.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Sebastian introduces himself to Konrad; Konrad extends his hand",
       "judgeFocus": "Check natural 35-degree doorway interaction, both hands/bodies clear, German dialogue finishes completely with at least 0.4s trailing headroom before cut, no looking into camera.",
@@ -65,8 +65,8 @@
       "seconds": 6.5,
       "bg3d": "cam03_front_doorway_inside.png",
       "refmods": [
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Konrad's bone-crushing handshake warning & Sebastian's 'Jawohl!'",
       "judgeFocus": "Check firm handshake grip pulling Sebastian closer, Konrad's intense eye contact, Sebastian's theatrical wince then crisp military 'Jawohl!', German audio finishes completely with 0.4s+ headroom.",
@@ -79,7 +79,7 @@
       "seconds": 3.0,
       "bg3d": "cam04_entry_hall_stairs.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Sebastian's sly private smirk — he was acting the whole time",
       "judgeFocus": "Check entry hallway with wooden stairs behind, Sebastian flexing his unhurt hand with a calm confident smirk showing he wasn't actually intimidated, breathing room beat.",
@@ -92,8 +92,8 @@
       "seconds": 5.5,
       "bg3d": "cam05_kitchen_welcome.png",
       "refmods": [
-        { "file": "salabin__salabin_katerina", "name": "Katerina", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_katerina", "name": "Katerina", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Katerina warmly hugs Sebastian and thanks him for flowers & chocolates",
       "judgeFocus": "Check warm kitchen with white cabinets and marble island, Katerina (blonde bob, dark navy midi dress) hugging Sebastian warmly and accepting flowers & chocolates cleanly, German line finishes with 0.4s headroom.",
@@ -106,8 +106,8 @@
       "seconds": 4.5,
       "bg3d": "cam04_entry_hall_stairs.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Sarah dashes down the stairs and leaps happily into Sebastian's arms",
       "judgeFocus": "Check dynamic joyful motion down the wooden staircase in the entry hallway, Sarah (orange-auburn hair, freckles, cream crewneck sweatshirt, black leggings) running and jumping into Sebastian's arms as he catches her smoothly, consistent hallway geometry.",
@@ -120,9 +120,9 @@
       "seconds": 6.5,
       "bg3d": "cam06_dining_room_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Sarah proudly boasts about Sebastian arguing with Professor Moore",
       "judgeFocus": "Check olive-green dining room with white wainscoting and warm pendant lamp, 3 clearly separated screen slots (Sarah left-center, Sebastian center, Konrad right), natural 35-degree body angles, German dialogue finishes cleanly with 0.4s headroom.",
@@ -135,9 +135,9 @@
       "seconds": 6.0,
       "bg3d": "cam06_dining_room_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_katerina", "name": "Katerina", "identityStrength": 0.95, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_katerina", "name": "Katerina", "identityStrength": 0.95, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Sebastian's sheepish line; Katerina impressed, Konrad rolls his eyes",
       "judgeFocus": "Check Sebastian's embarrassed grin + natural gesture, Katerina smiling impressed, Konrad rolling his eyes subtly, German line completes with 0.4s+ headroom.",
@@ -150,9 +150,9 @@
       "seconds": 6.5,
       "bg3d": "cam06_dining_room_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 0.95, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 0.95, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Sarah mentions car tinkering — Konrad's interest perks up immediately",
       "judgeFocus": "Check Konrad's posture shifting from skeptical to genuinely intrigued when Sarah mentions cars, Sebastian answering confidently about chip tuning and DIY repairs, German dialogue completes cleanly with 0.4s headroom.",
@@ -165,8 +165,8 @@
       "seconds": 6.5,
       "bg3d": "cam06_dining_room_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Konrad and Sebastian bond deeply over Konrad's Toyota Celica",
       "judgeFocus": "Check warm camaraderie between Konrad and Sebastian talking animatedly in foreground while table setting happens softly in background, Konrad wearing a proud genuine grin, German lines finish with 0.4s headroom.",
@@ -179,8 +179,8 @@
       "seconds": 5.5,
       "bg3d": "cam07_dining_table_mirror.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Dinner table is set — Sarah sets up the camera timer for a family photo",
       "judgeFocus": "Check white-tablecloth dining table set with dishes, sideboard and framed wall mirror visible on back wall, Sarah holding compact camera and hurrying back to Sebastian, German line finishes cleanly with 0.4s headroom.",
@@ -193,10 +193,10 @@
       "seconds": 4.5,
       "bg3d": "cam07_dining_table_mirror.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_katerina", "name": "Katerina", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_konrad", "name": "Konrad", "identityStrength": 0.95, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_katerina", "name": "Katerina", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Timer-photo POV: Happy family portrait right before the camera flash",
       "judgeFocus": "TIMER-PHOTO POV SHOT (camera gaze explicitly allowed!). Check 4 distinct opaque characters side-by-side with clear margins (Konrad left, Katerina mid-left, Sarah mid-right, Sebastian right), warm happy expressions, camera flash at the end.",
@@ -209,8 +209,8 @@
       "seconds": 4.5,
       "bg3d": "cam07_dining_table_mirror.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_masked_man", "name": "MaskedMan", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_masked_man", "name": "MaskedMan", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "THE MIRROR HORROR BEAT: Masked Man reflected outside the dark night window",
       "judgeFocus": "Check dramatic eerie shift right after flash: Sebastian glancing over his shoulder toward the wall mirror, inside the mirror glass a tall pure-black hooded figure with a smooth matte-white oval mask (two dark eyeholes, no mouth/nose) watching from outside the pitch-black night window!",
@@ -223,7 +223,7 @@
       "seconds": 3.5,
       "bg3d": "cam07_dining_table_mirror.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Sebastian blinks — the mirror shows only empty pitch-black night glass",
       "judgeFocus": "Check Sebastian blinking confused, looking again at the dark empty reflection, then shaking it off as dinner chatter resumes warmly (breathing room transition).",
@@ -236,8 +236,8 @@
       "seconds": 5.5,
       "bg3d": "cam06_dining_room_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "After dinner cleanup, Sebastian asks for the WC; Sarah points to 2nd floor",
       "judgeFocus": "Check warm cleared dining table, natural 35-degree exchange, Sarah pointing upstairs, German dialogue finishes cleanly with 0.4s+ headroom.",
@@ -250,7 +250,7 @@
       "seconds": 4.5,
       "bg3d": "cam08_upstairs_hall_open_door.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Dimly lit 2nd-floor hallway: Sebastian spots Sarah's half-open bedroom door",
       "judgeFocus": "Check dimly lit second-floor corridor matching 3D hallway layout, warm wall sconce, closed WC door at far end, half-open bedroom door on the right revealing colorful anime posters inside, Sebastian pausing torn by curiosity.",
@@ -263,7 +263,7 @@
       "seconds": 5.0,
       "bg3d": "cam09_sarah_bedroom_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Inside Sarah's bedroom: cold uneasy atmosphere; checking under bed & wardrobe",
       "judgeFocus": "Check Sarah's bedroom matching 3D layout (bed, wooden wardrobe/Kleiderkasten, anime posters, white vanity dresser, warm lamp at night), Sebastian crouching briefly by the bed then peeking into the wardrobe with growing unease.",
@@ -276,7 +276,7 @@
       "seconds": 5.5,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Vanity makeup drawer: finding the cracked silver digital camera & plugging in keychain powerbank",
       "judgeFocus": "Check white vanity/makeup dresser matching 3D view, Sebastian pulling open drawer to discover an old silver digital camera with a glued crack, connecting his tiny keychain multi-plug powerbank, screen lighting up as the room feels cold.",
@@ -289,8 +289,8 @@
       "seconds": 3.5,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_child", "name": "YoungSarah", "identityStrength": 0.95, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sarah_child", "name": "YoungSarah", "identityStrength": 0.95, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Camera LCD Photos (Age 7–10): Cute young Sarah — and a boy who looks just like Sebastian",
       "judgeFocus": "Check close-up of Sebastian's thumb clicking the rear D-pad of the cracked silver camera; the glowing LCD shows nostalgic childhood photos of 7-year-old Sarah (restaurant, zoo, kindergarten poem recital) with a young black-haired boy beside her who looks uncannily like young Sebastian.",
@@ -303,9 +303,9 @@
       "seconds": 3.5,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sarah_child", "name": "YoungSarah", "identityStrength": 0.95, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_blonde_girl_unnamed", "name": "BlondeGirl", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sarah_child", "name": "YoungSarah", "identityStrength": 0.95, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_blonde_girl_unnamed", "name": "BlondeGirl", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Camera LCD Photo (Age 13): Playground selfie with red-white-red football jersey!",
       "judgeFocus": "Check camera LCD displaying an age-13 playground group selfie of Sarah, a blonde girl, and two boys—one unmistakably young Sebastian wearing a red-white-red striped football jersey (rot-weiß-rotes Fußballleiberl), Sebastian's hand trembling slightly.",
@@ -318,8 +318,8 @@
       "seconds": 4.5,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_blonde_girl_unnamed", "name": "BlondeGirl", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_blonde_girl_unnamed", "name": "BlondeGirl", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "The Pool Video: Young Sebastian & the blonde girl kiss, then the camera drops and cracks!",
       "judgeFocus": "Check handheld home-video look inside an empty twilight swimming pool: young Sebastian and the blonde girl kissing sweetly, then the camera suddenly tumbles to the concrete floor with a jolt and crack.",
@@ -332,7 +332,7 @@
       "seconds": 5.0,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_child", "name": "YoungSebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "THE LAST VIDEO: Terrified young Sebastian sprinting through a dark forest!",
       "judgeFocus": "POV HANDHELD VIDEO (looking into camera lens explicitly allowed!). Check visceral shaky running through dark pine forest, heavy panicked breathing, young Sebastian turning the lens back on his own terrified pale face.",
@@ -345,8 +345,8 @@
       "seconds": 4.5,
       "bg3d": "cam11_sarah_doorway_caught.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "Footsteps! Sebastian rewinds the camera just as Sarah catches him with wide manic eyes",
       "judgeFocus": "Check Sarah's bedroom doorway matching 3D layout, Sebastian swiftly tapping rewind to the first photo, door swinging open to reveal Sarah frozen in shock with intensely wide unblinking eyes staring at the camera in his hands.",
@@ -359,8 +359,8 @@
       "seconds": 6.5,
       "bg3d": "cam11_sarah_doorway_caught.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Sebastian masks his terror with a cheeky joke; Sarah relaxes slightly and warns him",
       "judgeFocus": "Check Sebastian's forced playful grin hiding fear, Sarah's tense expression softening when she thinks he only saw the early photos then warning him sternly, German dialogue completes cleanly with 0.4s+ headroom.",
@@ -373,8 +373,8 @@
       "seconds": 6.5,
       "bg3d": "cam09_sarah_bedroom_wide.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Sebastian's 'Tarzan without a leaf' apology; Sarah smiles and boops his nose",
       "judgeFocus": "Check warm romantic deflection: Sebastian apologizing smoothly, Sarah melting into a smile and gently touching his nose with her right index finger ('Du kleiner Spinner'), German lines complete with 0.4s+ headroom.",
@@ -387,8 +387,8 @@
       "seconds": 7.0,
       "bg3d": "cam10_sarah_vanity_camera.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 0.0 }
       ],
       "summary": "THE KISS & SD CARD SLEIGHT-OF-HAND: Stealing the blue SD card while kissing Sarah",
       "judgeFocus": "Check ONE job per hand: Sebastian says his line, leans in to kiss Sarah, LEFT hand cups her chin gently while RIGHT hand deftly pops out the tiny blue SD card from the silver camera on the vanity, sets camera down and slips SD card into his jeans pocket!",
@@ -401,9 +401,9 @@
       "seconds": 3.5,
       "bg3d": "cam11_sarah_doorway_caught.png",
       "refmods": [
-        { "file": "salabin__salabin_katerina", "name": "Katerina", "identityStrength": 1.0, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 0.95, "voiceStrength": 0.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 0.95, "voiceStrength": 0.0 }
+        { "file": "salabin\\salabin_katerina", "name": "Katerina", "identityStrength": 1.0, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 0.95, "voiceStrength": 0.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 0.95, "voiceStrength": 0.0 }
       ],
       "summary": "Katerina knocks on the open door — awkward grins, then she steps away",
       "judgeFocus": "Check Katerina knocking politely on the open bedroom door frame, Sebastian and Sarah separating with embarrassed awkward grins, Katerina giving a knowing look and stepping back out.",
@@ -416,8 +416,8 @@
       "seconds": 6.5,
       "bg3d": "cam01_exterior_curb_night.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
-        { "file": "salabin__salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 },
+        { "file": "salabin\\salabin_sarah_present", "name": "Sarah", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Curbside night goodbye: final tender kiss — 'Ich liebe dich' / 'Ich liebe dich mehr'",
       "judgeFocus": "Check dark suburban night beside the silver sedan, warm porch light distant behind, Sebastian pulling back first then giving Sarah one more soft kiss, Sarah's eyes glowing warmly in the dark night, German dialogue completes cleanly with 0.5s headroom.",
@@ -430,7 +430,7 @@
       "seconds": 5.5,
       "bg3d": "cam12_car_interior_night.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "500 meters later: Sebastian's smile vanishes — shaking hands, pulling over in terror",
       "judgeFocus": "Check left-hand drive dark sedan interior matching 3D layout, cool blue instrument cluster lighting Sebastian's pale terrified face, trembling hands gripping the steering wheel, pulling over and breathing heavily to steady himself.",
@@ -443,7 +443,7 @@
       "seconds": 7.0,
       "bg3d": "cam12_car_interior_night.png",
       "refmods": [
-        { "file": "salabin__salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
+        { "file": "salabin\\salabin_sebastian_present_visual_pilot", "name": "Sebastian", "identityStrength": 1.0, "voiceStrength": 1.0 }
       ],
       "summary": "Calling his mother on speaker & discovering every text message before 2018 is deleted",
       "judgeFocus": "Check Sebastian's face lit by the mounted smartphone screen in the dark car, mother's calm German voice on speaker mentioning age 15-16 sleepovers, then Sebastian scrolling his phone in growing horror as everything before 2018 is gone — German audio completes with 0.5s+ chilling silence.",
