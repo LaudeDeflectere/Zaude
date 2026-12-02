@@ -182,3 +182,52 @@ test('buildCriticPrompt includes sequential framePaths array and parses dynamic 
   assert.equal(parsed.scores.backgroundParallax, 6);
   assert.equal(parsed.scores.temporalConsistency, 8);
 });
+
+test('Pass-1 audio hard-cut gate catches truncated speech early, bumps duration +0.5s, and propagates to final pass', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-audiogate-'));
+  assert.equal(testingRunner.shotHasDialogue('Nadia says: "Are you seriously wearing that?"'), true);
+  assert.equal(testingRunner.shotHasDialogue('Silent pan across empty pine forest at night.'), false);
+
+  const seenCalls = [];
+  const audioEvents = [];
+  let audioChecks = 0;
+
+  const res = await testingRunner.runProgressiveTestBatch({
+    appRoot: tmp,
+    enableStage1: false,
+    enableStage2: false,
+    enableAudioPass1: true,
+    maxRetries: 2,
+    shots: [
+      { shotNumber: 1, summary: 'Dialogue line', mode: 'refmod', seconds: 5, seed: 7777, prompt: 'Nadia says: "Finish the whole sentence cleanly."' },
+    ],
+    renderShotFn: async (req) => {
+      seenCalls.push(`${req.resolution}p:${req.seconds}s@${req.steps}steps`);
+      return { ok: true, videoPath: '/tmp/fake_dlg.mp4', renderSec: 1.0 };
+    },
+    audioCheckFn: async () => {
+      audioChecks += 1;
+      if (audioChecks === 1) {
+        return { ok: true, hasAudio: true, hardCut: true, trailingSilenceSec: 0.0, endRmsDb: -14.2, overallRmsDb: -18.0, recommendedExtraSec: 0.5, reason: 'Hard cut at EOF' };
+      }
+      return { ok: true, hasAudio: true, hardCut: false, trailingSilenceSec: 0.42, endRmsDb: -48.0, overallRmsDb: -18.0, recommendedExtraSec: 0, reason: 'Clean tail' };
+    },
+    critiqueStageFn: async ({ agentId, stage }) => ({
+      ok: true,
+      agentId,
+      stage,
+      scores: { framing: 8, identity: 8, motion: 8, lighting: 8, promptAdherence: 8, overall: 8.2 },
+      verdict: 'pass',
+      issues: [],
+    }),
+    onEvent: (ev) => {
+      if (ev.type === 'audio_hard_cut') audioEvents.push(ev);
+    },
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(audioEvents.length, 1);
+  // Pass 1 (360p 5s) -> hard-cut caught -> Pass 1 retry (360p 5.5s) -> clean -> Final (640p 5.5s)!
+  assert.deepEqual(seenCalls, ['360p:5s@4steps', '360p:5.5s@4steps', '640p:5.5s@6steps']);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

@@ -8,7 +8,15 @@
 const shotMemory = require('./shot-memory.cjs');
 const shotCritic = require('./shot-critic.cjs');
 
-function buildStagePlan(targetSeconds = 5, { enableStage1 = true, enableStage2 = true } = {}) {
+function shotHasDialogue(prompt = '') {
+  const txt = String(prompt || '');
+  return (
+    /\b(says|dialogue|speaks|whispers|shouts|yells|asks|replies|mumbles)\b/i.test(txt)
+    || /"[^"\n]{3,}"/.test(txt)
+  );
+}
+
+function buildStagePlan(targetSeconds = 5, { enableStage1 = true, enableStage2 = true, enableAudioPass1 = false, hasDialogue = false } = {}) {
   const secs = Math.max(1, Number(targetSeconds) || 5);
   const stages = [];
   if (enableStage1) {
@@ -28,6 +36,16 @@ function buildStagePlan(targetSeconds = 5, { enableStage1 = true, enableStage2 =
       seconds: 2,
       fps: 12,
       resolution: 480,
+      steps: 4,
+    });
+  }
+  if (enableAudioPass1 && hasDialogue && secs > 2) {
+    stages.push({
+      id: 'audio_pass1',
+      label: `Pass 1 · Audio Tail Check (${secs}s @ 360p · 4 steps)`,
+      seconds: secs,
+      fps: 24,
+      resolution: 360,
       steps: 4,
     });
   }
@@ -57,8 +75,10 @@ async function runProgressiveTestBatch({
   maxRetries = 2,
   enableStage1 = true,
   enableStage2 = true,
+  enableAudioPass1 = false,
   renderShotFn, // async (stageRequest) => { ok, videoPath, renderSec, error? }
   critiqueStageFn = shotCritic.critiqueStage,
+  audioCheckFn = shotCritic.detectAudioHardCut,
   onEvent = () => {},
   signal = null,
 }) {
@@ -96,7 +116,8 @@ async function runProgressiveTestBatch({
       prompt: injectMemoryIntoPrompt(baseShot.prompt || '', relevantRules),
     };
 
-    const stages = buildStagePlan(baseShot.seconds || 5, { enableStage1, enableStage2 });
+    const hasDialogue = shotHasDialogue(baseShot.prompt);
+    const stages = buildStagePlan(baseShot.seconds || 5, { enableStage1, enableStage2, enableAudioPass1, hasDialogue });
     const stageHistory = [];
     const shotScores = [];
     const learnedRuleIds = [];
@@ -135,6 +156,33 @@ async function runProgressiveTestBatch({
 
         finalVideoPath = rendered.videoPath;
         onEvent({ type: 'stage_rendered', shotNumber: shotNum, stage: st.id, attempt, videoPath: rendered.videoPath, renderSec: rendered.renderSec });
+
+        // Fast Pass-1 / full-length audio hard-cut gate ($0 LLM cost):
+        // Catch truncated speech immediately before wasting later passes/upscales.
+        if (hasDialogue && audioCheckFn && (st.id === 'audio_pass1' || st.id === 'final')) {
+          const audioCheck = await audioCheckFn(rendered.videoPath);
+          if (audioCheck && audioCheck.hardCut) {
+            const extraSec = Number(audioCheck.recommendedExtraSec || 0.5);
+            stageHistory.push({ stage: st.id, attempt, ok: true, renderSec: rendered.renderSec || null, overall: 5.0, verdict: 'tweak_retry', agentId: 'audio-gate', audioCheck });
+            onEvent({ type: 'audio_hard_cut', shotNumber: shotNum, stage: st.id, attempt, ...audioCheck });
+            if (attempt <= maxRetries) {
+              const bumped = Number((st.seconds + extraSec).toFixed(1));
+              st.seconds = bumped;
+              workingShot.seconds = bumped;
+              for (const later of stages) {
+                if (later.id === 'final' && later.seconds < bumped) later.seconds = bumped;
+              }
+              if (!/trailing silent reaction beat/i.test(workingShot.prompt || '')) {
+                workingShot.prompt = `${(workingShot.prompt || '').trim()}\nAUDIO TIMING: Finish the spoken line completely with at least 0.4s of trailing silent reaction beat before the cut.`;
+              }
+              continue;
+            }
+          } else if (st.id === 'audio_pass1') {
+            stageHistory.push({ stage: st.id, attempt, ok: true, renderSec: rendered.renderSec || null, overall: 10.0, verdict: 'pass', agentId: 'audio-gate', audioCheck });
+            passed = true;
+            continue;
+          }
+        }
 
         const critique = await critiqueStageFn({
           appRoot,
@@ -220,6 +268,7 @@ async function runProgressiveTestBatch({
 }
 
 module.exports = {
+  shotHasDialogue,
   buildStagePlan,
   injectMemoryIntoPrompt,
   runProgressiveTestBatch,

@@ -296,8 +296,101 @@ async function critiqueStage({ appRoot, agentId = 'claude', stage = 'framing', s
   return critique;
 }
 
+// Fast deterministic Pass-1 audio hard-cut detector (<0.3s, $0 LLM cost).
+// Checks if active speech energy slams right into EOF with < minHeadroomSec of trailing
+// silence, so dialogue shots can catch truncated lines on Pass 1 before later passes/upscales.
+function detectAudioHardCut(videoPath, {
+  tailWindowSec = 0.25,
+  endWindowSec = 0.12,
+  minHeadroomSec = 0.25,
+  silenceNoiseDb = -30,
+  minOverallRmsDb = -36,
+  minEndRmsDb = -24,
+  maxDropFromOverallDb = 6.0,
+} = {}) {
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    return { ok: false, hasAudio: false, hardCut: false, error: `Video not found: ${videoPath}` };
+  }
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error', '-show_streams', '-show_format', '-of', 'json', videoPath,
+  ], { encoding: 'utf8' });
+  if (probe.status !== 0) {
+    return { ok: false, hasAudio: false, hardCut: false, error: (probe.stderr || 'ffprobe failed').trim() };
+  }
+  let meta;
+  try { meta = JSON.parse(probe.stdout || '{}'); } catch {
+    return { ok: false, hasAudio: false, hardCut: false, error: 'Invalid ffprobe JSON' };
+  }
+  const aStream = (meta.streams || []).find((s) => s.codec_type === 'audio');
+  if (!aStream) {
+    return { ok: true, hasAudio: false, hardCut: false, duration: 0, recommendedExtraSec: 0 };
+  }
+  const duration = parseFloat(aStream.duration || (meta.format && meta.format.duration) || '0') || 0;
+  if (duration < 1.0) {
+    return { ok: true, hasAudio: true, hardCut: false, duration, recommendedExtraSec: 0, reason: 'Clip shorter than 1.0s' };
+  }
+
+  const measureRms = (start, end) => {
+    const res = spawnSync('ffmpeg', [
+      '-v', 'error', '-i', videoPath, '-af',
+      `atrim=${start.toFixed(3)}:${end.toFixed(3)},asetpts=PTS-STARTPTS,astats=metadata=1:reset=0,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-`,
+      '-f', 'null', '-',
+    ], { encoding: 'utf8' });
+    const lines = String(res.stdout || '').split(/\r?\n/).filter((l) => l.includes('RMS_level='));
+    if (!lines.length) return -99;
+    const raw = lines[lines.length - 1].split('=')[1].trim();
+    const val = parseFloat(raw);
+    return Number.isFinite(val) ? val : -99;
+  };
+
+  const overallRmsDb = Number(measureRms(0, duration).toFixed(1));
+  const tailRmsDb = Number(measureRms(Math.max(0, duration - tailWindowSec), duration).toFixed(1));
+  const endRmsDb = Number(measureRms(Math.max(0, duration - endWindowSec), duration).toFixed(1));
+
+  const sil = spawnSync('ffmpeg', [
+    '-i', videoPath, '-af', `silencedetect=noise=${silenceNoiseDb}dB:d=0.12`, '-f', 'null', '-',
+  ], { encoding: 'utf8' });
+  const stderr = String(sil.stderr || '');
+  const starts = [...stderr.matchAll(/silence_start:\s*(\d+\.?\d*)/g)].map((m) => parseFloat(m[1]));
+  const ends = [...stderr.matchAll(/silence_end:\s*(\d+\.?\d*)/g)].map((m) => parseFloat(m[1]));
+  let trailingSilenceSec = 0;
+  if (starts.length) {
+    if (starts.length > ends.length) {
+      trailingSilenceSec = Math.max(0, duration - starts[starts.length - 1]);
+    } else if (ends.length && Math.abs(duration - ends[ends.length - 1]) < 0.06) {
+      trailingSilenceSec = Math.max(0, ends[ends.length - 1] - starts[starts.length - 1]);
+    }
+  }
+  trailingSilenceSec = Number(trailingSilenceSec.toFixed(2));
+
+  const hardCut = (
+    overallRmsDb > minOverallRmsDb
+    && trailingSilenceSec < minHeadroomSec
+    && endRmsDb > minEndRmsDb
+    && endRmsDb >= (overallRmsDb - maxDropFromOverallDb)
+  );
+  const recommendedExtraSec = hardCut ? 0.5 : 0;
+  const reason = hardCut
+    ? `Audio hard-cut at EOF: final ${Math.round(endWindowSec * 1000)}ms is ${endRmsDb} dB (overall ${overallRmsDb} dB, trailing silence ${trailingSilenceSec}s < ${minHeadroomSec}s). Add +${recommendedExtraSec}s headroom.`
+    : `Clean audio tail (${trailingSilenceSec}s trailing silence, final ${Math.round(endWindowSec * 1000)}ms ${endRmsDb} dB).`;
+
+  return {
+    ok: true,
+    hasAudio: true,
+    duration: Number(duration.toFixed(3)),
+    overallRmsDb,
+    tailRmsDb,
+    endRmsDb,
+    trailingSilenceSec,
+    hardCut,
+    recommendedExtraSec,
+    reason,
+  };
+}
+
 module.exports = {
   extractContactSheet,
+  detectAudioHardCut,
   buildCriticPrompt,
   parseCriticJson,
   runCliAgent,
