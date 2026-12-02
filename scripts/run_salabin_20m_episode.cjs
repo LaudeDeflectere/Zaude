@@ -215,15 +215,16 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
   imgLegend.push(`Images #${startIdx}..#${framePaths.length}: Chronological frames from the generated video.`);
 
   const judgePrompt = [
-    `You are Codex, strict Anime Director judging Shot #${shot.shotNumber} ("${shot.summary}") of the 20-minute Salabin Episode 1.`,
+    `You are Codex, an Anime Episode Director judging Shot #${shot.shotNumber} ("${shot.summary}") of the 20-minute Salabin Episode 1.`,
     imgLegend.join('\n'),
+    'IMPORTANT JUDGING RULES: You are given 6 evenly sampled frames — NEVER complain about frame count or ask for verification sheets. Judge what a real viewer sees (character identity, zero duplicates, real anime motion, dark night lighting, room continuity, clean German audio) — do NOT nitpick minor edge crops or exact camera percentages.',
     rubric,
     audioNote,
     rulesBlock,
     `SHOT PROMPT:\n${shot.prompt}`,
     'Return ONLY a single JSON object (no prose outside JSON) matching this schema:',
     '{"scores":{"framing":<1-10>,"identity":<1-10>,"motion":<1-10>,"continuity":<1-10>,"lighting":<1-10>,"overall":<1-10>},"verdict":"pass|tweak_retry","issues":["..."],"promptPatch":null,"learnedRule":null}',
-    `If overall < ${PASS_THRESHOLD}, set verdict="tweak_retry", provide a concrete improved "promptPatch" (full rewritten prompt), and optionally a generalizable "learnedRule":{"category":"...","pattern":"...","fix":"..."}.`,
+    `If overall < ${PASS_THRESHOLD}, set verdict="tweak_retry" and provide a concise, filmable "promptPatch" (max 120 words of pure visual/acting direction — NEVER include QA checklists, frame counts, or percentages) and optionally a generalizable "learnedRule":{"category":"...","pattern":"...","fix":"..."}.`,
   ].filter(Boolean).join('\n\n');
 
   const run = await shotCritic.runCliAgent('codex', judgePrompt, {
@@ -429,8 +430,10 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
     for (const st of stages) {
       let passed = false;
       let attempt = 0;
+      // Fast Pass 1 gets up to MAX_RETRIES cheap retries; expensive 640p Final gets at most 1 retry
+      const stageMaxRetries = st.id === 'final' ? Math.min(1, MAX_RETRIES) : MAX_RETRIES;
 
-      while (!passed && attempt <= MAX_RETRIES) {
+      while (!passed && attempt <= stageMaxRetries) {
         attempt += 1;
         const curSec = st.id === 'final' ? workingSeconds : st.seconds;
         const sameResLatent = (useContinue && st.id === 'final' && prevLatent && prevLatentRes === st.resolution);
@@ -526,7 +529,7 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
 
         if (verdict === 'pass') {
           passed = true;
-        } else if (attempt <= MAX_RETRIES && critique && critique.promptPatch) {
+        } else if (attempt <= stageMaxRetries && critique && critique.promptPatch) {
           workingPrompt = critique.promptPatch;
           log(`  🔧 Applied Codex promptPatch for retry...`);
         }
