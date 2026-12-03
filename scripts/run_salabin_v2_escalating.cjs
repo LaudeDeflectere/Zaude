@@ -32,6 +32,7 @@ const AUDIO_PY = getArg('--audio-py=', path.join(os.homedir(), 'audio_venv', 'bi
 const PASS_THRESHOLD = Number(getArg('--threshold=', '7.0')) || 7.0;
 const START_SHOT = Math.max(1, Number(getArg('--start=', '1')) || 1);
 const MAX_SHOTS = Math.max(1, Number(getArg('--max=', '999')) || 999);
+const FAST_PREVIEW = args.includes('--fast-preview');
 const RESUME = !args.includes('--no-resume');
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -72,6 +73,21 @@ function runAudioCheck(videoPath, expectedText = '') {
   }
   const fb = shotCritic.detectAudioHardCut(videoPath);
   return { ok: fb.ok, duration: fb.duration || 0, hard_cut: Boolean(fb.hardCut), language: 'unknown', wrong_language: false, trailing_silence_sec: fb.trailingSilenceSec || 0 };
+}
+
+function roomProfileForShot(shot) {
+  const bg = String(shot.bg3d || '');
+  if (bg.includes('car_interior')) return 'car_interior';
+  if (bg.includes('exterior') || bg.includes('porch')) return 'outdoor_night';
+  if (bg.includes('hall') || bg.includes('doorway_inside')) return 'hallway_stairs';
+  if (bg.includes('bedroom') || bg.includes('vanity') || bg.includes('caught')) return 'bedroom';
+  return 'dining_kitchen';
+}
+
+function applyRoomAcoustics(videoPath, room, outPath) {
+  const py = fs.existsSync(AUDIO_PY) ? AUDIO_PY : 'python3';
+  const r = spawnSync(py, [AUDIO_GUARD, '--apply-acoustics', videoPath, '--room', room, '--out', outPath], { encoding: 'utf8', timeout: 60000 });
+  return r.status === 0 && fs.existsSync(outPath) ? { ok: true, out: outPath } : { ok: false };
 }
 
 function runAudioDub(videoPath, dialogue, outPath) {
@@ -347,8 +363,8 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_v2_episode.mp4') {
 
     log(`\n--- Shot ${baseShot.shotNumber}/${episode.shots.length} [Act ${baseShot.act} · ${baseShot.sceneId} · loc=${baseShot.backgroundRefmod || 'none'}${allowContinue ? ' · SAME-CAST-CONTINUE' : ''}]: ${baseShot.summary} ---`);
 
-    // PASS 1 (Fast 360p gate) with Level 0 -> Level 1 -> Level 2 escalation before committing to 640p Final!
-    if (baseShot.tier === 'hero_dialogue' || baseShot.tier === 'hero_action') {
+    // PASS 1 (Fast 360p gate) — skipped in --fast-preview since final IS already 320p · 4 steps
+    if (!FAST_PREVIEW && (baseShot.tier === 'hero_dialogue' || baseShot.tier === 'hero_action')) {
       for (let p1 = 0; p1 < 2; p1++) {
         const p1Req = {
           mode: 'refmod',
@@ -405,9 +421,9 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_v2_episode.mp4') {
       }
     }
 
-    // FINAL RENDER (640p for hero, 480p for atmosphere/photo_insert)
-    const finalRes = (baseShot.tier === 'atmosphere' || baseShot.tier === 'photo_insert') ? 480 : 640;
-    const finalSteps = finalRes === 640 ? 6 : 5;
+    // FINAL RENDER (320p · 4 steps in --fast-preview, else 640p for hero / 480p for atmosphere)
+    const finalRes = FAST_PREVIEW ? 320 : ((baseShot.tier === 'atmosphere' || baseShot.tier === 'photo_insert') ? 480 : 640);
+    const finalSteps = FAST_PREVIEW ? 4 : (finalRes === 640 ? 6 : 5);
     const useContLatent = Boolean(allowContinue && !lockedKeyframe && prevRes === finalRes);
     const finalReq = {
       mode: lockedKeyframe ? 'text-render' : 'refmod',
@@ -455,6 +471,15 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_v2_episode.mp4') {
         finalVideo = dubbed;
         log(`  🎙️ Level 4 Audio Polish: applied clean Austrian/German dub -> ${path.basename(dubbed)}`);
       }
+    }
+
+    // Apply room-matched spatial acoustics (car cabin / outdoor night / hallway / dining / bedroom)
+    const roomProf = roomProfileForShot(baseShot);
+    const acOut = finalVideo.replace(/\.mp4$/, `_${roomProf}.mp4`);
+    const acRes = applyRoomAcoustics(finalVideo, roomProf, acOut);
+    if (acRes.ok) {
+      finalVideo = acOut;
+      log(`  🏛️ Applied room acoustics [${roomProf}] -> ${path.basename(acOut)}`);
     }
 
     state.completed[key] = {

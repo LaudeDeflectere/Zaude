@@ -30,6 +30,49 @@ VOICE_MAP = {
     "Benjamin": ("de-AT-JonasNeural", "+6%", "+18Hz", False),
 }
 
+# Authentic spatial room-acoustics profiles (EQ + multi-tap early reflections + subtle ambient bed)
+ROOM_ACOUSTICS = {
+    "car_interior": {
+        "fx": "highpass=f=75,lowpass=f=7600,aecho=0.86:0.74:12|24:0.16|0.08",
+        "bed_filter": "anoisesrc=c=pink:r=48000:a=0.012,lowpass=f=190,highpass=f=45",
+    },
+    "outdoor_night": {
+        "fx": "highpass=f=95,aecho=0.88:0.82:58|120:0.13|0.05",
+        "bed_filter": "anoisesrc=c=pink:r=48000:a=0.006,bandpass=f=420:w=300",
+    },
+    "hallway_stairs": {
+        "fx": "highpass=f=85,aecho=0.82:0.78:32|68|112:0.24|0.14|0.07",
+        "bed_filter": "anoisesrc=c=brown:r=48000:a=0.004,lowpass=f=320",
+    },
+    "dining_kitchen": {
+        "fx": "highpass=f=80,aecho=0.84:0.80:22|48:0.20|0.10",
+        "bed_filter": "anoisesrc=c=brown:r=48000:a=0.004,lowpass=f=360",
+    },
+    "bedroom": {
+        "fx": "highpass=f=80,lowpass=f=9500,aecho=0.86:0.78:16|34:0.15|0.07",
+        "bed_filter": "anoisesrc=c=brown:r=48000:a=0.003,lowpass=f=260",
+    },
+}
+
+
+def apply_room_acoustics(video_path: str, room: str, out_path: str) -> dict:
+    prof = ROOM_ACOUSTICS.get(room, ROOM_ACOUSTICS["dining_kitchen"])
+    dur = probe_duration(video_path)
+    fc = (
+        f"[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,{prof['fx']}[main];"
+        f"{prof['bed_filter']},atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,"
+        f"aformat=sample_fmts=fltp:channel_layouts=stereo[bed];"
+        f"[main][bed]amix=inputs=2:duration=first:normalize=0,"
+        f"afade=t=in:st=0:d=0.015,afade=t=out:st={max(0.05, dur-0.03):.3f}:d=0.03[aout]"
+    )
+    subprocess.run([
+        "ffmpeg", "-y", "-v", "error", "-i", video_path,
+        "-filter_complex", fc, "-map", "0:v", "-map", "[aout]",
+        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-movflags", "+faststart", out_path,
+    ], check=True)
+    return {"ok": True, "room": room, "out": out_path}
+
 _WHISPER_MODEL = None
 
 
@@ -214,6 +257,8 @@ def main():
     ap.add_argument("--check", default="")
     ap.add_argument("--expected", default="")
     ap.add_argument("--dub", default="")
+    ap.add_argument("--apply-acoustics", default="")
+    ap.add_argument("--room", default="dining_kitchen")
     ap.add_argument("--dialogue-json", default="[]")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
@@ -223,6 +268,8 @@ def main():
     elif args.dub:
         dlg = json.loads(args.dialogue_json)
         print(json.dumps(dub_clip(args.dub, dlg, args.out), ensure_ascii=False))
+    elif args.apply_acoustics:
+        print(json.dumps(apply_room_acoustics(args.apply_acoustics, args.room, args.out), ensure_ascii=False))
     else:
         ap.print_help()
         sys.exit(1)
