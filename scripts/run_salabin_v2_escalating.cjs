@@ -168,25 +168,35 @@ function render3dBlockingFrame(preset, outPng) {
 }
 
 async function renderClip(req) {
-  const t0 = Date.now();
   const promptDir = path.join(OUT_DIR, 'prompts');
   fs.mkdirSync(promptDir, { recursive: true });
-  const { promise } = mannimmate.runJob({
-    mannimmateDir: MANNI_DIR,
-    python: 'python3',
-    request: req,
-    promptDir,
-    outDir: OUT_DIR,
-    onEvent: () => {},
-  });
-  const res = await promise;
-  const renderSec = Math.round((Date.now() - t0) / 100) / 10;
-  const videoPath = (res && (res.path || res.videoPath || res.outputPath)) || null;
-  const latent = (res && (res.latent || res.savedLatent || res.latentName)) || null;
-  if (res && res.ok && videoPath && fs.existsSync(videoPath)) {
-    return { ok: true, videoPath, latent, renderSec };
+  for (let tryNum = 1; tryNum <= 4; tryNum++) {
+    const t0 = Date.now();
+    const { promise } = mannimmate.runJob({
+      mannimmateDir: MANNI_DIR,
+      python: 'python3',
+      request: req,
+      promptDir,
+      outDir: OUT_DIR,
+      onEvent: () => {},
+    });
+    const res = await promise;
+    const renderSec = Math.round((Date.now() - t0) / 100) / 10;
+    const videoPath = (res && (res.path || res.videoPath || res.outputPath)) || null;
+    const latent = (res && (res.latent || res.savedLatent || res.latentName)) || null;
+    if (res && res.ok && videoPath && fs.existsSync(videoPath)) {
+      return { ok: true, videoPath, latent, renderSec };
+    }
+    const err = (res && res.error) || 'Render failed';
+    // If Tranklena temporarily disconnected/restarted (<45s timeout), wait 60s and retry instead of skipping shots!
+    if (tryNum < 4 && renderSec >= 15 && renderSec <= 50 && req.refmodMode !== 'continue') {
+      log(`  ⏳ Transient Tranklena error (${renderSec}s, try ${tryNum}/4): ${err} — waiting 60s before retry...`);
+      await new Promise((r) => setTimeout(r, 60000));
+      continue;
+    }
+    return { ok: false, error: err, renderSec };
   }
-  return { ok: false, error: (res && res.error) || 'Render failed', renderSec };
+  return { ok: false, error: 'Render failed after retries', renderSec: 0 };
 }
 
 async function judgeWithCodex({ stage, shot, videoPath, roomPlatePath, audioCheck }) {
@@ -421,8 +431,8 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_v2_episode.mp4') {
       }
     }
 
-    // FINAL RENDER (320p · 4 steps in --fast-preview, else 640p for hero / 480p for atmosphere)
-    const finalRes = FAST_PREVIEW ? 320 : ((baseShot.tier === 'atmosphere' || baseShot.tier === 'photo_insert') ? 480 : 640);
+    // FINAL RENDER (360p · 4 steps in --fast-preview [lowest refmod res], else 640p for hero / 480p for atmosphere)
+    const finalRes = FAST_PREVIEW ? 360 : ((baseShot.tier === 'atmosphere' || baseShot.tier === 'photo_insert') ? 480 : 640);
     const finalSteps = FAST_PREVIEW ? 4 : (finalRes === 640 ? 6 : 5);
     const useContLatent = Boolean(allowContinue && !lockedKeyframe && prevRes === finalRes);
     const finalReq = {
