@@ -219,7 +219,7 @@ async function search(query) {
   if (q.length < 3) return { ok: false, error: 'A song title and artist are needed.' };
   const result = await run('yt-dlp', [
     '--ignore-config', '--no-playlist', '--flat-playlist', '--dump-single-json',
-    `ytsearch5:${q} official audio`,
+    `ytsearch5:${q}`,
   ], { timeout: 90000 });
   if (!result.ok) return result;
   try {
@@ -231,17 +231,35 @@ async function search(query) {
   } catch { return { ok: false, error: 'Could not read the YouTube search results.' }; }
 }
 
-async function recognize(videoPath, python) {
+async function recognize(videoPath, python, opts = {}) {
   if (!fs.existsSync(videoPath)) return { ok: false, error: 'Video file is missing.' };
-  const result = await run(python, [scriptPath('music-recognize.py'), videoPath], { timeout: 90000 });
+  const args = [scriptPath('music-recognize.py'), videoPath];
+  if (Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0) {
+    args.push(String(Number(opts.startSec)));
+    if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
+      args.push(String(Number(opts.durationSec)));
+    }
+  } else if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
+    args.push('0', String(Number(opts.durationSec)));
+  }
+  const result = await run(python, args, { timeout: 90000 });
   if (!result.ok) return result;
   try { return JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)); }
   catch { return { ok: false, error: 'Music recognition returned an invalid answer.' }; }
 }
 
-async function align(videoPath, audioPath, python) {
+async function align(videoPath, audioPath, python, opts = {}) {
   if (!fs.existsSync(videoPath) || !fs.existsSync(audioPath)) return { ok: false, error: 'Video or music file is missing.' };
-  const result = await run(python, [scriptPath('music-align.py'), videoPath, audioPath], { timeout: 120000 });
+  const args = [scriptPath('music-align.py'), videoPath, audioPath];
+  if (Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0) {
+    args.push(String(Number(opts.startSec)));
+    if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
+      args.push(String(Number(opts.durationSec)));
+    }
+  } else if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
+    args.push('0', String(Number(opts.durationSec)));
+  }
+  const result = await run(python, args, { timeout: 120000 });
   if (!result.ok) return result;
   try { return JSON.parse(result.stdout.trim().split(/\r?\n/).at(-1)); }
   catch { return { ok: false, error: 'Music alignment returned an invalid answer.' }; }

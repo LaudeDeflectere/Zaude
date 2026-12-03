@@ -145,8 +145,8 @@ contextBridge.exposeInMainWorld('zaudeMusic', {
   checkSpotify: (input) => ipcRenderer.invoke('music:checkSpotify', input),
   pickLocalAudio: () => ipcRenderer.invoke('music:pickLocalAudio'),
   openExternal: (url) => ipcRenderer.invoke('music:openExternal', url),
-  recognize: (videoPath) => ipcRenderer.invoke('music:recognize', videoPath),
-  align: (videoPath, audioPath) => ipcRenderer.invoke('music:align', videoPath, audioPath),
+  recognize: (videoPath, opts) => ipcRenderer.invoke('music:recognize', videoPath, opts),
+  align: (videoPath, audioPath, opts) => ipcRenderer.invoke('music:align', videoPath, audioPath, opts),
 });
 
 contextBridge.exposeInMainWorld('zaudePrompt', {

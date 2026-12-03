@@ -44,21 +44,22 @@ def probe_duration(video):
     return None
 
 
-def choose_windows(video, duration, max_windows=5, window_sec=12.0):
+def choose_windows(video, duration, max_windows=5, window_sec=12.0, start_offset=0.0):
     """Pick up to max_windows start offsets (seconds) prioritizing loud music sections."""
+    base = max(0.0, float(start_offset or 0.0))
     if duration is None or duration <= 0:
-        return [0.0, 15.0, 35.0]
+        return [base, base + 15.0, base + 35.0]
     if duration <= window_sec + 1.5:
-        return [0.0]
+        return [round(base, 2)]
 
     max_start = max(0.0, duration - window_sec)
-    # Build evenly spaced candidate start times across the clip
+    # Build evenly spaced candidate start times across the clip range
     num_candidates = min(10, max(3, int(duration // 8)))
     if num_candidates == 1:
-        candidates = [0.0]
+        rel_candidates = [0.0]
     else:
         step = max_start / (num_candidates - 1)
-        candidates = [round(i * step, 2) for i in range(num_candidates)]
+        rel_candidates = [round(i * step, 2) for i in range(num_candidates)]
 
     # Fast single-pass RMS energy profile at 8kHz mono to prefer audible music over silence/intro
     try:
@@ -66,7 +67,7 @@ def choose_windows(video, duration, max_windows=5, window_sec=12.0):
         scan_dur = min(duration, 240.0)
         proc = subprocess.run(
             [
-                "ffmpeg", "-v", "error", "-i", video,
+                "ffmpeg", "-v", "error", "-ss", f"{base:.2f}", "-i", video,
                 "-t", f"{scan_dur:.2f}",
                 "-vn", "-ac", "1", "-ar", "8000",
                 "-f", "s16le", "-",
@@ -78,7 +79,7 @@ def choose_windows(video, duration, max_windows=5, window_sec=12.0):
             sr = 8000
             win_len = int(window_sec * sr)
             scored = []
-            for start in candidates:
+            for start in rel_candidates:
                 idx = int(start * sr)
                 chunk = samples[idx:idx + win_len]
                 if len(chunk) < sr * 2:
@@ -86,7 +87,7 @@ def choose_windows(video, duration, max_windows=5, window_sec=12.0):
                 rms = float(np.sqrt(np.mean(chunk * chunk)))
                 # Mildly prefer middle sections where chorus/music is usually clearest
                 pos_bonus = 1.0 + 0.15 * (1.0 - abs((start / max(max_start, 1.0)) - 0.5) * 2.0)
-                scored.append((rms * pos_bonus, rms, start))
+                scored.append((rms * pos_bonus, rms, round(base + start, 2)))
             if scored:
                 scored.sort(key=lambda item: item[0], reverse=True)
                 chosen = []
@@ -103,6 +104,7 @@ def choose_windows(video, duration, max_windows=5, window_sec=12.0):
         pass
 
     # Fallback: spread evenly across the clip
+    candidates = [round(base + s, 2) for s in rel_candidates]
     if len(candidates) <= max_windows:
         return candidates
     idxs = [round(i * (len(candidates) - 1) / (max_windows - 1)) for i in range(max_windows)]
@@ -134,7 +136,7 @@ def _spotify_url_from_uri(uri):
         if track_id:
             return f"https://open.spotify.com/track/{track_id}"
     if uri.startswith("spotify:search:"):
-        query = uri[len("spotify:search:"):]
+        query = urllib.parse.unquote(uri[len("spotify:search:"):])
         if query:
             return f"https://open.spotify.com/search/{urllib.parse.quote(query)}"
     return None
@@ -259,7 +261,7 @@ async def _recognize_audd(sample_path, start):
     return parse_audd_result(payload, start)
 
 
-async def identify(video):
+async def identify(video, start_sec=0.0, duration_sec=None):
     try:
         from shazamio import Shazam
     except ImportError:
@@ -268,8 +270,17 @@ async def identify(video):
             "error": "Song recognition needs shazamio. Install the optional Music Sync Python dependencies.",
         }
 
-    duration = probe_duration(video)
-    windows = choose_windows(video, duration, max_windows=5, window_sec=12.0)
+    total_duration = probe_duration(video)
+    base = max(0.0, float(start_sec or 0.0))
+    if duration_sec is not None and float(duration_sec) > 0:
+        eff_duration = float(duration_sec)
+        if total_duration is not None:
+            eff_duration = min(eff_duration, max(0.0, total_duration - base))
+    elif total_duration is not None:
+        eff_duration = max(0.0, total_duration - base)
+    else:
+        eff_duration = None
+    windows = choose_windows(video, eff_duration, max_windows=5, window_sec=12.0, start_offset=base)
 
     with tempfile.TemporaryDirectory(prefix="zaude-recognize-") as temp:
         async with Shazam() as shazam:
@@ -320,6 +331,8 @@ async def identify(video):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(asyncio.run(identify(sys.argv[1]))))
+        start_arg = float(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "" else 0.0
+        dur_arg = float(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] != "" else None
+        print(json.dumps(asyncio.run(identify(sys.argv[1], start_sec=start_arg, duration_sec=dur_arg))))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))

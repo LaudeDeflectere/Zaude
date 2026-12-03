@@ -378,18 +378,18 @@ function registerAiHandlers() {
     await shell.openExternal(url);
     return { ok: true };
   });
-  ipcMain.handle('music:recognize', async (_event, videoPath) => {
+  ipcMain.handle('music:recognize', async (_event, videoPath, opts) => {
     if (!media.isAllowedMedia(videoPath, mediaRoots()) || project.kindOf(videoPath) !== 'video') {
       return { ok: false, error: 'Select a video from an open project first.' };
     }
-    return music.recognize(videoPath, musicPython());
+    return music.recognize(videoPath, musicPython(), opts);
   });
-  ipcMain.handle('music:align', async (_event, videoPath, audioPath) => {
+  ipcMain.handle('music:align', async (_event, videoPath, audioPath, opts) => {
     if (!media.isAllowedMedia(videoPath, mediaRoots()) || !media.isAllowedMedia(audioPath, mediaRoots()) ||
         project.kindOf(videoPath) !== 'video' || project.kindOf(audioPath) !== 'audio') {
       return { ok: false, error: 'Select video and music files in Zaude first.' };
     }
-    return music.align(videoPath, audioPath, musicPython());
+    return music.align(videoPath, audioPath, musicPython(), opts);
   });
   const recordGeneration = (data) => appendGenerationRecord(
     path.join(app.getPath('userData'), 'generation-history.jsonl'), data,

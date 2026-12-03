@@ -29,7 +29,7 @@ export function initMusicSync({ store, actions }) {
   function setStatus(message) { status.textContent = message; }
   function setBusy(value) {
     busy = value;
-    for (const id of ['music-sync-link', 'music-sync-identify', 'music-sync-spotify', 'music-sync-local']) {
+    for (const id of ['music-sync-link', 'music-sync-identify', 'music-sync-spotify', 'music-sync-local', 'music-auto-sync']) {
       const el = $(id);
       if (el) el.disabled = value;
     }
@@ -97,34 +97,35 @@ export function initMusicSync({ store, actions }) {
     if (links.childNodes.length) card.append(links);
   }
 
-  async function alignAndPlaceFile(file, { quiet = false } = {}) {
+  async function alignAndPlaceFile(file, { quiet = false, roomVolumePct = null } = {}) {
     const clip = videoClip();
     if (!clip) { setStatus('Select a video clip on the timeline first.'); return false; }
     downloaded = file;
     $('music-sync-manual').hidden = false;
     setStatus(`Comparing ${file.name} with the room recording…`);
-    const match = await api.align(clip.path, file.path);
+    const match = await api.align(clip.path, file.path, { startSec: clip.srcIn || 0, durationSec: clip.dur });
     if (!match?.ok) {
       if (!quiet) setStatus(`${match?.error || 'Automatic alignment failed.'} The track is loaded; you can place it manually below.`);
       return false;
     }
+    const pct = roomVolumePct !== null ? roomVolumePct : Number($('music-sync-room').value);
     const placed = actions.placeSyncedMusic({
       videoId: clip.id, path: file.path, name: file.name, sourceDuration: file.dur,
-      offsetSec: match.offsetSec, roomVolume: Number($('music-sync-room').value) / 100,
+      offsetSec: match.offsetSec, roomVolume: pct / 100, clipRelative: true,
     });
     if (!placed) { setStatus('Could not place the music. Check the selected video and its speed.'); return false; }
     $('music-sync-offset').value = match.offsetSec;
-    setStatus(`Synced ${file.name} at ${match.offsetSec.toFixed(2)}s (match ${(match.score * 100).toFixed(0)}%). Room sound lowered to ${$('music-sync-room').value}%. Listen before export.`);
+    setStatus(`Synced ${file.name} at ${match.offsetSec.toFixed(2)}s (match ${(match.score * 100).toFixed(0)}%). Room sound lowered to ${pct}%. Listen before export.`);
     return true;
   }
 
-  async function syncUrl(url, { quiet = false } = {}) {
+  async function syncUrl(url, { quiet = false, roomVolumePct = null } = {}) {
     const clip = videoClip();
     if (!clip) { setStatus('Select a video clip on the timeline first.'); return false; }
     setStatus('Downloading clean audio with yt-dlp…');
     const file = await api.download(url);
     if (!file?.ok) { if (!quiet) setStatus(file?.error || 'Download failed.'); return false; }
-    return alignAndPlaceFile(file, { quiet });
+    return alignAndPlaceFile(file, { quiet, roomVolumePct });
   }
 
   function showCandidates(candidates) {
@@ -240,15 +241,29 @@ export function initMusicSync({ store, actions }) {
     finally { setBusy(false); }
   });
 
-  $('music-sync-identify')?.addEventListener('click', async () => {
+  async function identifyAndSync({ roomVolumePct = null, oneClickBtn = null } = {}) {
     if (busy || !api) return;
     const clip = videoClip();
-    if (!clip) return setStatus('Select a video clip on the timeline first.');
+    if (!clip) {
+      refresh();
+      dialog.hidden = false;
+      return setStatus('Select a video clip on the timeline first.');
+    }
+    const origLabel = oneClickBtn ? oneClickBtn.textContent : null;
+    const setBtn = (label) => { if (oneClickBtn) oneClickBtn.textContent = label; };
+    if (roomVolumePct !== null) {
+      $('music-sync-room').value = String(roomVolumePct);
+      $('music-sync-room-label').textContent = `${roomVolumePct}%`;
+    }
     setBusy(true);
     try {
+      setBtn('⏳ Shazam…');
       setStatus('Shazam is listening to the clearest music sections of the selected video…');
-      const song = await api.recognize(clip.path);
-      if (!song?.ok) return setStatus(song?.error || 'No song identified.');
+      const song = await api.recognize(clip.path, { startSec: clip.srcIn || 0, durationSec: clip.dur });
+      if (!song?.ok) {
+        if (oneClickBtn) { refresh(); dialog.hidden = false; }
+        return setStatus(song?.error || 'No song identified.');
+      }
       lastRecognized = song;
       $('music-sync-match').textContent = `Identified (${song.provider || 'shazam'}): ${song.artist} — ${song.title}`;
       renderMatchCard(song);
@@ -272,18 +287,39 @@ export function initMusicSync({ store, actions }) {
         }).catch(() => {});
       }
 
-      setStatus('Searching YouTube for the identified recording…');
+      setBtn('⏳ Searching…');
+      setStatus(`Found "${song.artist} — ${song.title}". Searching YouTube for clean audio…`);
       const found = await api.search(`${song.artist} ${song.title}`);
-      if (!found?.ok || !found.results?.length) return setStatus(found?.error || 'No matching YouTube audio found. Paste a link or import a local audio file.');
+      if (!found?.ok || !found.results?.length) {
+        if (oneClickBtn) { refresh(); dialog.hidden = false; }
+        return setStatus(found?.error || 'No matching YouTube audio found. Paste a link or import a local audio file.');
+      }
       showCandidates(found.results);
       // Try the leading candidates; the audio correlation rejects a wrong remix or recording.
       for (const candidate of found.results.slice(0, 3)) {
+        setBtn('⏳ Syncing…');
         setStatus(`Trying ${candidate.title}…`);
-        if (await syncUrl(candidate.url, { quiet: true })) return;
+        if (await syncUrl(candidate.url, { quiet: true, roomVolumePct })) {
+          setBtn('✓ Synced 10%');
+          if (oneClickBtn) setTimeout(() => { oneClickBtn.textContent = origLabel; }, 2500);
+          return;
+        }
       }
+      if (oneClickBtn) { refresh(); dialog.hidden = false; }
       setStatus('I found the song but could not align the first results confidently. Pick the right version above, paste a link, or import a local audio file.');
-    } catch (e) { setStatus(e.message || String(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      if (oneClickBtn) { refresh(); dialog.hidden = false; }
+      setStatus(e.message || String(e));
+    } finally {
+      setBusy(false);
+      if (oneClickBtn && oneClickBtn.textContent !== '✓ Synced 10%') oneClickBtn.textContent = origLabel;
+    }
+  }
+
+  $('music-sync-identify')?.addEventListener('click', () => { identifyAndSync(); });
+  $('music-auto-sync')?.addEventListener('click', (event) => {
+    refresh();
+    identifyAndSync({ roomVolumePct: 10, oneClickBtn: event.currentTarget });
   });
 
   $('music-sync-place')?.addEventListener('click', () => {
@@ -292,7 +328,7 @@ export function initMusicSync({ store, actions }) {
     const placed = actions.placeSyncedMusic({
       videoId: clip.id, path: downloaded.path, name: downloaded.name,
       sourceDuration: downloaded.dur, offsetSec: Number($('music-sync-offset').value),
-      roomVolume: Number($('music-sync-room').value) / 100,
+      roomVolume: Number($('music-sync-room').value) / 100, clipRelative: true,
     });
     if (placed) setStatus(`Placed ${downloaded.name} at the manual offset. Listen and adjust the clip before export.`);
   });

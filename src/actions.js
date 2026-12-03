@@ -17,7 +17,7 @@ export const PAGES = [
 export const TOOLS = {
   cut: [{ id: 'ripple', label: 'Ripple delete' }, { id: 'slip', label: 'Slip +1s' }, { id: 'speed', label: 'Speed change' }],
   edit: [{ id: 'insert', label: 'Insert' }, { id: 'overwrite', label: 'Overwrite' }, { id: 'dissolve', label: 'Cross dissolve' }],
-  fusion: [{ id: 'text', label: 'Add text', later: true }, { id: 'mask', label: 'Mask', later: true }, { id: 'blur', label: 'Blur', later: true }],
+  fusion: [{ id: 'text', label: 'Add text', later: true }, { id: 'mask', label: 'Mask' }, { id: 'blur', label: 'Blur', later: true }],
   color: [{ id: 'lift', label: 'Lift', later: true }, { id: 'gain', label: 'Gain', later: true }, { id: 'curves', label: 'Curves', later: true }],
   audio: [
     { id: 'detach', label: 'Detach audio' },
@@ -98,6 +98,7 @@ export function initialState() {
     projectFolder: null,
     zdFilePath: null,
     projectName: 'Untitled',
+    set3d: null,
   };
 }
 
@@ -349,6 +350,68 @@ export function createActions(store, engine) {
     return newClip;
   }
 
+  function placeSyncedMusic({ videoId, path: filePath, name, sourceDuration, offsetSec, roomVolume = 0.10, clipRelative = false }) {
+    const s = get();
+    const video = T.findClip(s.clips, videoId);
+    if (!video || video.kind !== 'video' || !video.path) return log('Select a video clip first.');
+    if (Math.abs((Number(video.speed) || 1) - 1) > 0.001) return log('Set video speed to 1× before syncing music.');
+    const offset = clipRelative ? Number(offsetSec) : (Number(offsetSec) + (Number(video.srcIn) || 0));
+    if (!Number.isFinite(offset)) return log('Music sync offset is invalid.');
+    const start = video.start + Math.max(0, -offset);
+    const srcIn = Math.max(0, offset);
+    const available = Math.max(0, Number(sourceDuration) - srcIn);
+    const dur = Math.min(video.start + video.dur - start, available);
+    if (dur < 0.5) return log('The matching part of the song falls outside this video clip.');
+    let tracks = T.ensureTracksForClips(s.tracks, s.clips);
+    let track = tracks.find((t) => t.kind === 'audio' && !s.clips.some((c) => c.track === t.id &&
+      c.start < start + dur && T.clipEnd(c) > start));
+    if (!track) {
+      tracks = T.addTrack(tracks, 'audio');
+      track = tracks.find((t) => !s.tracks.some((old) => old.id === t.id));
+    }
+    const clip = {
+      id: T.newId(), kind: 'audio', track: track.id, name: name || 'Music', path: filePath,
+      start, dur, srcIn, srcDur: Number(sourceDuration), speed: 1,
+      volume: 1, muted: false, hasAudio: true, musicFor: videoId,
+    };
+    const clips = s.clips.filter((c) => c.musicFor !== videoId).map((c) =>
+      c.id === videoId ? { ...c, volume: Math.max(0, Math.min(1, Number(roomVolume))) } : c);
+    commit([...clips, clip], `♫ Synced ${clip.name} with ${video.name}; room audio at ${Math.round(roomVolume * 100)}%`);
+    store.set({ tracks, selected: clip.id, selectedIds: [clip.id] });
+    return clip;
+  }
+
+  function addDanceEffect({ videoId, kind, scope = 'hit', strength = 0.5, color = '#FFFFFF' }) {
+    const s = get();
+    const clip = T.findClip(s.clips, videoId);
+    if (!clip || clip.kind !== 'video' || !clip.path) return log('Select a video clip first.');
+    if (!['flash', 'punch'].includes(kind)) return log('Unknown dance effect.');
+    const times = scope === 'hit' ? [s.playhead] : T.generateBeatGrid(s.beats, T.clipEnd(clip))
+      .filter((point) => point.kind === (scope === 'bar' ? 'downbeat' : 'beat'))
+      .map((point) => point.time);
+    if (!times.length) return log('Detect beats first, or choose One hit at playhead.');
+    const hits = times.filter((time) => time >= clip.start && time < T.clipEnd(clip))
+      .slice(0, 100).map((time) => ({
+        id: `fx-${Math.random().toString(36).slice(2, 10)}`,
+        kind,
+        sourceTime: Math.round(((Number(clip.srcIn) || 0) + (time - clip.start) * (Number(clip.speed) || 1)) * 1000) / 1000,
+        strength: Math.max(0.05, Math.min(1, Number(strength) || 0.5)),
+        color: /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : '#FFFFFF',
+      }));
+    if (!hits.length) return log('No effect hits fall inside the selected video clip.');
+    const previous = Array.isArray(clip.danceFx) ? clip.danceFx : [];
+    const next = s.clips.map((c) => c.id === videoId ? { ...c, danceFx: [...previous, ...hits].slice(-150) } : c);
+    commit(next, `Added ${hits.length} ${kind === 'flash' ? 'color flash' : 'punch zoom'} hit${hits.length === 1 ? '' : 's'} to ${clip.name}`);
+    return hits.length;
+  }
+
+  function clearDanceEffects(videoId) {
+    const s = get();
+    const clip = T.findClip(s.clips, videoId);
+    if (!clip) return;
+    commit(s.clips.map((c) => c.id === videoId ? { ...c, danceFx: [] } : c), `Cleared dance effects from ${clip.name}`);
+  }
+
   function replaceClipWithSynced({ clipId, path: filePath, url, dur }) {
     const s = get();
     const old = T.findClip(s.clips, clipId);
@@ -391,8 +454,58 @@ export function createActions(store, engine) {
 
   function resetTransform() {
     const sel = selectedClip();
-    if (!sel || sel.kind !== 'video') return needSelection('Select a video clip to reset transform.');
+    if (!sel || (sel.kind !== 'video' && sel.kind !== 'image')) return needSelection('Select a video or image clip to reset transform.');
     commit(T.resetTransform(get().clips, sel.id), `Reset transform on ${sel.name}`);
+  }
+
+  function setMaskShape(shape) {
+    const sel = selectedClip();
+    if (!sel || (sel.kind !== 'video' && sel.kind !== 'image')) return needSelection('Select a video or image clip to mask.');
+    const nextShape = (shape === 'rect' || shape === 'ellipse') ? shape : 'none';
+    const next = get().clips.map((c) => (c.id === sel.id ? { ...c, maskShape: nextShape } : { ...c }));
+    commit(next, `Mask shape on ${sel.name}: ${nextShape}`);
+  }
+
+  function toggleMaskInvert() {
+    const sel = selectedClip();
+    if (!sel || (sel.kind !== 'video' && sel.kind !== 'image')) return needSelection('Select a video or image clip to invert mask.');
+    const nextInvert = !sel.maskInvert;
+    commit(T.setFlag(get().clips, sel.id, 'maskInvert', nextInvert), `Invert mask on ${sel.name}: ${nextInvert ? 'on' : 'off'}`);
+  }
+
+  function resetMask() {
+    const sel = selectedClip();
+    if (!sel || (sel.kind !== 'video' && sel.kind !== 'image')) return needSelection('Select a video or image clip to reset mask.');
+    commit(T.resetMask(get().clips, sel.id), `Reset mask on ${sel.name}`);
+  }
+
+  function applyCutoutMask(clipId, maskedPath) {
+    const s = get();
+    const prev = T.findClip(s.clips, clipId);
+    if (!prev || !maskedPath) return;
+    const unmaskedPath = prev.unmaskedPath || prev.path;
+    const next = s.clips.map((c) => (c.id === clipId ? { ...c, path: maskedPath, unmaskedPath } : { ...c }));
+    const existsInMedia = s.media.some((m) => m.path === maskedPath);
+    if (!existsInMedia) {
+      const name = maskedPath.split(/[\\/]/).pop() || `${prev.name} (masked)`;
+      store.set({
+        media: [...s.media, { path: maskedPath, name, kind: prev.kind, duration: prev.srcDur, hasVideo: true, hasAudio: false }],
+      });
+    }
+    commit(next, `Applied AI subject cutout mask to ${prev.name}`);
+  }
+
+  function restoreUnmasked(clipId) {
+    const s = get();
+    const prev = T.findClip(s.clips, clipId);
+    if (!prev || !prev.unmaskedPath) return;
+    const next = s.clips.map((c) => {
+      if (c.id !== clipId) return { ...c };
+      const copy = { ...c, path: c.unmaskedPath };
+      delete copy.unmaskedPath;
+      return copy;
+    });
+    commit(next, `Restored original unmasked video for ${prev.name}`);
   }
 
   function transformClip(clipId, patch) {
@@ -723,6 +836,7 @@ export function createActions(store, engine) {
       format: (data && data.format) || get().format,
       resolution: (data && data.resolution) || get().resolution,
       captions: (data && data.captions) || null,
+      set3d: (data && data.set3d) || null,
       past: [],
       future: [],
       log: `Opened ${scan.media.length} files from ${folder}`,
@@ -763,6 +877,7 @@ export function createActions(store, engine) {
       beats: s.beats,
     };
     if (s.captions) data.captions = s.captions; // subtitle file (.ass/.srt) in the project folder, burned in on export
+    if (s.set3d) data.set3d = s.set3d;
     const res = await api.save(s.projectFolder, data);
     log(res.ok ? 'Project saved' : 'Could not save the project: ' + res.error);
     return res;
@@ -783,6 +898,7 @@ export function createActions(store, engine) {
       tracks: s.tracks,
       beats: s.beats,
       media: s.media,
+      set3d: s.set3d,
     });
     if (res.cancelled) return log('Save cancelled');
     if (!res.ok) return log('Could not save .zd: ' + res.error);
@@ -800,7 +916,13 @@ export function createActions(store, engine) {
     const api = projectApi();
     if (!api || !api.openZd) return log('Opening .zd projects needs the desktop app.');
     log('Opening .zd project…');
-    const res = await api.openZd();
+    if (engine && engine.setLoading) engine.setLoading('Opening .zd project…');
+    let res;
+    try {
+      res = await api.openZd();
+    } finally {
+      if (engine && engine.setLoading) engine.setLoading(null);
+    }
     if (res.cancelled) return log('Open cancelled');
     if (!res.ok) return log('Could not open .zd: ' + res.error);
     const p = res.project;
@@ -814,6 +936,7 @@ export function createActions(store, engine) {
       tracks: T.ensureTracksForClips(p.tracks || T.defaultTracks(), Array.isArray(p.clips) ? p.clips : []),
       beats: p.beats ? T.setBeatGrid(T.defaultBeats(), p.beats) : T.defaultBeats(),
       media: Array.isArray(p.media) ? p.media : [],
+      set3d: p.set3d || null,
       selected: null,
       selectedIds: [],
       binSelected: null,
@@ -828,7 +951,38 @@ export function createActions(store, engine) {
 
   // ---------- AI: text to video placeholder on the timeline ----------
 
+  const scriptJobProjects = new Map();
+
   function generationEvent(d) {
+    if (d?.shotNumber) {
+      const s = get();
+      if (d.type === 'scriptQueued') {
+        scriptJobProjects.set(d.id, s.projectFolder);
+        return;
+      }
+      if (!['done', 'error', 'cancelled'].includes(d.type)) return;
+      const destination = scriptJobProjects.get(d.id);
+      scriptJobProjects.delete(d.id);
+      if (d.type !== 'done' || !d.path || !(d.duration > 0)) return;
+      if (destination !== s.projectFolder) return log(`Shot ${d.shotNumber} was saved to the output folder after you switched projects.`);
+      const name = d.path.split(/[\\/]/).pop();
+      const id = 'gen-' + d.id;
+      const clip = {
+        id, name, path: d.path, kind: 'video',
+        srcDur: d.duration, srcIn: 0, speed: 1, transition: 0,
+        volume: 1, opacity: 1, muted: false, hasAudio: Boolean(d.hasAudio),
+        latent: d.latent || undefined, latentLabel: d.latentLabel || undefined,
+        aiMeta: d.dialogue ? { dialogue: d.dialogue } : undefined,
+      };
+      const start = s.clips.reduce((latest, existing) => Math.max(latest, T.clipEnd(existing)), 0);
+      store.set({
+        clips: [...s.clips, { ...clip, track: 'V1', start, dur: d.duration }],
+        selected: id,
+        log: `Added Shot ${d.shotNumber} · ${name}`,
+      });
+      scheduleSave();
+      return;
+    }
     // In-place multi-clip Upscale & Face-Fix updates an existing timeline clip without moving it
     if (d && d.replaceClipId) {
       const targetId = d.replaceClipId;
@@ -1180,7 +1334,7 @@ export function createActions(store, engine) {
   }
 
   return {
-    undo, redo, split, trim, deleteSelected, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
+    undo, redo, split, trim, deleteSelected, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, placeSyncedMusic, addDanceEffect, clearDanceEffects, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, setMaskShape, toggleMaskInvert, resetMask, applyCutoutMask, restoreUnmasked, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
     setProp, bumpVolume, select, selectMany, toggleSelect, seekTo, stepBy, togglePlay, zoomIn, zoomOut, fit, setZoom, toggleSnap, snapTime, addTrack,
     detectBeats, setBeatGrid, addBeatMarker, moveBeatMarker, removeBeatMarker, clearBeats,
     setClipFade, upsertVolumeKeyframe, removeVolumeKeyframe, clearVolumeKeyframes,
