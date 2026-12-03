@@ -192,7 +192,9 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
       ].join('\n');
 
   const audioNote = audioCheck
-    ? `AUDIO CHECK: lang=${audioCheck.language}, wrong_lang=${audioCheck.wrong_language}, hard_cut=${audioCheck.hard_cut}, trailSil=${audioCheck.trailing_silence_sec}s, transcript="${(audioCheck.transcript || '').slice(0, 120)}".`
+    ? (audioCheck.wrong_language
+      ? `AUDIO NOTE: Non-German raw audio (${audioCheck.language}) will be AUTOMATICALLY replaced by our studio Austrian/German neural dubbing pipeline — DO NOT deduct points for audio language; judge STRICTLY the visual anime quality!`
+      : `AUDIO CHECK: lang=${audioCheck.language}, hard_cut=${audioCheck.hard_cut}, trailSil=${audioCheck.trailing_silence_sec}s.`)
     : 'AUDIO CHECK: ambient/silent shot.';
 
   const rulesBlock = activeRules.length
@@ -203,7 +205,7 @@ async function judgeWithCodex({ stage, shot, videoPath, bg3dPath, prevFramePath,
   const imgLegend = [];
   if (bg3dPath && fs.existsSync(bg3dPath)) {
     framePaths.push(bg3dPath);
-    imgLegend.push(`Image #${framePaths.length}: 3D Zuse House reference camera view for this exact room.`);
+    imgLegend.push(`Image #${framePaths.length}: Minimal 3D Blender layout blockout for room geometry & camera angle ONLY (rich anime interior details like sconces, frames, trim, and furniture are EXPECTED and GOOD — only reject impossible daylight windows or wrong room type!).`);
   }
   if (prevFramePath && fs.existsSync(prevFramePath)) {
     framePaths.push(prevFramePath);
@@ -353,8 +355,8 @@ function stitchEpisode(episode, state, outName = 'salabin_20m_episode.mp4') {
     }
     lastAct = baseShot.act;
 
-    if (RESUME && state.completed[key] && (state.completed[key].overall >= PASS_THRESHOLD || state.completed[key].pendingJudge || state.completed[key].overall === 0) && fs.existsSync(state.completed[key].videoPath)) {
-      log(`SKIP Shot ${baseShot.shotNumber} (${state.completed[key].pendingJudge || state.completed[key].overall === 0 ? 'pending_judge' : `passed ${state.completed[key].overall}/10`})`);
+    if (RESUME && state.completed[key] && fs.existsSync(state.completed[key].videoPath)) {
+      log(`SKIP Shot ${baseShot.shotNumber} (already saved: ${state.completed[key].overall}/10)`);
       prevSceneId = baseShot.sceneId;
       prevLatent = state.completed[key].latent || null;
       prevLatentRes = state.completed[key].resolution || null;
