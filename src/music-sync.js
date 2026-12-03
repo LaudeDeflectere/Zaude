@@ -112,10 +112,12 @@ export function initMusicSync({ store, actions }) {
     const placed = actions.placeSyncedMusic({
       videoId: clip.id, path: file.path, name: file.name, sourceDuration: file.dur,
       offsetSec: match.offsetSec, roomVolume: pct / 100, clipRelative: true,
+      activeStartSec: match.activeStartSec, activeEndSec: match.activeEndSec, earlyEnd: Boolean(match.earlyEnd),
     });
     if (!placed) { setStatus('Could not place the music. Check the selected video and its speed.'); return false; }
     $('music-sync-offset').value = match.offsetSec;
-    setStatus(`Synced ${file.name} at ${match.offsetSec.toFixed(2)}s (match ${(match.score * 100).toFixed(0)}%). Room sound lowered to ${pct}%. Listen before export.`);
+    const trimNote = match.earlyEnd ? ` Trimmed early ending at ${match.activeEndSec.toFixed(1)}s.` : '';
+    setStatus(`Synced ${file.name} at ${match.offsetSec.toFixed(2)}s (match ${(match.score * 100).toFixed(0)}%).${trimNote} Room sound lowered to ${pct}%. Listen before export.`);
     return true;
   }
 

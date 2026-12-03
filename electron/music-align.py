@@ -40,6 +40,72 @@ def features(samples):
     return np.asarray(out)
 
 
+def detect_active_span(clean, room, lag, min_corr=0.09, sustain_sec=2.0):
+    """Find the exact [activeStartSec, activeEndSec] inside the overlap where the
+    room recording is actually playing the clean track (detects early skips/stops).
+    Returns offsets in seconds relative to room time 0 (the clip's start_sec).
+    """
+    import numpy as np
+
+    fps = RATE / HOP
+    # Overlapping slice in room coordinates [r0, r1) and clean coordinates [c0, c1)
+    r0 = max(0, -lag)
+    c0 = max(0, lag)
+    ov = min(room.shape[1] - r0, clean.shape[1] - c0)
+    if ov < int(4 * fps):
+        return round(r0 / fps, 3), round((r0 + ov) / fps, 3), False
+
+    a = clean[:, c0:c0 + ov].astype(np.float64)
+    b = room[:, r0:r0 + ov].astype(np.float64)
+
+    win = max(int(3.0 * fps), 16)
+    step = max(int(0.25 * fps), 4)
+    if ov <= win:
+        return round(r0 / fps, 3), round((r0 + ov) / fps, 3), False
+
+    centers = []
+    scores = []
+    for pos in range(0, ov - win + 1, step):
+        sa = a[:, pos:pos + win]
+        sb = b[:, pos:pos + win]
+        num = np.sum(sa * sb, axis=1)
+        den = np.sqrt(np.maximum(np.sum(sa * sa, axis=1), 1e-6) * np.maximum(np.sum(sb * sb, axis=1), 1e-6))
+        centers.append((r0 + pos + win * 0.5) / fps)
+        scores.append(float(np.mean(num / den)))
+
+    scores_arr = np.asarray(scores, dtype=np.float64)
+    peak = float(np.max(scores_arr)) if len(scores_arr) else 0.0
+    if peak < min_corr:
+        return round(r0 / fps, 3), round((r0 + ov) / fps, 3), False
+
+    # Adaptive threshold: stay active while local correlation is above max(min_corr, 22% of peak)
+    thresh = max(min_corr, peak * 0.22)
+    active = scores_arr >= thresh
+    # Require >= 2 consecutive active steps to filter isolated random spikes, then span
+    # from the first sustained active region to the last sustained active region so a quiet
+    # bridge/breakdown inside the song doesn't clip the intro or outro.
+    sustained = np.zeros_like(active, dtype=bool)
+    for i in range(len(active) - 1):
+        if active[i] and active[i + 1]:
+            sustained[i] = True
+            sustained[i + 1] = True
+    if not np.any(sustained):
+        sustained = active
+
+    active_indices = np.flatnonzero(sustained)
+    start_idx = int(active_indices[0])
+    end_idx = int(active_indices[-1])
+
+    # Expand slightly to window edges, clamped to the overlap bounds
+    ov_start_sec = r0 / fps
+    ov_end_sec = (r0 + ov) / fps
+    half_w = (win * 0.5) / fps
+    act_start = max(ov_start_sec, centers[start_idx] - half_w) if start_idx > 0 else ov_start_sec
+    act_end = min(ov_end_sec, centers[end_idx] + half_w) if end_idx < len(active) - 1 else ov_end_sec
+    early_end = (ov_end_sec - act_end) > 1.5
+    return round(act_start, 3), round(act_end, 3), early_end
+
+
 def match(video, music, start_sec=0.0, duration_sec=None):
     import numpy as np
     from scipy import signal
@@ -82,10 +148,15 @@ def match(video, music, start_sec=0.0, duration_sec=None):
             "error": "Could not align confidently. Place the downloaded track manually and adjust it by ear.",
             "score": round(confidence, 3) if np.isfinite(confidence) else 0,
         }
+    best_lag = int(lags[best])
+    act_start, act_end, early_end = detect_active_span(clean, room, best_lag)
     return {
         "ok": True,
-        "offsetSec": round(float(lags[best] * HOP / RATE), 3),
+        "offsetSec": round(float(best_lag * HOP / RATE), 3),
         "score": round(confidence, 3),
+        "activeStartSec": act_start,
+        "activeEndSec": act_end,
+        "earlyEnd": early_end,
     }
 
 

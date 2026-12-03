@@ -350,17 +350,35 @@ export function createActions(store, engine) {
     return newClip;
   }
 
-  function placeSyncedMusic({ videoId, path: filePath, name, sourceDuration, offsetSec, roomVolume = 0.10, clipRelative = false }) {
+  function placeSyncedMusic({ videoId, path: filePath, name, sourceDuration, offsetSec, roomVolume = 0.10, clipRelative = false, activeStartSec = null, activeEndSec = null, earlyEnd = false }) {
     const s = get();
     const video = T.findClip(s.clips, videoId);
     if (!video || video.kind !== 'video' || !video.path) return log('Select a video clip first.');
     if (Math.abs((Number(video.speed) || 1) - 1) > 0.001) return log('Set video speed to 1× before syncing music.');
     const offset = clipRelative ? Number(offsetSec) : (Number(offsetSec) + (Number(video.srcIn) || 0));
     if (!Number.isFinite(offset)) return log('Music sync offset is invalid.');
-    const start = video.start + Math.max(0, -offset);
-    const srcIn = Math.max(0, offset);
-    const available = Math.max(0, Number(sourceDuration) - srcIn);
-    const dur = Math.min(video.start + video.dur - start, available);
+    let start = video.start + Math.max(0, -offset);
+    let srcIn = Math.max(0, offset);
+    let available = Math.max(0, Number(sourceDuration) - srcIn);
+    let dur = Math.min(video.start + video.dur - start, available);
+
+    // Trim to the actual active music span if the song started late or ended/skipped early in the room
+    if (Number.isFinite(Number(activeStartSec)) && Number(activeStartSec) > 0) {
+      const wantStart = video.start + Number(activeStartSec);
+      if (wantStart > start) {
+        const trimLead = wantStart - start;
+        start = wantStart;
+        srcIn += trimLead;
+        available = Math.max(0, Number(sourceDuration) - srcIn);
+        dur = Math.min(Math.max(0, dur - trimLead), available);
+      }
+    }
+    if (Number.isFinite(Number(activeEndSec)) && Number(activeEndSec) > 0) {
+      const wantEnd = video.start + Number(activeEndSec);
+      if (wantEnd < start + dur) {
+        dur = Math.max(0, wantEnd - start);
+      }
+    }
     if (dur < 0.5) return log('The matching part of the song falls outside this video clip.');
     let tracks = T.ensureTracksForClips(s.tracks, s.clips);
     let track = tracks.find((t) => t.kind === 'audio' && !s.clips.some((c) => c.track === t.id &&
@@ -373,10 +391,11 @@ export function createActions(store, engine) {
       id: T.newId(), kind: 'audio', track: track.id, name: name || 'Music', path: filePath,
       start, dur, srcIn, srcDur: Number(sourceDuration), speed: 1,
       volume: 1, muted: false, hasAudio: true, musicFor: videoId,
+      ...(earlyEnd ? { fadeOut: 0.35 } : {}),
     };
     const clips = s.clips.filter((c) => c.musicFor !== videoId).map((c) =>
       c.id === videoId ? { ...c, volume: Math.max(0, Math.min(1, Number(roomVolume))) } : c);
-    commit([...clips, clip], `♫ Synced ${clip.name} with ${video.name}; room audio at ${Math.round(roomVolume * 100)}%`);
+    commit([...clips, clip], `♫ Synced ${clip.name} with ${video.name}${earlyEnd ? ' (trimmed early ending)' : ''}; room audio at ${Math.round(roomVolume * 100)}%`);
     store.set({ tracks, selected: clip.id, selectedIds: [clip.id] });
     return clip;
   }

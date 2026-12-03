@@ -176,3 +176,41 @@ print(json.dumps({"shazam": s, "audd": a, "w_short": w_short}))
   assert.equal(parsed.audd.spotifyUrl, 'https://open.spotify.com/track/7MXVkk9YMctZqd1Srtv4MB');
   assert.deepEqual(parsed.w_short, [0.0]);
 });
+
+test('music-align.py detect_active_span catches early song endings and keeps full endings intact', () => {
+  const venvPy = path.resolve('.venv-music/bin/python');
+  const python = fs.existsSync(venvPy) ? venvPy : 'python3';
+  const script = `
+import importlib.util, json, numpy as np
+spec = importlib.util.spec_from_file_location("ma", "electron/music-align.py")
+ma = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ma)
+
+fps = ma.RATE / ma.HOP
+rng = np.random.default_rng(42)
+n_frames = int(30 * fps)
+clean = rng.standard_normal((5, n_frames))
+
+# Case 1: Song plays for 14s then stops early (replaced by unrelated noise)
+room_early = clean.copy()
+cut = int(14 * fps)
+room_early[:, cut:] = rng.standard_normal((5, n_frames - cut))
+s1, e1, early1 = ma.detect_active_span(clean, room_early, 0)
+
+# Case 2: Song plays all the way to the end (30s)
+room_full = clean + 0.1 * rng.standard_normal((5, n_frames))
+s2, e2, early2 = ma.detect_active_span(clean, room_full, 0)
+
+print(json.dumps({
+  "early": {"start": s1, "end": e1, "earlyEnd": early1},
+  "full":  {"start": s2, "end": e2, "earlyEnd": early2},
+}))
+`;
+  const out = execFileSync(python, ['-c', script], { encoding: 'utf8' });
+  const res = JSON.parse(out);
+
+  assert.equal(res.early.earlyEnd, true);
+  assert.ok(res.early.end >= 12.5 && res.early.end <= 16.5, `expected early end near 14s, got ${res.early.end}`);
+  assert.equal(res.full.earlyEnd, false);
+  assert.ok(res.full.end >= 28.5, `expected full end near 30s, got ${res.full.end}`);
+});
