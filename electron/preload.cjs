@@ -29,6 +29,16 @@ contextBridge.exposeInMainWorld('zaudeRender', {
   },
 });
 
+contextBridge.exposeInMainWorld('zaudeMask', {
+  info: () => ipcRenderer.invoke('mask:info'),
+  cutout: (input) => ipcRenderer.invoke('mask:cutout', input),
+  onProgress: (callback) => {
+    const listener = (_event, p) => callback(p);
+    ipcRenderer.on('mask:progress', listener);
+    return () => ipcRenderer.removeListener('mask:progress', listener);
+  },
+});
+
 contextBridge.exposeInMainWorld('zaudeUpdate', {
   status: () => ipcRenderer.invoke('update:status'),
   check: () => ipcRenderer.invoke('update:check'),
@@ -127,6 +137,16 @@ contextBridge.exposeInMainWorld('zaudeAdvisor', {
 contextBridge.exposeInMainWorld('zaudeAudio', {
   listRoomPresets: () => ipcRenderer.invoke('audio:listRoomPresets'),
   generateRoomToneBed: (input) => ipcRenderer.invoke('audio:generateRoomToneBed', input),
+});
+
+contextBridge.exposeInMainWorld('zaudeMusic', {
+  download: (url) => ipcRenderer.invoke('music:download', url),
+  search: (query) => ipcRenderer.invoke('music:search', query),
+  checkSpotify: (input) => ipcRenderer.invoke('music:checkSpotify', input),
+  pickLocalAudio: () => ipcRenderer.invoke('music:pickLocalAudio'),
+  openExternal: (url) => ipcRenderer.invoke('music:openExternal', url),
+  recognize: (videoPath) => ipcRenderer.invoke('music:recognize', videoPath),
+  align: (videoPath, audioPath) => ipcRenderer.invoke('music:align', videoPath, audioPath),
 });
 
 contextBridge.exposeInMainWorld('zaudePrompt', {

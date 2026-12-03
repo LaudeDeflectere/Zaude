@@ -39,6 +39,8 @@ const shotMemory = require('./shot-memory.cjs');
 const shotCritic = require('./shot-critic.cjs');
 const testingRunner = require('./testing-runner.cjs');
 const audioTts = require('./audio-tts.cjs');
+const music = require('./music.cjs');
+const maskTool = require('./mask.cjs');
 const { appendGenerationRecord } = require('./generation-log.cjs');
 const { prepareDialogueShot, startDialogueRender } = require('./dialogue-render.cjs');
 const dialogueTranscriber = require('./dialogue-transcriber.cjs');
@@ -297,6 +299,14 @@ const mediaUrlFor = (filePath) => (filePath && serverPort
 const settingsFile = () => path.join(app.getPath('userData'), 'zaude-settings.json');
 const defaultMannimmateDir = () => path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate');
 const defaultOutDir = () => path.join(os.homedir(), 'Videos', 'Zaude');
+const musicPython = () => {
+  const relative = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
+  const local = path.join(ROOT, '.venv-music', relative);
+  const dataRoot = process.platform === 'win32' ? app.getPath('userData')
+    : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'zaude');
+  const installed = path.join(dataRoot, 'music-venv', relative);
+  return [local, installed].find((candidate) => fs.existsSync(candidate)) || loadSettings().python;
+};
 
 function loadSettings() {
   let saved = {};
@@ -345,6 +355,42 @@ function projectFolders() {
 }
 
 function registerAiHandlers() {
+  ipcMain.handle('music:download', async (_event, url) => {
+    return music.download(url, path.join(loadSettings().outDir, 'music'));
+  });
+  ipcMain.handle('music:search', async (_event, query) => music.search(query));
+  ipcMain.handle('music:checkSpotify', async (_event, input) => music.checkSpotify(input || {}));
+  ipcMain.handle('music:pickLocalAudio', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Import Local Music File to Sync',
+      properties: ['openFile'],
+      filters: [{ name: 'Audio Files', extensions: ['wav', 'mp3', 'flac', 'm4a', 'ogg', 'aac', 'opus'] }],
+    });
+    if (picked.canceled || !picked.filePaths?.length) return { ok: false, canceled: true };
+    const chosen = picked.filePaths[0];
+    pickedMediaDirs.add(path.dirname(chosen));
+    const info = await project.probeFile(chosen);
+    return { ok: true, path: chosen, name: path.basename(chosen), dur: info?.duration || 0 };
+  });
+  ipcMain.handle('music:openExternal', async (_event, url) => {
+    if (!music.isAllowedMusicExternalUrl(url)) return { ok: false, error: 'Unsupported external music link.' };
+    await shell.openExternal(url);
+    return { ok: true };
+  });
+  ipcMain.handle('music:recognize', async (_event, videoPath) => {
+    if (!media.isAllowedMedia(videoPath, mediaRoots()) || project.kindOf(videoPath) !== 'video') {
+      return { ok: false, error: 'Select a video from an open project first.' };
+    }
+    return music.recognize(videoPath, musicPython());
+  });
+  ipcMain.handle('music:align', async (_event, videoPath, audioPath) => {
+    if (!media.isAllowedMedia(videoPath, mediaRoots()) || !media.isAllowedMedia(audioPath, mediaRoots()) ||
+        project.kindOf(videoPath) !== 'video' || project.kindOf(audioPath) !== 'audio') {
+      return { ok: false, error: 'Select video and music files in Zaude first.' };
+    }
+    return music.align(videoPath, audioPath, musicPython());
+  });
   const recordGeneration = (data) => appendGenerationRecord(
     path.join(app.getPath('userData'), 'generation-history.jsonl'), data,
   ).catch(() => console.warn('Zaude could not write its generation history.'));
@@ -1934,6 +1980,25 @@ function registerAiHandlers() {
     } finally {
       renderRunning = false;
     }
+  });
+
+  // ---------- AI subject cutout / masking ----------
+  ipcMain.handle('mask:info', () => maskTool.getMaskCapabilities());
+
+  ipcMain.handle('mask:cutout', async (event, input) => {
+    if (!input || !input.inputPath) return { ok: false, error: 'No clip file provided.' };
+    const sender = event.sender;
+    const outDir = path.join(loadSettings().outDir, 'masks');
+    fs.mkdirSync(outDir, { recursive: true });
+    const res = await maskTool.cutoutSubject({
+      inputPath: input.inputPath,
+      outputDir: outDir,
+      model: input.model || 'birefnet-general',
+      feather: input.feather,
+      erode: input.erode,
+      onProgress: (p) => { if (!sender.isDestroyed()) sender.send('mask:progress', p); },
+    });
+    return res;
   });
 
   ipcMain.handle('ai:reveal', (_e, filePath) => {

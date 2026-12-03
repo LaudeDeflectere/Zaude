@@ -9,25 +9,107 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <button id="windows-open" class="windows-tab" title="Add a window">Windows</button>
-    <b class="brand">Zaude</b>
-    <button id="open-zd" title="Open a self-contained .zd project (Ctrl+O)">Open .zd</button>
-    <button id="save-zd" title="Save self-contained .zd project with all media (Ctrl+S · Shift+Ctrl+S for Save As)">Save .zd</button>
-    <div class="grow"></div>
-    <button id="aichat-open" class="ai" title="Open AI Chat assistant (Claude, Codex, OpenCode, MCP)">AI Chat</button>
-    <button id="help-open" title="Open Help, Shortcuts, MCP Setup &amp; AI Tips">Help &amp; Tips</button>
-    <button id="t2v-open" class="ai" title="Open Mannimmate AI Studio (Text to Video, RefMod, Restyle, Coverage)">✨ AI Studio</button>
-    <button id="audio-portal-open" class="ai" title="Audio-First Studio: Generate/Record Dialogue Audio → Time Warp Clip → Lip-Sync">🎙️ Audio &amp; Lip-Sync</button>
-    <button id="advisor-open" class="ai" title="Analyze local GPU, RAM &amp; Storage, search newest AI video models, and 1-click install">🖥️ Local GPU</button>
-    <span class="modal-usage-group" id="modal-usage-group" title="Live Modal.com cloud GPU usage &amp; billing (click to refresh)">
-      <button type="button" id="modal-usage-btn" class="modal-usage-pill"><span class="modal-dot" id="modal-usage-dot"></span><span id="modal-usage-text">☁️ Modal: …</span></button>
-      <button type="button" id="modal-stop-all" class="modal-stop-btn" title="Immediately cancel all Modal jobs and terminate every running Modal GPU container ($0/hr)">⏹ Stop All</button>
-    </span>
-    <button id="remote-open">Remote machines</button>
-    <button id="update-btn" title="Check for updates">Check for updates</button>
-    <button id="export-top" class="primary" data-action="export">Export</button>
+    <div class="command-row" role="group" aria-label="Project and workspace">
+      <b class="brand">Zaude</b>
+      <button id="open-zd" title="Open a self-contained .zd project (Ctrl+O)">Open .zd</button>
+      <button id="save-zd" title="Save self-contained .zd project with all media (Ctrl+S · Shift+Ctrl+S for Save As)">Save .zd</button>
+      <button id="windows-open" class="windows-tab" title="Add a window">Windows</button>
+      <div class="grow"></div>
+      <button id="help-open" title="Open Help, Shortcuts, MCP Setup &amp; AI Tips">Help &amp; Tips</button>
+      <button id="update-btn" title="Check for updates">Check for updates</button>
+      <button id="export-top" class="primary" data-action="export">Export</button>
+    </div>
+    <div class="studio-row" role="group" aria-label="Studios and machines">
+      <button id="t2v-open" class="ai" title="Open Mannimmate AI Studio (Text to Video, RefMod, Restyle, Coverage)">AI Studio</button>
+      <button id="audio-portal-open" class="ai" title="Audio-First Studio: Generate/Record Dialogue Audio → Time Warp Clip → Lip-Sync">Audio &amp; Lip-Sync</button>
+      <button id="music-sync-open" class="ai" title="Identify, download and align music with a selected video">Music Sync</button>
+      <button id="dance-fx-open" class="ai" title="Beat flashes, punch zooms and AI scene recipes for dance clips">Dance FX</button>
+      <button id="aichat-open" class="ai" title="Open AI Chat assistant (Claude, Codex, OpenCode, MCP)">AI Chat</button>
+      <div class="grow"></div>
+      <button id="advisor-open" class="ai" title="Analyze local GPU, RAM &amp; Storage, search newest AI video models, and 1-click install">Local GPU</button>
+      <button id="remote-open">Remote machines</button>
+      <span class="modal-usage-group" id="modal-usage-group" title="Live Modal.com cloud GPU usage &amp; billing (click to refresh)">
+        <button type="button" id="modal-usage-btn" class="modal-usage-pill"><span class="modal-dot" id="modal-usage-dot"></span><span id="modal-usage-text">☁️ Modal: …</span></button>
+        <button type="button" id="modal-stop-all" class="danger modal-stop-btn" title="Immediately cancel all Modal jobs and terminate every running Modal GPU container ($0/hr)">⏹ Stop All</button>
+      </span>
+    </div>
   </header>
   <main id="workspace" class="workspace"></main>
+</div>
+
+<div id="dance-fx-dialog" class="modal" hidden>
+  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="dance-fx-title">
+    <div class="modal-head">
+      <h2 id="dance-fx-title">✨ Dance FX</h2>
+      <button type="button" id="dance-fx-close">Close</button>
+    </div>
+    <div class="dialog-fields">
+      <div id="dance-fx-video" class="muted">Select a dance video clip on the timeline.</div>
+      <b>Instant effects · visible in preview and export</b>
+      <label>Timing
+        <select id="dance-fx-scope">
+          <option value="hit">One hit at playhead</option>
+          <option value="bar" selected>Every downbeat (each bar)</option>
+          <option value="beat">Every beat</option>
+        </select>
+      </label>
+      <label for="dance-fx-strength">Strength <output id="dance-fx-strength-label">50%</output>
+        <input id="dance-fx-strength" type="range" min="10" max="100" value="50" style="width:100%">
+      </label>
+      <label>Flash color <input id="dance-fx-color" type="color" value="#ffffff"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" id="dance-fx-flash">✦ Add Color Flash</button>
+        <button type="button" id="dance-fx-punch">◎ Add Punch Zoom</button>
+        <button class="danger" type="button" id="dance-fx-clear">Clear clip effects</button>
+      </div>
+      <div id="dance-fx-count" class="muted"></div>
+      <hr style="width:100%;border:0;border-top:1px solid #383C4A">
+      <b>AI scene recipes · opens Stylize for review</b>
+      <div class="muted">Choose a short section near the playhead. Zaude fills an object or background prompt while keeping your performance as the subject.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" data-dance-ai="cat">🐈 Cat joins in</button>
+        <button type="button" data-dance-ai="crows">🐦‍⬛ Crows on impact</button>
+        <button type="button" data-dance-ai="petals">🌹 Petal burst</button>
+        <button type="button" data-dance-ai="club">🪩 Retro club</button>
+      </div>
+      <div id="dance-fx-status" role="status" class="muted">For repeated effects, first detect beats from the music track using ♫ Beats on the timeline.</div>
+    </div>
+  </div>
+</div>
+
+<div id="music-sync-dialog" class="modal" hidden>
+  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="music-sync-title">
+    <div class="modal-head">
+      <h2 id="music-sync-title">♫ Music Sync</h2>
+      <button type="button" id="music-sync-close">Close</button>
+    </div>
+    <div class="dialog-fields">
+      <div id="music-sync-video" class="muted">Select a video clip on the timeline.</div>
+      <label>YouTube / YouTube Music link, Spotify track link, or song title
+        <input id="music-sync-url" type="text" placeholder="https://music.youtube.com/watch?v=... or https://open.spotify.com/track/..." style="width:100%">
+      </label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" id="music-sync-identify" class="primary">🎧 Shazam: Find song in video</button>
+        <button type="button" id="music-sync-spotify">🟢 Check Spotify</button>
+        <button type="button" id="music-sync-link">Download &amp; sync YouTube link</button>
+        <button type="button" id="music-sync-local">📂 Import local audio</button>
+      </div>
+      <div id="music-sync-match" class="muted"></div>
+      <div id="music-sync-card" hidden style="display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--border,#333);border-radius:8px;background:rgba(255,255,255,0.03)"></div>
+      <div id="music-sync-results" style="display:grid;gap:5px"></div>
+      <label for="music-sync-room">Room recording volume after sync <output id="music-sync-room-label">12%</output>
+        <input id="music-sync-room" type="range" min="0" max="100" value="12" style="width:100%">
+      </label>
+      <div id="music-sync-manual" hidden>
+        <label>Manual song offset (seconds into clean track when video starts)
+          <input id="music-sync-offset" type="number" step="0.01" value="0">
+        </label>
+        <button type="button" id="music-sync-place">Place track manually</button>
+      </div>
+      <div id="music-sync-status" role="status" class="muted">The selected clip needs audible music for Shazam recognition &amp; automatic alignment.</div>
+      <small class="muted">Spotify lookup provides official metadata &amp; links (Spotify streams are DRM-protected and cannot be downloaded). Sync using a local audio file you own or a YouTube/YouTube Music track you have rights to use.</small>
+    </div>
+  </div>
 </div>
 
 <div id="remote-dialog" class="modal" hidden>
@@ -41,7 +123,7 @@
   </div>
 </div>
 
-<div id="t2v-dialog" class="modal" hidden>
+<div id="t2v-dialog" class="modal studio-window" hidden>
   <div class="modal-card ai-studio-card" role="dialog" aria-modal="true" aria-labelledby="t2v-title">
     <div class="modal-head">
       <h2 id="t2v-title">✨ Mannimmate AI Studio</h2>
@@ -73,9 +155,9 @@
         <button type="button" class="ai-btn-purple" id="ai-modal-ai-pick" title="Ask Zaude's connected AI to pick the optimal Modal tier &amp; settings for this shot">🤖 AI Pick</button>
       </div>
       <div class="ai-modal-row">
-        <input type="url" id="ai-modal-url" placeholder="https://<workspace>--zaude-comfy-comfy-balanced.us-east.modal.run" autocomplete="off">
+        <input type="url" aria-label="Modal deployment URL" id="ai-modal-url" placeholder="https://<workspace>--zaude-comfy-comfy-balanced.us-east.modal.run" autocomplete="off">
         <button type="button" id="ai-modal-deploy" title="Deploy all 3 Modal tiers (Fast L40S / Balanced H100 / Ultra H200)">🚀 Deploy</button>
-        <button type="button" class="modal-stop-btn" id="ai-modal-stop-all" title="Cancel all Modal jobs &amp; stop all running Modal containers">⏹ Stop All</button>
+        <button type="button" class="danger modal-stop-btn" id="ai-modal-stop-all" title="Cancel all Modal jobs &amp; stop all running Modal containers">⏹ Stop All</button>
       </div>
       <div class="ai-modal-plan muted" id="ai-modal-plan">⚖️ Balanced: H100 (80 GB) · Singularity v2 Pruned INT8 · 60s auto-sleep ($0 idle).</div>
     </div>
@@ -128,7 +210,7 @@
           <label class="tm-chk"><input type="checkbox" id="tm-stage1" checked> Stage 1: ~6f Framing</label>
           <label class="tm-chk"><input type="checkbox" id="tm-stage2" checked> Stage 2: 2s Motion</label>
           <button type="button" class="ai-btn-purple" id="tm-run-btn">▶ Run Progressive Test</button>
-          <button type="button" class="danger-mini" id="tm-cancel-btn" hidden>⏹ Stop</button>
+          <button type="button" class="danger danger-mini" id="tm-cancel-btn" hidden>⏹ Stop</button>
         </div>
 
         <div class="muted" id="tm-status" style="font-size:11.5px;margin:4px 0">Load Salabin or paste any Multi-Shot script to test progressively on Tranklena RTX 3090 ($0 cloud).</div>
@@ -163,7 +245,7 @@
               <option value="empty">⬜ Blank Room Bounds</option>
               <option value="window-room">Window Room</option>
             </select>
-            <label class="ai-set3d-upload-btn" title="Load a .glb or .gltf 3D room model">📂 Load .glb<input type="file" id="ai-set3d-file" accept=".glb,.gltf" hidden></label>
+            <label class="ai-set3d-upload-btn" title="Load a .glb or .gltf 3D room model">📂 Load .glb<input type="file" id="ai-set3d-file" accept=".glb,.gltf" class="upload-input"></label>
             <button type="button" id="ai-set3d-add-char" title="Add a directional colored Character Stand-In box with Front Face + Standing/Sitting toggle">🧍 + Character</button>
             <button type="button" id="ai-set3d-add-prop" title="Add a movable 3D prop/furniture box">📦 + Prop</button>
             <button type="button" id="ai-set3d-add-light" title="Add a warm point light to the set">💡 + Light</button>
@@ -215,12 +297,12 @@
           <label>Rot° <input type="number" id="ai-set3d-rot-y" step="15" style="width:58px"></label>
           <button type="button" id="ai-set3d-pose-toggle" hidden>🧍 Standing</button>
           <button type="button" id="ai-set3d-look" hidden>Look at Camera Target</button>
-          <button type="button" id="ai-set3d-clear-gaze" hidden>Clear Gaze</button>
+          <button class="danger" type="button" id="ai-set3d-clear-gaze" hidden>Clear Gaze</button>
           <span id="ai-set3d-light-settings" hidden>
             <label>Power W <input type="number" id="ai-set3d-light-watts" min="0" max="2500" step="5"></label>
             <label>Temperature K <input type="number" id="ai-set3d-light-kelvin" min="1800" max="10000" step="100"></label>
           </span>
-          <button type="button" id="ai-set3d-del-obj" class="danger-mini">🗑️ Delete</button>
+          <button type="button" id="ai-set3d-del-obj" class="danger danger-mini">🗑️ Delete</button>
         </div>
         <div class="ai-set3d-canvas-wrap" id="ai-set3d-canvas-wrap" style="position:relative"></div>
         <div class="muted" id="ai-set3d-status" style="font-size:11px">Left-drag orbit · Right-drag pan · Scroll dolly · Double-click viewport for Minecraft WASD Fly Mode (Esc to exit).</div>
@@ -244,7 +326,7 @@
           <div class="ai-prompt-head" style="margin-bottom:6px">
             <span>1. Pick Numbered Cast (RefMods) &amp; Environment <span class="muted">· Auto-updates the Agent Prompt below (max 124f / 5s continuation + dialogue-safe cuts)</span></span>
             <span class="ai-prompt-helpers">
-              <button type="button" id="ai-ms-clear-cast">Clear Cast</button>
+              <button class="danger" type="button" id="ai-ms-clear-cast">Clear Cast</button>
               <button type="button" class="primary" id="ai-ms-copy-prompt">📋 Copy Agent Prompt</button>
               <button type="button" id="ai-ms-toggle-preview">👁️ Preview Prompt</button>
             </span>
@@ -280,11 +362,11 @@
           <span class="ai-prompt-helpers">
             <button type="button" class="ai-btn-purple" id="ai-script-upload">📂 Upload .md / .txt</button>
             <button type="button" id="ai-script-parse">⚡ Parse Pasted Text</button>
-            <button type="button" id="ai-script-clear">Clear</button>
+            <button class="danger" type="button" id="ai-script-clear">Clear</button>
           </span>
         </div>
         <div class="ai-script-drop" id="ai-script-drop">
-          <textarea id="ai-script-text" rows="5" placeholder="Drop a .md / .txt script file here, click 📂 Upload .md / .txt, or paste your Zaude multi-shot script (see Help → 🤖 AI &amp; Prompts for the full template)…"></textarea>
+          <textarea id="ai-script-text" aria-label="Multi-shot script" rows="5" placeholder="Drop a .md / .txt script file here, click 📂 Upload .md / .txt, or paste your Zaude multi-shot script (see Help → 🤖 AI &amp; Prompts for the full template)…"></textarea>
         </div>
         <div class="ai-script-bar" id="ai-script-bar" hidden>
           <span id="ai-script-summary" class="muted"></span>
@@ -419,7 +501,7 @@
               <button type="button" data-prompt-db-toggle="objectPrompt" title="Browse &amp; learn from saved working prompts">📚 DB</button>
             </span>
           </div>
-          <textarea name="objectPrompt" rows="2" placeholder="e.g. A fluffy orange and white tabby cat walks playfully across the floor around the dancer's feet, tail raised and swishing"></textarea>
+          <textarea aria-label="Object prompt" name="objectPrompt" rows="2" placeholder="e.g. A fluffy orange and white tabby cat walks playfully across the floor around the dancer's feet, tail raised and swishing"></textarea>
         </div>
       </div>
 
@@ -429,7 +511,7 @@
           <span class="ai-prompt-helpers">
             <button type="button" class="ai-btn-purple" id="ai-refmod-create-open" title="Open the full RefMod Creator window with Tony Sheen example guide">🧬 Create RefMod</button>
             <button type="button" id="ai-refmods-gen-missing" title="Queue headshot &amp; walk preview generation for all RefMods missing a preview">✨ Generate missing</button>
-            <button type="button" id="ai-refmods-stop-queue" hidden title="Cancel queued RefMod previews">Stop queue</button>
+            <button class="danger" type="button" id="ai-refmods-stop-queue" hidden title="Cancel queued RefMod previews">Stop queue</button>
           </span>
         </div>
         <div class="refmod-folders" id="ai-refmod-folders"></div>
@@ -437,10 +519,10 @@
         <div class="refmod-grid" id="ai-refmod-grid"></div>
         <div class="refmod-outfits" id="ai-refmod-outfits" hidden></div>
         <div class="refmod-add-form" id="ai-refmod-add-form" hidden>
-          <input type="text" id="ai-new-refmod-name" placeholder="First / Character name (blank = Subject N)" autocomplete="off">
-          <input type="text" id="ai-new-refmod-file" placeholder="RefMod file slug (e.g. elias_varga)" autocomplete="off">
+          <input type="text" id="ai-new-refmod-name" aria-label="Character name" placeholder="First / Character name (blank = Subject N)" autocomplete="off">
+          <input type="text" id="ai-new-refmod-file" aria-label="RefMod file slug" placeholder="RefMod file slug (e.g. elias_varga)" autocomplete="off">
           <button type="button" id="ai-new-refmod-save" class="ai">Create</button>
-          <button type="button" id="ai-new-refmod-cancel">Cancel</button>
+          <button class="danger" type="button" id="ai-new-refmod-cancel">Cancel</button>
         </div>
         <input type="hidden" name="refmod" id="ai-refmod-input">
         <input type="hidden" name="refmod2" id="ai-refmod2-input">
@@ -454,42 +536,47 @@
 
       <div class="t2v-wide ai-media-squares" data-modes="text-render,refmod,auto,coverage">
         <div class="ai-square-slot" data-modes="text-render,refmod" data-slot="firstFrame" data-pick-file="image" data-pick-target="firstFrame" title="First Frame (optional — locks opening frame for LTX &amp; MiniMax FL2V)">
-          <div class="ai-square-box" id="ai-preview-firstFrame">
-            <span class="ai-square-empty">⏮️<br>First Frame</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="firstFrame" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-firstFrame" aria-labelledby="ai-label-firstFrame">
+            <span class="ai-square-empty" aria-hidden="true">⏮️</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-firstFrame">First frame</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="firstFrame" hidden title="Clear">×</button>
           <input type="hidden" name="firstFrame">
         </div>
 
         <div class="ai-square-slot" data-modes="text-render,refmod" data-slot="lastFrame" data-pick-file="image" data-pick-target="lastFrame" title="Last Frame (optional — locks closing frame for LTX &amp; MiniMax FL2V)">
-          <div class="ai-square-box" id="ai-preview-lastFrame">
-            <span class="ai-square-empty">⏭️<br>Last Frame</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="lastFrame" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-lastFrame" aria-labelledby="ai-label-lastFrame">
+            <span class="ai-square-empty" aria-hidden="true">⏭️</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-lastFrame">Last frame</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="lastFrame" hidden title="Clear">×</button>
           <input type="hidden" name="lastFrame">
         </div>
 
         <div class="ai-square-slot" data-minimax-only="1" data-modes="auto" data-slot="video" data-pick-file="video" data-pick-target="video" title="Click to choose source video">
-          <div class="ai-square-box" id="ai-preview-video">
-            <span class="ai-square-empty">🎬<br>Source Video</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="video" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-video" aria-labelledby="ai-label-video">
+            <span class="ai-square-empty" aria-hidden="true">🎬</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-video">Source video</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="video" hidden title="Clear">×</button>
           <input type="hidden" name="video">
         </div>
 
         <div class="ai-square-slot" data-minimax-only="1" data-modes="text-render,auto" data-slot="ref" data-pick-file="image" data-pick-target="ref" title="Click to choose reference image (optional for Text→Video)">
-          <div class="ai-square-box" id="ai-preview-ref">
-            <span class="ai-square-empty">🖼️<br>Ref Image</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="ref" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-ref" aria-labelledby="ai-label-ref">
+            <span class="ai-square-empty" aria-hidden="true">🖼️</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-ref">Reference image</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="ref" hidden title="Clear">×</button>
           <input type="hidden" name="ref">
         </div>
 
         <div class="ai-square-slot" data-minimax-only="1" data-modes="text-render,refmod,auto" data-slot="backgroundImage" data-pick-file="image" data-pick-target="backgroundImage" title="Consistent Background Picture (photo or 3D room render — locks exact set/room via --background / <Picture 1>)">
-          <div class="ai-square-box" id="ai-preview-backgroundImage">
-            <span class="ai-square-empty">🌆<br>BG Picture</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="backgroundImage" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-backgroundImage" aria-labelledby="ai-label-backgroundImage">
+            <span class="ai-square-empty" aria-hidden="true">🌆</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-backgroundImage">Background picture</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="backgroundImage" hidden title="Clear">×</button>
           <input type="hidden" name="backgroundImage">
         </div>
 
@@ -504,7 +591,7 @@
         <div class="ai-bg-refmod-box" data-local-only="1" id="ai-local-lora-wrap" hidden title="Optional LoRA from ~/ComfyUI/models/loras/ applied to LTX generation">
           <span>🎛️ LTX LoRA <span class="muted">(optional · from models/loras/)</span></span>
           <div style="display:flex;gap:6px;align-items:center">
-            <select name="localLora" id="ai-local-lora" style="flex:1">
+            <select name="localLora" id="ai-local-lora" aria-label="Local LTX LoRA" style="flex:1">
               <option value="">— None (Base LTX model) —</option>
             </select>
             <input name="localLoraStrength" id="ai-local-lora-strength" type="number" min="0" max="2" step="0.1" value="1.0" style="width:62px" title="LoRA strength (0–2)">
@@ -513,10 +600,11 @@
         </div>
 
         <div class="ai-square-slot" data-minimax-only="1" data-modes="coverage" data-slot="image" data-pick-file="image" data-pick-target="image" title="Click to choose scene reference image">
-          <div class="ai-square-box" id="ai-preview-image">
-            <span class="ai-square-empty">🖼️<br>Scene Image</span>
-          </div>
-          <button type="button" class="ai-square-clear" data-clear-slot="image" hidden title="Clear">×</button>
+          <button type="button" class="ai-square-box" id="ai-preview-image" aria-labelledby="ai-label-image">
+            <span class="ai-square-empty" aria-hidden="true">🖼️</span>
+          </button>
+          <span class="ai-slot-label" id="ai-label-image">Scene image</span>
+          <button type="button" class="danger ai-square-clear" data-clear-slot="image" hidden title="Clear">×</button>
           <input type="hidden" name="image">
         </div>
 
@@ -551,7 +639,7 @@
             </div>
           </div>
         </div>
-        <textarea name="prompt" rows="3" maxlength="4000" placeholder="Describe the shot, subject, motion, and lighting…"></textarea>
+        <textarea aria-label="Shot prompt" name="prompt" rows="3" maxlength="4000" placeholder="Describe the shot, subject, motion, and lighting…"></textarea>
       </div>
 
       <!-- Inline AI Prompt Advancer Panel -->
@@ -566,7 +654,7 @@
               <option value="claude">Claude</option>
               <option value="opencode">OpenCode</option>
             </select>
-            <button type="button" id="pa-cancel" hidden>Stop</button>
+            <button class="danger" type="button" id="pa-cancel" hidden>Stop</button>
             <button type="button" id="pa-close" title="Close">✕</button>
           </div>
         </div>
@@ -589,12 +677,12 @@
         <div class="pa-matched" id="pa-matched" hidden></div>
         <div class="pa-questions" id="pa-questions" hidden></div>
         <div class="pa-result" id="pa-result" hidden>
-          <div class="pa-subhead">Enhanced Prompt <span class="muted">(editable before applying)</span></div>
-          <textarea id="pa-output" rows="4"></textarea>
+          <div id="pa-output-label" class="pa-subhead">Enhanced Prompt <span class="muted">(editable before applying)</span></div>
+          <textarea id="pa-output" aria-labelledby="pa-output-label" rows="4"></textarea>
           <ul class="pa-improvements" id="pa-improvements"></ul>
           <div class="pa-save-row">
-            <input type="text" id="pa-title" placeholder="Short title for Prompt DB (optional)">
-            <input type="text" id="pa-notes" placeholder="Why it works / notes for future AI learning (optional)">
+            <input type="text" id="pa-title" aria-label="Saved prompt title" placeholder="Short title for Prompt DB (optional)">
+            <input type="text" id="pa-notes" aria-label="Saved prompt notes" placeholder="Why it works / notes for future AI learning (optional)">
           </div>
           <div class="pa-actions">
             <button type="button" class="primary" id="pa-apply">✓ Apply to Prompt</button>
@@ -609,8 +697,8 @@
         <div class="pa-head">
           <strong>📚 Prompt Database <span class="muted" id="pdb-count"></span></strong>
           <div class="pa-head-right">
-            <input type="search" id="pdb-search" placeholder="Search prompts or tags…">
-            <select id="pdb-filter-mode">
+            <input type="search" id="pdb-search" aria-label="Search prompts or tags" placeholder="Search prompts or tags…">
+            <select id="pdb-filter-mode" aria-label="Filter by generation mode">
               <option value="">All modes</option>
               <option value="refmod">RefMod</option>
               <option value="fl2v">FL2V</option>
@@ -638,8 +726,8 @@
           <input name="end" type="number" min="0.5" step="0.1" value="7">
         </label>
 
-        <label class="ai-sm" data-modes="text-render,refmod,auto" data-param-hover="resolution">Resolution <button type="button" class="ai-info-dot" data-open-showcase="resolution" title="Compare Resolutions (video preview)">📊</button>
-          <select name="resolution">
+        <label for="ai-resolution" class="ai-sm" data-modes="text-render,refmod,auto" data-param-hover="resolution">Resolution <button type="button" class="ai-info-dot" data-open-showcase="resolution" title="Compare Resolutions (video preview)">📊</button>
+          <select id="ai-resolution" name="resolution">
             <option value="320">320p</option>
             <option value="480">480p</option>
             <option value="640" selected>640p</option>
@@ -672,8 +760,8 @@
           </select>
         </label>
 
-        <label class="ai-sm" data-modes="refmod" data-param-hover="fps">FPS <button type="button" class="ai-info-dot" data-open-showcase="fps" title="Compare 24 / 12 / 6 FPS">📊</button>
-          <select name="fps">
+        <label for="ai-fps" class="ai-sm" data-modes="refmod" data-param-hover="fps">FPS <button type="button" class="ai-info-dot" data-open-showcase="fps" title="Compare 24 / 12 / 6 FPS">📊</button>
+          <select id="ai-fps" name="fps">
             <option value="24" selected>24 fps</option>
             <option value="12">12 fps</option>
             <option value="6">6 fps</option>
@@ -706,13 +794,13 @@
         </label>
       </div>
 
-      <label class="ai-model-col">Model (auto-routed) <button type="button" class="ai-info-dot" data-open-showcase="models" title="Open Model &amp; Settings Quality Showcase">📊 Guide</button>
+      <label for="ai-model-select" class="ai-model-col">Model (auto-routed) <button type="button" class="ai-info-dot" data-open-showcase="models" title="Open Model &amp; Settings Quality Showcase">📊 Guide</button>
         <select name="model" id="ai-model-select">
           <option value="">Auto (Mannimmate default)</option>
         </select>
       </label>
 
-      <label class="ai-model-col">LoRA <button type="button" class="ai-info-dot" data-open-showcase="loras" title="Compare LoRAs">📊</button>
+      <label for="ai-lora-select" class="ai-model-col">LoRA <button type="button" class="ai-info-dot" data-open-showcase="loras" title="Compare LoRAs">📊</button>
         <select name="lora" id="ai-lora-select">
           <option value="">Auto / None</option>
         </select>
@@ -724,7 +812,7 @@
 
       <div class="t2v-wide t2v-actions">
         <button type="submit" class="ai" id="t2v-generate">▶ Run Mannimmate</button>
-        <button type="button" id="t2v-cancel" disabled>Cancel</button>
+        <button class="danger" type="button" id="t2v-cancel" disabled>Cancel</button>
         <label class="ai-dryrun-lbl" title="Build graph/manifest offline without sending to GPU">
           <input type="checkbox" name="dryRun" id="ai-dry-run"> Dry run (debug)
         </label>
@@ -740,14 +828,14 @@
       <div class="ai-debug-cmd" id="ai-cmd-preview"></div>
       <div class="ai-debug-tools">
         <button type="button" id="ai-log-copy">Copy log</button>
-        <button type="button" id="ai-log-clear">Clear</button>
+        <button class="danger" type="button" id="ai-log-clear">Clear</button>
       </div>
       <pre class="ai-debug-log" id="ai-debug-log">Ready. Pick a mode or click "🩺 Doctor" to inspect Mannimmate.</pre>
     </details>
   </div>
 </div>
 
-<div id="advisor-dialog" class="modal" hidden>
+<div id="advisor-dialog" class="modal studio-window" hidden>
   <div class="modal-card ai-studio-card" role="dialog" aria-modal="true" aria-labelledby="adv-title">
     <div class="modal-head">
       <h2 id="adv-title">🖥️ Local GPU Analyzer &amp; 1-Click Model Installer</h2>
@@ -767,7 +855,7 @@
         <option value="claude">Claude</option>
         <option value="opencode">OpenCode</option>
       </select>
-      <button type="button" id="adv-cancel-web" hidden>Cancel Search</button>
+      <button class="danger" type="button" id="adv-cancel-web" hidden>Cancel Search</button>
       <label class="adv-dir-lbl">ComfyUI dir
         <input type="text" id="adv-comfy-dir" autocomplete="off">
       </label>
@@ -781,7 +869,7 @@
     <div class="adv-install-box" id="adv-install-box" hidden>
       <div class="ai-prompt-head">
         <span id="adv-install-status">Installing…</span>
-        <button type="button" id="adv-cancel-install">Cancel Install</button>
+        <button class="danger" type="button" id="adv-cancel-install">Cancel Install</button>
       </div>
       <pre class="ai-debug-log" id="adv-install-log"></pre>
     </div>
@@ -789,7 +877,7 @@
 </div>
 
 <!-- Create / Manage RefMod Window (with Tony Sheen Example Guide) -->
-<div id="refmod-creator-dialog" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rmc-title">
+<div id="refmod-creator-dialog" class="modal studio-window" hidden role="dialog" aria-modal="true" aria-labelledby="rmc-title">
   <div class="modal-card rmc-card">
     <div class="modal-head">
       <h2 id="rmc-title">🧬 Create RefMod <span class="muted" style="font-size:12px;font-weight:400">(Zero-training ~1.5 MB MiniMax-H3 latent)</span></h2>
@@ -879,7 +967,7 @@
           <span>🖼️ Reference Images (1–16) <span class="muted" id="rmc-img-count">(0 selected)</span></span>
           <span class="ai-prompt-helpers">
             <button type="button" class="ai-btn-purple" id="rmc-pick-images">+ Pick Images</button>
-            <button type="button" id="rmc-clear-images">Clear</button>
+            <button class="danger" type="button" id="rmc-clear-images">Clear</button>
           </span>
         </div>
         <div class="rmc-thumb-strip" id="rmc-img-strip">
@@ -893,7 +981,7 @@
           <span>🎙️ Voice / Audio Reference <span class="muted">(optional · 5–12s clean dry speech)</span></span>
           <span class="ai-prompt-helpers">
             <button type="button" id="rmc-pick-audio">+ Pick Audio (.wav/.mp3)</button>
-            <button type="button" id="rmc-clear-audio">Clear</button>
+            <button class="danger" type="button" id="rmc-clear-audio">Clear</button>
           </span>
         </div>
         <div class="muted" id="rmc-audio-label" style="font-size:11px">No audio selected (visual-only RefMod).</div>
@@ -905,7 +993,7 @@
           <span>🎬 Reference Videos <span class="muted">(optional · for pose/motion or video identity refs)</span></span>
           <span class="ai-prompt-helpers">
             <button type="button" id="rmc-pick-videos">+ Pick Videos (.mp4)</button>
-            <button type="button" id="rmc-clear-videos">Clear</button>
+            <button class="danger" type="button" id="rmc-clear-videos">Clear</button>
           </span>
         </div>
         <div class="muted" id="rmc-video-label" style="font-size:11px">No videos selected.</div>
@@ -920,8 +1008,8 @@
 </div>
 
 <!-- 🎙️ Audio-First & Lip-Sync Control Portal -->
-<div id="audio-portal-dialog" class="modal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ap-title" style="max-width:780px">
+<div id="audio-portal-dialog" class="modal studio-window" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ap-title">
     <div class="modal-head">
       <h2 id="ap-title">🎙️ Audio-First &amp; Lip-Sync Studio</h2>
       <button type="button" id="ap-close">Close</button>
@@ -929,7 +1017,7 @@
 
     <div class="ap-body" style="display:flex;flex-direction:column;gap:14px;padding:6px 2px">
       <!-- Step 1: Cadence-Controlled Text-to-Speech (Auto-Duration) + Hear Character Voice -->
-      <div class="ap-card" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px">
+      <div class="ap-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap">
           <b>1A. Cadence Text-to-Speech <span class="muted">(auto-timed from text · no manual seconds!)</span></b>
           <div style="display:flex;gap:6px">
@@ -937,7 +1025,7 @@
             <button type="button" id="ap-import-btn">📂 Import Audio</button>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin-bottom:8px;align-items:end">
+        <div class="voice-fields">
           <label>Character Voice (RefMod)
             <select id="ap-refmod">
               <option value="">— Generic Studio Voice —</option>
@@ -969,7 +1057,7 @@
       </div>
 
       <!-- Step 1B: Voice Changer (Speak in Your Voice -> Transform to Character Voice) -->
-      <div class="ap-card" style="background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.25);border-radius:10px;padding:12px">
+      <div class="ap-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap">
           <b>1B. 🎭 Voice Changer <span class="muted">(Speak in your own voice → transform into the selected Character's voice)</span></b>
           <div style="display:flex;gap:6px">
@@ -978,14 +1066,14 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
-          <input type="text" id="ap-vc-transcript" style="flex:1" placeholder="Optional: what you said (helps lock exact words while transferring your cadence into the Character RefMod voice)">
+          <input type="text" aria-label="Optional voice clip transcript" id="ap-vc-transcript" style="flex:1" placeholder="Optional: what you said (helps lock exact words while transferring your cadence into the Character RefMod voice)">
           <button type="button" id="ap-vc-run" class="primary" disabled>🎭 Convert to Character Voice</button>
         </div>
         <div class="muted" id="ap-vc-status" style="font-size:11px">Record your voice above (or pick an audio file), choose a Character RefMod in 1A, and click Convert!</div>
       </div>
 
       <!-- Step 2: Manual Time Warp (Speed Sync) -->
-      <div class="ap-card" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:12px">
+      <div class="ap-card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
           <b>2. Time Warp Video Clip to Match Audio <span class="muted">(manual slider or 1-click match)</span></b>
           <button type="button" id="ap-match-audio" class="ai">🎯 Auto-Match Video to Audio Duration</button>
@@ -996,14 +1084,14 @@
         </div>
         <div style="display:flex;align-items:center;gap:10px">
           <span class="muted" style="font-size:12px;white-space:nowrap">⏱️ Time Warp:</span>
-          <input type="range" id="ap-speed-range" min="0.25" max="4.0" step="0.05" value="1.00" style="flex:1">
-          <input type="number" id="ap-speed-num" min="0.25" max="4.0" step="0.05" value="1.00" style="width:74px">
+          <input aria-label="Time warp speed" type="range" id="ap-speed-range" min="0.25" max="4.0" step="0.05" value="1.00" style="flex:1">
+          <input aria-label="Time warp speed multiplier" type="number" id="ap-speed-num" min="0.25" max="4.0" step="0.05" value="1.00" style="width:74px">
           <span class="muted" id="ap-delta-badge" style="font-size:12px;min-width:95px;text-align:right">—</span>
         </div>
       </div>
 
       <!-- Step 3: Lip-Sync Selected Video + Audio -->
-      <div class="ap-card" style="background:rgba(139,92,246,.08);border:1px solid rgba(139,92,246,.3);border-radius:10px;padding:12px">
+      <div class="ap-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
           <div>
             <b>3. Lip-Sync Selected Video + Audio</b>
