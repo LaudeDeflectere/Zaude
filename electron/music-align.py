@@ -81,9 +81,7 @@ def detect_active_span(clean, room, lag, min_corr=0.09, sustain_sec=2.0):
     # Adaptive threshold: stay active while local correlation is above max(min_corr, 22% of peak)
     thresh = max(min_corr, peak * 0.22)
     active = scores_arr >= thresh
-    # Require >= 2 consecutive active steps to filter isolated random spikes, then span
-    # from the first sustained active region to the last sustained active region so a quiet
-    # bridge/breakdown inside the song doesn't clip the intro or outro.
+    # Require >= 2 consecutive active steps to filter isolated random spikes
     sustained = np.zeros_like(active, dtype=bool)
     for i in range(len(active) - 1):
         if active[i] and active[i + 1]:
@@ -92,9 +90,26 @@ def detect_active_span(clean, room, lag, min_corr=0.09, sustain_sec=2.0):
     if not np.any(sustained):
         sustained = active
 
-    active_indices = np.flatnonzero(sustained)
-    start_idx = int(active_indices[0])
-    end_idx = int(active_indices[-1])
+    # Group sustained active windows into contiguous blocks, bridging brief quiet breaks
+    # (<= max_gap_sec) inside a song, but NEVER bridging long dead gaps after a song stopped.
+    max_gap_steps = max(2, int(round(8.0 / (step / fps))))
+    blocks = []
+    idx_list = np.flatnonzero(sustained)
+    b_start = int(idx_list[0])
+    b_end = int(idx_list[0])
+    for idx in idx_list[1:]:
+        idx = int(idx)
+        if idx - b_end <= max_gap_steps:
+            b_end = idx
+        else:
+            blocks.append((b_start, b_end))
+            b_start = idx
+            b_end = idx
+    blocks.append((b_start, b_end))
+
+    # Pick the strongest block (highest cumulative positive correlation)
+    best_block = max(blocks, key=lambda b: float(np.sum(np.maximum(scores_arr[b[0]:b[1] + 1], 0.0))))
+    start_idx, end_idx = best_block
 
     # Expand slightly to window edges, clamped to the overlap bounds
     ov_start_sec = r0 / fps
