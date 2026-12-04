@@ -170,6 +170,7 @@
       <button type="button" data-ai-mode="set3d">🏛️ 3D Set &amp; Angles</button>
       <button type="button" data-ai-mode="script">📜 Multi-Shot (.md/.txt)</button>
       <button type="button" data-ai-mode="testing">🧪 Test &amp; Memory</button>
+      <button type="button" data-ai-mode="combat">🥊 Combat &amp; Memory</button>
     </div>
 
     <form id="t2v-form" class="t2v-form ai-studio-form">
@@ -183,6 +184,91 @@
         <button type="button" data-local-only="1" hidden data-ai-preset="ltx-portrait" title="Portrait LTX clip: 9:16, 480p, 8 steps, 3s">📱 LTX Portrait (9:16 · 480p · 8 steps)</button>
       </div>
       <div class="t2v-wide ai-route-badge" id="ai-route-badge">Route: text-render · FL2VA model</div>
+
+      <div class="t2v-wide ai-combat-bar" id="ai-combat-bar" data-modes="text-render refmod combat">
+        <div class="combat-bar-row">
+          <span class="muted">🥊 Combat Methods:</span>
+          <div class="combat-btn-group" id="combat-method-btns"></div>
+          <button type="button" class="combat-clear-btn" id="combat-method-clear" title="Reset Combat Method &amp; Multi-LoRAs back to standard single-LoRA mode">✕ Standard</button>
+        </div>
+        <div class="combat-bar-row">
+          <span class="muted">🧩 Combat LoRAs:</span>
+          <div class="combat-lora-group" id="combat-lora-pills"></div>
+          <label class="combat-mini-sel">Sampler
+            <select id="combat-sampler">
+              <option value="">Auto</option>
+              <option value="res_multistep">res_multistep</option>
+              <option value="er_sde">er_sde</option>
+              <option value="euler">euler</option>
+            </select>
+          </label>
+          <label class="combat-mini-sel">Scheduler
+            <select id="combat-scheduler">
+              <option value="">Auto</option>
+              <option value="beta57">beta57</option>
+              <option value="beta">beta</option>
+              <option value="simple">simple</option>
+            </select>
+          </label>
+        </div>
+        <div class="muted combat-active-summary" id="combat-active-summary">Standard mode (pick a Combat Method or toggle LoRAs above for multi-LoRA MiniMax H3).</div>
+      </div>
+
+      <div class="t2v-wide ai-combat-panel" data-modes="combat" id="ai-combat-panel" hidden>
+        <div class="ai-prompt-head">
+          <span>🥊 Combat &amp; Combat Memory <span class="muted">(Move Library · Auto-Audit · Export Learning · 30s Move Discovery)</span></span>
+          <span class="ai-prompt-helpers">
+            <label class="tm-chk" title="Automatically run an AI agent after every generation to verify the video against the prompt"><input type="checkbox" id="cm-auto-audit" checked> Auto-Audit</label>
+            <label class="tm-chk" title="Automatically detect AI shots used in exported videos and save what worked to memory"><input type="checkbox" id="cm-learn-exports" checked> Learn from Exports</label>
+            <select id="cm-agent-select" title="Preferred background AI agent">
+              <option value="auto">🤖 Agent: Auto</option>
+              <option value="codex">Codex</option>
+              <option value="claude">Claude</option>
+              <option value="agy">Antigravity</option>
+              <option value="opencode">OpenCode</option>
+            </select>
+            <button type="button" id="cm-refresh">↻ Refresh</button>
+          </span>
+        </div>
+
+        <div class="combat-discover-box">
+          <div class="tm-box-hdr"><strong>🎬 30s Reference Video → Move Discovery Lab</strong> <span class="muted">(Extract motion → Name move → Generalize across angles → Save to memory)</span></div>
+          <div class="combat-discover-row">
+            <input type="text" id="cm-discover-path" placeholder="Pick a ~30s reference combat video (.mp4/.mov)…" readonly>
+            <button type="button" id="cm-discover-pick">📂 Pick Video</button>
+            <input type="text" id="cm-discover-name" placeholder="Optional move name (e.g. Backward Roll)" style="max-width:210px">
+            <label class="tm-chk"><input type="checkbox" id="cm-discover-render"> Auto-test 3 angles on RTX 3090</label>
+            <button type="button" class="ai-btn-purple" id="cm-discover-run">🧠 Analyze &amp; Learn Move</button>
+          </div>
+          <div class="muted" id="cm-discover-status" style="font-size:11.5px;margin-top:4px">Drop any reference clip to analyze the core body mechanics with Codex/Claude/Antigravity and save a reusable move template.</div>
+        </div>
+
+        <div class="tm-split" style="margin-top:8px">
+          <div class="tm-box">
+            <div class="tm-box-hdr">
+              <strong>🥋 Atomic Move Library</strong>
+              <span class="muted" id="cm-moves-count"></span>
+            </div>
+            <div class="combat-move-toolbar">
+              <input type="text" id="cm-move-search" placeholder="Search moves (roll, hook, throw, kick…)">
+              <select id="cm-move-cat">
+                <option value="">All Categories</option>
+                <option value="strike">Strike</option>
+                <option value="evasion">Evasion</option>
+                <option value="grapple">Grapple</option>
+                <option value="special">Special</option>
+                <option value="boss">Boss</option>
+              </select>
+            </div>
+            <div class="tm-list" id="cm-moves-list"></div>
+          </div>
+
+          <div class="tm-box">
+            <div class="tm-box-hdr"><strong>🏆 Export Wins &amp; Auto-Audit Feed</strong> <span class="muted" id="cm-feed-count"></span></div>
+            <div class="tm-list" id="cm-feed-list"></div>
+          </div>
+        </div>
+      </div>
 
       <div class="t2v-wide ai-testing-panel" data-modes="testing" id="ai-testing-panel" hidden>
         <div class="ai-prompt-head">
@@ -1135,6 +1221,7 @@
 <script type="module" src="src/set3d-ui.js"></script>
 <script src="src/quality-showcase-ui.js"></script>
 <script src="src/memory-testing-ui.js"></script>
+<script src="src/combat-ui.js"></script>
 <script type="module" src="src/recast-ui.js"></script>
 <script type="module" src="src/advisor-ui.js"></script>
 <script type="module" src="src/update-ui.js"></script>

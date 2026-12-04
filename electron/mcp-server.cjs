@@ -7,6 +7,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const tipsStore = require('./tips.cjs');
+const combatMemory = require('./combat-memory.cjs');
 
 const CONFIG_DIR = process.env.ZAUDE_CONFIG_DIR || path.join(os.homedir(), '.config', 'zaude');
 const BRIDGE_FILE = process.env.ZAUDE_BRIDGE_FILE || path.join(CONFIG_DIR, 'bridge.json');
@@ -201,6 +202,35 @@ const TOOLS = [
       required: ['title', 'body'],
     },
   },
+  {
+    name: 'zaude_get_combat_memory',
+    description: 'Read Zaude Combat & Combat Memory: verified MiniMax H3 combat methods, LoRA stacks, atomic move library (with tested angles, directions, and hit-feedback), export wins, and formatted agent system prompt.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_list_combat_presets',
+    description: 'List all verified MiniMax H3 Combat Method presets (Hybrid Champion M4, Combat+Flow M1, Fast Wushu 8-Step M2, CROWN Sakuga M3, Boss Fight 640p) and individual Combat LoRAs with recommended strengths.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_add_combat_move',
+    description: 'Save or update a verified atomic combat move in Zaude Combat Memory so future generations and agents can reuse it across angles and directions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Descriptive move name (e.g. Backward Combat Roll Evade)' },
+        category: { type: 'string', description: 'strike | evasion | grapple | special | boss' },
+        description: { type: 'string' },
+        entryState: { type: 'string' },
+        exitState: { type: 'string' },
+        hitFeedback: { type: 'string', description: 'Concrete physical reaction on impact' },
+        promptTemplate: { type: 'string', description: 'Reusable prompt template' },
+        anglesTested: { type: 'array', items: { type: 'string' } },
+        directionsTested: { type: 'array', items: { type: 'string' } },
+      },
+      required: ['name', 'promptTemplate'],
+    },
+  },
 ];
 
 function readBridge() {
@@ -256,6 +286,18 @@ async function handleToolCall(name, args = {}) {
     const viaBridge = await callBridge('POST', '/api/tips', args);
     if (viaBridge && viaBridge.ok) return viaBridge;
     return tipsStore.addTip(TIPS_FILE, args);
+  }
+  if (name === 'zaude_get_combat_memory') {
+    const memory = combatMemory.loadCombatMemory();
+    return { ok: true, memory, promptBlock: combatMemory.formatCombatMemoryForPrompt() };
+  }
+  if (name === 'zaude_list_combat_presets') {
+    const memory = combatMemory.loadCombatMemory();
+    return { ok: true, methods: memory.methods, loras: memory.loras };
+  }
+  if (name === 'zaude_add_combat_move') {
+    const res = combatMemory.upsertMove(args);
+    return { ok: true, move: res.move };
   }
   if (name === 'zaude_get_state') {
     return callBridge('GET', '/api/state');

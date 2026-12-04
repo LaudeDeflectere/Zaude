@@ -149,7 +149,7 @@ export function binPanel({ store, actions, engine, thumbs }) {
       ? `${s.projectName}.zd · ${s.zdFilePath}`
       : s.projectFolder
         ? `${s.projectName} · ${s.projectFolder}`
-        : 'No folder or .zd open. Import a folder or click Open .zd.';
+        : 'No project folder open';
     folderEl.title = s.zdFilePath || s.projectFolder || '';
 
     // Avoid rebuilding the grid if media list hasn't changed; just toggle selection class.
@@ -170,7 +170,7 @@ export function binPanel({ store, actions, engine, thumbs }) {
     stopHover();
 
     if (!s.media.length) {
-      grid.innerHTML = '<div class="bin-empty muted">No files yet.</div>';
+      grid.innerHTML = '<div class="bin-empty"><strong>Your bin is empty</strong><span>Import a folder to add media.</span></div>';
       return;
     }
 
@@ -2336,7 +2336,7 @@ export function aiChatPanel({ store, actions, workspace }) {
       ${CHAT_STARTERS.map((q) => `<button type="button" class="aichat-chip" data-starter="${esc(q)}">${esc(q)}</button>`).join('')}
     </div>
     <form class="aichat-form">
-      <textarea class="aichat-input" rows="2" placeholder="Ask Claude, Codex, or OpenCode to edit your video or save a tip… (Enter to send)"></textarea>
+      <textarea class="aichat-input" aria-label="Chat message" rows="2" placeholder="Ask Claude, Codex, or OpenCode to edit your video or save a tip… (Enter to send)"></textarea>
       <div class="aichat-actions">
         <button type="submit" class="ai aichat-send">Send</button>
         <button type="button" class="aichat-cancel" hidden>Cancel</button>
@@ -2522,6 +2522,7 @@ export function helpPanel() {
     <div class="tabs help-tabs" role="tablist">
       <button class="on" data-help-tab="guide">📖 Guide</button>
       <button data-help-tab="ai">🤖 AI &amp; Prompts</button>
+      <button data-help-tab="combat">🥊 Combat &amp; Memory</button>
       <button data-help-tab="perf">⚡ Performance</button>
       <button data-help-tab="folders">📂 Folders</button>
       <button data-help-tab="controls">⌨️ Controls</button>
@@ -2725,6 +2726,73 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
           }
         }).catch(() => {});
       }
+      if (window.zaudeCombat && window.zaudeCombat.getMemory) {
+        window.zaudeCombat.getMemory().then((cm) => {
+          if (!cm || !cm.ok || !cm.promptBlock) return;
+          const pre = body.querySelector('#help-sysprompt-pre');
+          const btn = body.querySelector('#help-copy-sysprompt');
+          if (pre && !pre.textContent.includes('ZAUDE COMBAT & COMBAT MEMORY')) {
+            const next = `${pre.textContent}\n\n${cm.promptBlock}`;
+            pre.textContent = next;
+            if (btn) btn.dataset.copy = next;
+          }
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    if (tab === 'combat') {
+      body.innerHTML = `<div class="help-section help-manual">
+        <div class="help-hero">
+          <h3>🥊 MiniMax H3 Combat Presets, LoRAs &amp; Combat Memory</h3>
+          <p class="muted">Everything here is live-synced with <code>memory/combat-memory.json</code> and exposed to AI agents via MCP (<code>zaude_get_combat_memory</code>, <code>zaude_list_combat_presets</code>, <code>zaude_add_combat_move</code>) and HTTP (<code>/api/combat/memory</code>). Work once — every audited generation and exported video compounds this library.</p>
+        </div>
+        <div id="help-combat-content" class="muted">Loading live Combat Memory…</div>
+      </div>`;
+      const container = body.querySelector('#help-combat-content');
+      if (window.zaudeCombat && window.zaudeCombat.getMemory) {
+        window.zaudeCombat.getMemory().then((res) => {
+          if (!res || !res.ok || !res.memory) {
+            container.textContent = 'Combat Memory unavailable.';
+            return;
+          }
+          const m = res.memory;
+          const methodRows = (m.methods || []).map((x) => {
+            const loras = (x.loras || []).map((l) => `${l.name.split(/[\\/]/).pop()} (${l.strength})`).join(' + ');
+            return `<tr><td><b>${esc(x.label)}</b><br><span class="muted">${esc(x.badge || '')}</span></td><td><code>${esc(x.steps)}s · ${esc(x.sampler)}/${esc(x.scheduler)}</code></td><td>${esc(loras)}</td><td>${esc(x.description)}</td></tr>`;
+          }).join('');
+          const loraRows = (m.loras || []).map((l) =>
+            `<tr><td><b>${esc(l.label)}</b></td><td><code>${esc(l.file)}</code></td><td>${esc(l.defaultStrength)}</td><td><code>${esc(l.trigger || '—')}</code></td><td>${esc(l.role)}</td></tr>`
+          ).join('');
+          const moveRows = (m.moves || []).map((mv) =>
+            `<tr><td><b>${esc(mv.name)}</b><br><span class="muted">${esc(mv.category)}</span></td><td>${esc(mv.entryState)} → ${esc(mv.exitState)}</td><td>${esc((mv.anglesTested || []).join(', ') || '—')}</td><td>${esc(mv.hitFeedback || '—')}</td><td>✓${mv.verifiedCount || 0} / 🏆${mv.exportedCount || 0}</td></tr>`
+          ).join('');
+          container.innerHTML = `
+            <h4>🎯 Verified Combat Methods (Clickable Buttons in AI Studio)</h4>
+            <table class="help-table">
+              <thead><tr><th>Method</th><th>Steps / Sampler</th><th>LoRA Stack</th><th>When to Use</th></tr></thead>
+              <tbody>${methodRows}</tbody>
+            </table>
+            <h4>🧩 Installed Combat LoRAs (RTX 3090 Tranklena)</h4>
+            <table class="help-table">
+              <thead><tr><th>LoRA</th><th>File Path</th><th>Weight</th><th>Trigger</th><th>Role</th></tr></thead>
+              <tbody>${loraRows}</tbody>
+            </table>
+            <h4>🥋 Atomic Move Library (${(m.moves || []).length} Moves in Memory)</h4>
+            <table class="help-table">
+              <thead><tr><th>Move</th><th>States</th><th>Verified Angles</th><th>Physical Hit-Feedback</th><th>Stats</th></tr></thead>
+              <tbody>${moveRows}</tbody>
+            </table>
+            <h4>🤖 Agent Combat Playbook (Auto-Read by Codex, Claude &amp; Antigravity)</h4>
+            <div class="help-prompt-card">
+              <div class="help-prompt-head"><b>Copyable Live Combat Memory Block</b><button type="button" id="help-copy-combat-prompt">📋 Copy Combat Prompt</button></div>
+              <pre class="help-code">${esc(res.promptBlock || '')}</pre>
+            </div>
+          `;
+          const copyBtn = container.querySelector('#help-copy-combat-prompt');
+          if (copyBtn) copyBtn.addEventListener('click', () => copyText(res.promptBlock || '', copyBtn));
+        }).catch(() => { container.textContent = 'Failed to load Combat Memory.'; });
+      }
       return;
     }
 
@@ -2754,6 +2822,7 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
           <li><b>Lip-Sync Reuse</b>: Generate one clean talking plate, then right-click → <b>🗣️ Lip-Sync Clip</b> (LatentSync 1.6 at <code>25 fps</code>, optional 2-person 512×512 crop-and-stitch) to reuse the shot for multiple lines.</li>
           <li><b>Final Export &amp; Room Acoustics</b>: <code>30 fps</code> · <b>Ultra</b> · <code>1920×1080</code> (16:9) or <code>1080×1920</code> (9:16) · Fill frame + Sharpen <code>38</code> · NVENC GPU encode. Apply a <b>🔊 Room Acoustics</b> preset (convolution reverb + continuous room-tone bed) to unify AI dialogue across cuts.</li>
           <li><b>Audio Mix Targets</b>: <code>-14.0 LUFS</code> (TP <code>-1.5 dB</code>). Dialogue cut: V1 <code>100%</code> + Music <code>16%</code>. Narrated cut: V1 <code>20%</code> + VO <code>100%</code> + Music <code>16%</code>.</li>
+          <li><b>High-Retention Dialogue &amp; Pacing Standard</b>: Use rapid <code>2.5–3s</code> cuts with <code>50–60%</code> close-up/medium-close shots to hook viewers; modulate speaking speed per shot across an emotional arc (nonchalant <code>~1.8 wps</code> → enthusiastic <code>~2.7 wps</code> → demoralized <code>~1.6 wps</code> → aha moment <code>~2.3–2.7 wps</code> → sharp rebuttal <code>~2.2 wps</code> → vain shock stunt finale); end every spoken line <code>≥0.30s</code> before the shot ends plus <code>+0.30s</code> clip tail padding so speech never clips; audit scripts pre-render for logic &amp; word-rate fit (<code>codex exec -m gpt-6-sol</code> / AI critic) and verify zero cutoffs post-render via Whisper ASR; keep dialogue-only cuts at <code>100%</code> character voices (no narrator unless requested).</li>
         </ul>
       </div>`;
       return;
@@ -2899,17 +2968,17 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
 
     body.innerHTML = `<div class="help-section">
       <div class="tips-toolbar">
-        <input class="tips-search" type="search" placeholder="Search tips…" value="${esc(search)}">
+        <input class="tips-search" aria-label="Search tips" type="search" placeholder="Search tips…" value="${esc(search)}">
         <span class="muted">${shown.length} tip${shown.length === 1 ? '' : 's'}</span>
       </div>
       <div class="tips-list">${cards}</div>
       <form class="tip-form">
         <div class="lbl">Add a tip or trick</div>
         <div class="tip-form-row">
-          <input name="title" placeholder="Tip title" required maxlength="120">
-          <input name="category" placeholder="Category (e.g. Color)" maxlength="40" value="Workflow">
+          <label>Title<input name="title" required maxlength="120"></label>
+          <label>Category<input name="category" maxlength="40" value="Workflow"></label>
         </div>
-        <textarea name="body" rows="2" placeholder="Write a tip or trick…" required maxlength="4000"></textarea>
+        <label>Tip<textarea name="body" rows="2" required maxlength="4000"></textarea></label>
         <button type="submit" class="primary">Save Tip</button>
       </form>
     </div>`;
@@ -2978,6 +3047,271 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
   };
 }
 
+export function maskingPanel({ store, actions }) {
+  const root = el(`<div class="panel inspector masking-panel"></div>`);
+  let busy = false;
+  let statusMsg = '';
+  let progressPct = 0;
+  let aiModel = 'birefnet-general';
+  let aiFeather = 1;
+  let aiErode = 0;
+  let capInfo = null;
+  let lastStructKey = '';
+
+  const maskApi = typeof window !== 'undefined' ? window.zaudeMask : null;
+  const offProgress = maskApi && maskApi.onProgress
+    ? maskApi.onProgress((p) => {
+        if (!p) return;
+        progressPct = Math.round(Math.max(0, Math.min(1, Number(p.progress) || 0)) * 100);
+        if (p.message) statusMsg = p.message;
+        const bar = root.querySelector('.mask-progress-fill');
+        const txt = root.querySelector('.mask-status-text');
+        if (bar) bar.style.width = `${progressPct}%`;
+        if (txt) txt.textContent = statusMsg || `${progressPct}%`;
+      })
+    : null;
+
+  if (maskApi && maskApi.info) {
+    maskApi.info().then((info) => {
+      capInfo = info;
+      lastStructKey = '';
+      update(store.get());
+    }).catch(() => {});
+  }
+
+  function sliderHtml(clip, prop) {
+    const def = T.PROPS[prop];
+    const val = T.propValue(clip, prop);
+    return `
+      <label class="prop-row">
+        <span class="prop-label">${def.label}</span>
+        <input type="range" data-mask-prop="${prop}" min="${def.min}" max="${def.max}" step="${def.step}" value="${val}">
+        <span class="prop-val" data-mask-val="${prop}">${def.format(val)}</span>
+      </label>`;
+  }
+
+  function render(s) {
+    const clip = s.selected ? T.findClip(s.clips, s.selected) : null;
+    if (!clip || (clip.kind !== 'video' && clip.kind !== 'image')) {
+      root.innerHTML = `
+        <div class="inspector-body" style="padding:12px;">
+          <h3 style="margin:0 0 8px 0;font-size:13px;">Masking</h3>
+          <p class="muted" style="font-size:12px;line-height:1.45;">
+            Select a video or image clip on the timeline (such as a <strong>V2</strong> overlay) to cut out a subject or apply a live shape mask.
+          </p>
+        </div>`;
+      return;
+    }
+
+    const shape = clip.maskShape || 'none';
+    const invert = Boolean(clip.maskInvert);
+    const hasAlphaCutout = Boolean(clip.unmaskedPath) || /\.webm$/i.test(String(clip.path || ''));
+    const aiAvailable = capInfo ? capInfo.available : Boolean(maskApi);
+    const models = (capInfo && Array.isArray(capInfo.models) && capInfo.models.length)
+      ? capInfo.models
+      : [
+          { id: 'birefnet-general', label: 'BiRefNet HD (Best AI Cutout)' },
+          { id: 'bria-rmbg', label: 'BRIA RMBG-2.0 (Clean Edges)' },
+          { id: 'birefnet-general-lite', label: 'BiRefNet Fast (Lite)' },
+          { id: 'isnet-general-use', label: 'IS-Net General' },
+          { id: 'u2net_human_seg', label: 'Human Only (u2net)' },
+        ];
+
+    root.innerHTML = `
+      <div class="inspector-body" style="padding:10px;display:flex;flex-direction:column;gap:12px;overflow:auto;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(clip.name)}</strong>
+          <span class="muted" style="font-size:11px;">${escapeHtml(clip.track || 'V1')}${hasAlphaCutout ? ' · Alpha' : ''}</span>
+        </div>
+
+        <section style="border:1px solid var(--border,#2b2f3a);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.8;">AI Subject Cutout</div>
+          <label class="prop-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="prop-label">Model</span>
+            <select data-mask-ai="model" style="flex:1;max-width:190px;">
+              ${models.map((m) => `<option value="${escapeHtml(m.id)}"${m.id === aiModel ? ' selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="prop-row">
+            <span class="prop-label">Edge Softness</span>
+            <input type="range" data-mask-ai="feather" min="0" max="8" step="0.5" value="${aiFeather}">
+            <span class="prop-val" data-mask-ai-val="feather">${aiFeather}px</span>
+          </label>
+          <label class="prop-row">
+            <span class="prop-label">Shrink / Grow</span>
+            <input type="range" data-mask-ai="erode" min="-3" max="3" step="1" value="${aiErode}">
+            <span class="prop-val" data-mask-ai-val="erode">${aiErode > 0 ? `+${aiErode}` : aiErode}px</span>
+          </label>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn primary" data-mask-action="cutout" ${busy || !aiAvailable ? 'disabled' : ''}>
+              ${busy ? 'Cutting out…' : 'Cut Out Subject (AI Mask)'}
+            </button>
+            ${clip.unmaskedPath ? `<button type="button" class="btn" data-mask-action="restore" ${busy ? 'disabled' : ''}>Restore Original</button>` : ''}
+          </div>
+          ${!aiAvailable ? `<div class="muted" style="font-size:11px;">rembg Python environment not detected.</div>` : ''}
+          ${busy || statusMsg ? `
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div style="height:5px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden;">
+                <div class="mask-progress-fill" style="height:100%;width:${progressPct}%;background:var(--accent,#5ea1ff);transition:width 120ms linear;"></div>
+              </div>
+              <div class="mask-status-text muted" style="font-size:11px;">${escapeHtml(statusMsg || `${progressPct}%`)}</div>
+            </div>` : ''}
+        </section>
+
+        <section style="border:1px solid var(--border,#2b2f3a);border-radius:6px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;opacity:0.8;">Live Shape Mask</span>
+            <button type="button" class="btn" data-mask-action="reset" style="font-size:11px;padding:2px 8px;">Reset</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn${shape === 'none' ? ' primary' : ''}" data-mask-shape="none">None</button>
+            <button type="button" class="btn${shape === 'rect' ? ' primary' : ''}" data-mask-shape="rect">Rectangle</button>
+            <button type="button" class="btn${shape === 'ellipse' ? ' primary' : ''}" data-mask-shape="ellipse">Ellipse</button>
+          </div>
+          ${shape !== 'none' ? `
+            ${sliderHtml(clip, 'maskX')}
+            ${sliderHtml(clip, 'maskY')}
+            ${sliderHtml(clip, 'maskW')}
+            ${sliderHtml(clip, 'maskH')}
+            ${sliderHtml(clip, 'maskFeather')}
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+              <input type="checkbox" data-mask-action="invert"${invert ? ' checked' : ''}>
+              <span>Invert Mask</span>
+            </label>
+          ` : `<p class="muted" style="margin:0;font-size:11px;">Choose Rectangle or Ellipse to add a feathered shape mask on top of the clip.</p>`}
+        </section>
+
+        <p class="muted" style="margin:0;font-size:11px;line-height:1.4;">
+          Tip: Place masked clips on <strong>V2</strong> and drag directly in the Viewer (or use Inspector → Transform) to move, scale, and rotate the subject over V1.
+        </p>
+      </div>`;
+  }
+
+  root.addEventListener('click', async (e) => {
+    const shapeBtn = e.target.closest('[data-mask-shape]');
+    if (shapeBtn) {
+      actions.setMaskShape(shapeBtn.dataset.maskShape);
+      return;
+    }
+    const actBtn = e.target.closest('[data-mask-action]');
+    if (!actBtn) return;
+    const act = actBtn.dataset.maskAction;
+    if (act === 'reset') {
+      actions.resetMask();
+      return;
+    }
+    const s = store.get();
+    const clip = s.selected ? T.findClip(s.clips, s.selected) : null;
+    if (!clip) return;
+    if (act === 'restore') {
+      actions.restoreUnmasked(clip.id);
+      statusMsg = 'Restored original clip.';
+      progressPct = 0;
+      lastStructKey = '';
+      update(store.get());
+      return;
+    }
+    if (act === 'cutout' && maskApi && maskApi.cutout && !busy) {
+      const sourcePath = clip.unmaskedPath || clip.path;
+      if (!sourcePath) return;
+      busy = true;
+      progressPct = 2;
+      statusMsg = 'Starting AI subject cutout…';
+      lastStructKey = '';
+      update(store.get());
+      try {
+        const res = await maskApi.cutout({
+          inputPath: sourcePath,
+          model: aiModel,
+          feather: aiFeather,
+          erode: aiErode,
+        });
+        if (res && res.ok && res.path) {
+          actions.applyCutoutMask(clip.id, res.path);
+          progressPct = 100;
+          statusMsg = 'Subject cutout applied! Drag in Viewer to reposition.';
+        } else {
+          statusMsg = (res && res.error) ? `Error: ${res.error}` : 'AI cutout failed.';
+        }
+      } catch (err) {
+        statusMsg = `Error: ${err.message || err}`;
+      } finally {
+        busy = false;
+        lastStructKey = '';
+        update(store.get());
+      }
+    }
+  });
+
+  root.addEventListener('input', (e) => {
+    const propEl = e.target.closest('[data-mask-prop]');
+    if (propEl) {
+      const prop = propEl.dataset.maskProp;
+      const val = Number(propEl.value);
+      const valEl = root.querySelector(`[data-mask-val="${prop}"]`);
+      if (valEl && T.PROPS[prop]) valEl.textContent = T.PROPS[prop].format(val);
+      actions.setProp(prop, val, true);
+      return;
+    }
+    const aiEl = e.target.closest('[data-mask-ai]');
+    if (aiEl) {
+      const key = aiEl.dataset.maskAi;
+      if (key === 'feather') {
+        aiFeather = Number(aiEl.value);
+        const v = root.querySelector('[data-mask-ai-val="feather"]');
+        if (v) v.textContent = `${aiFeather}px`;
+      } else if (key === 'erode') {
+        aiErode = Number(aiEl.value);
+        const v = root.querySelector('[data-mask-ai-val="erode"]');
+        if (v) v.textContent = `${aiErode > 0 ? `+${aiErode}` : aiErode}px`;
+      }
+    }
+  });
+
+  root.addEventListener('change', (e) => {
+    const propEl = e.target.closest('[data-mask-prop]');
+    if (propEl) {
+      actions.setProp(propEl.dataset.maskProp, Number(propEl.value), false);
+      return;
+    }
+    const aiEl = e.target.closest('[data-mask-ai]');
+    if (aiEl && aiEl.dataset.maskAi === 'model') {
+      aiModel = aiEl.value;
+      return;
+    }
+    const invEl = e.target.closest('[data-mask-action="invert"]');
+    if (invEl) {
+      actions.toggleMaskInvert();
+    }
+  });
+
+  function update(s) {
+    const clip = s.selected ? T.findClip(s.clips, s.selected) : null;
+    const key = clip
+      ? `${clip.id}|${clip.path}|${clip.unmaskedPath || ''}|${clip.track}|${clip.maskShape || 'none'}|${Boolean(clip.maskInvert)}|${busy}|${capInfo ? capInfo.available : 'x'}`
+      : `none|${busy}`;
+    if (key !== lastStructKey) {
+      lastStructKey = key;
+      render(s);
+    } else if (clip && T.hasShapeMask(clip)) {
+      for (const prop of T.MASK_PROPS) {
+        const inp = root.querySelector(`[data-mask-prop="${prop}"]`);
+        const valEl = root.querySelector(`[data-mask-val="${prop}"]`);
+        const v = T.propValue(clip, prop);
+        if (inp && document.activeElement !== inp) inp.value = String(v);
+        if (valEl) valEl.textContent = T.PROPS[prop].format(v);
+      }
+    }
+  }
+
+  update(store.get());
+  return {
+    el: root,
+    update,
+    destroy() { if (offProgress) offProgress(); },
+  };
+}
+
 export const PANEL_BUILDERS = {
   bin: binPanel,
   viewer: viewerPanel,
@@ -2986,6 +3320,6 @@ export const PANEL_BUILDERS = {
   tools: toolsPanel,
   aichat: aiChatPanel,
   help: helpPanel,
-  masking: () => placeholderPanel('Masking', 'Masking is not built yet. It will cut a subject out of a shot.'),
+  masking: maskingPanel,
   remote: remotePanel,
 };

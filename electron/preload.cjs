@@ -224,3 +224,19 @@ contextBridge.exposeInMainWorld('zaudeAgent', {
     return () => ipcRenderer.removeListener('bridge:execTool', listener);
   },
 });
+
+contextBridge.exposeInMainWorld('zaudeCombat', {
+  getMemory: () => ipcRenderer.invoke('combat:memory:get'),
+  saveSettings: (patch) => ipcRenderer.invoke('combat:memory:saveSettings', patch),
+  upsertMove: (move) => ipcRenderer.invoke('combat:move:upsert', move),
+  deleteMove: (moveId) => ipcRenderer.invoke('combat:move:delete', moveId),
+  listAgents: () => ipcRenderer.invoke('combat:agents:list'),
+  auditClip: (input) => ipcRenderer.invoke('combat:audit:run', input),
+  discoverMove: (input) => ipcRenderer.invoke('combat:discover:run', input),
+  pickVideo: () => ipcRenderer.invoke('combat:pickVideo'),
+  onEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('combat:event', listener);
+    return () => ipcRenderer.removeListener('combat:event', listener);
+  },
+});

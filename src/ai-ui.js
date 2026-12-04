@@ -228,14 +228,8 @@ function updateSquarePreview(slotName, filePath, url, isVideo = false) {
   if (form && form.elements[slotName]) form.elements[slotName].value = filePath || '';
   if (!box) return;
   if (!filePath) {
-    const emptyMap = {
-      video: '🎬<br>Source Video',
-      image: '🖼️<br>Scene Image',
-      firstFrame: '⏮️<br>First Frame',
-      lastFrame: '⏭️<br>Last Frame',
-    };
-    const emptyLabel = emptyMap[slotName] || '🖼️<br>Ref Image';
-    box.innerHTML = `<span class="ai-square-empty">${emptyLabel}</span>`;
+    const icons = { video: '🎬', image: '🖼️', ref: '🖼️', firstFrame: '⏮️', lastFrame: '⏭️', backgroundImage: '🌆' };
+    box.innerHTML = `<span class="ai-square-empty" aria-hidden="true">${icons[slotName] || '📄'}</span>`;
     if (clearBtn) clearBtn.hidden = true;
     if (slotName === 'video') {
       const stage = $('ai-stylize-scrub-stage');
@@ -519,6 +513,7 @@ function collectRequest() {
     image: String(fd.get('image') || '').trim(),
     coverageTarget: String(fd.get('coverageTarget') || '').trim(),
     dryRun: Boolean($('ai-dry-run') && $('ai-dry-run').checked),
+    ...(window.__zaudeGetCombatConfig ? window.__zaudeGetCombatConfig() : {}),
   };
 }
 
@@ -1535,12 +1530,14 @@ function init() {
       </div>
       <div class="ai-snap-picker-foot">
         <button type="button" class="primary" data-snap-browse>📂 Browse Disk…</button>
-        <button type="button" data-snap-close>Cancel</button>
+        <button type="button" class="danger" data-snap-close>Cancel</button>
       </div>`;
-    const r = anchorEl.getBoundingClientRect();
-    pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 356, r.left))}px`;
-    pop.style.top = `${Math.max(12, Math.min(window.innerHeight - 280, r.bottom + 6))}px`;
     pop.hidden = false;
+    const anchor = anchorEl.getBoundingClientRect();
+    const top = anchor.bottom + 6 + pop.offsetHeight <= window.innerHeight - 12
+      ? anchor.bottom + 6 : anchor.top - pop.offsetHeight - 6;
+    pop.style.left = `${Math.max(12, Math.min(anchor.left, window.innerWidth - pop.offsetWidth - 12))}px`;
+    pop.style.top = `${Math.max(12, Math.min(top, window.innerHeight - pop.offsetHeight - 12))}px`;
     pop.onclick = async (ev) => {
       if (ev.target.closest('[data-snap-close]')) { pop.hidden = true; return; }
       const item = ev.target.closest('.ai-snap-picker-item');

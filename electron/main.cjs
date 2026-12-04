@@ -38,6 +38,9 @@ const projectScriptExport = require('./project-script-export.cjs');
 const shotMemory = require('./shot-memory.cjs');
 const shotCritic = require('./shot-critic.cjs');
 const testingRunner = require('./testing-runner.cjs');
+const combatMemory = require('./combat-memory.cjs');
+const combatRunner = require('./combat-runner.cjs');
+const combatAgent = require('./combat-agent.cjs');
 const audioTts = require('./audio-tts.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
@@ -66,6 +69,12 @@ function broadcastTips() {
     if (!win.webContents.isDestroyed()) win.webContents.send('tips:updated', tips);
   }
   return tips;
+}
+
+function broadcastCombatEvent(payload) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.webContents.isDestroyed()) win.webContents.send('combat:event', payload);
+  }
 }
 
 function askRenderer(channel, payload, timeoutMs = 10000) {
@@ -126,6 +135,14 @@ async function handleApiRequest(req, res) {
       const resDel = tipsStore.removeTip(tipsFile(), id);
       broadcastTips();
       return sendJson(200, resDel);
+    }
+    if (req.method === 'GET' && pathname === '/api/combat/memory') {
+      const mem = combatMemory.loadCombatMemory();
+      return sendJson(200, { ok: true, memory: mem, promptBlock: combatMemory.formatCombatMemoryForPrompt() });
+    }
+    if (req.method === 'GET' && pathname === '/api/combat/presets') {
+      const mem = combatMemory.loadCombatMemory();
+      return sendJson(200, { ok: true, methods: mem.methods, loras: mem.loras });
     }
     return sendJson(404, { ok: false, error: 'Unknown API route' });
   } catch (err) {
@@ -682,16 +699,34 @@ function registerAiHandlers() {
           effectiveInput = { ...effectiveInput, video: opRes.path };
         }
       }
-      job = mannimmate.runJob({
-        mannimmateDir,
-        python: settings.python,
-        request: effectiveInput,
-        promptDir: path.join(app.getPath('userData'), 'ai-prompts'),
-        previewDir: previewRoot(),
-        jobId: id,
-        outDir: settings.outDir,
-        onEvent: onEv,
-      });
+      const useCombatMultiLora = Boolean(
+        effectiveInput
+        && (
+          effectiveInput.combatMethod
+          || (Array.isArray(effectiveInput.multiLoras) && effectiveInput.multiLoras.length > 0)
+          || effectiveInput.sampler
+          || effectiveInput.scheduler
+        )
+      );
+      if (useCombatMultiLora) {
+        job = combatRunner.runCombatJob({
+          request: effectiveInput,
+          outDir: settings.outDir,
+          jobId: id,
+          onEvent: onEv,
+        });
+      } else {
+        job = mannimmate.runJob({
+          mannimmateDir,
+          python: settings.python,
+          request: effectiveInput,
+          promptDir: path.join(app.getPath('userData'), 'ai-prompts'),
+          previewDir: previewRoot(),
+          jobId: id,
+          outDir: settings.outDir,
+          onEvent: onEv,
+        });
+      }
     }
     activeJob = { id, backend: (input && input.backend) || 'remote', cancel: job.cancel, send, estSec, remainingEta: estSec };
     broadcastQueueStatus();
@@ -740,6 +775,25 @@ function registerAiHandlers() {
           dialogue: result.dialogue,
           code: result.code,
         });
+        // Non-blocking background Combat Auto-Audit against prompt
+        if (result.path && !result.dryRun) {
+          try {
+            const cm = combatMemory.loadCombatMemory();
+            if (cm.settings && cm.settings.autoAudit) {
+              combatAgent.auditGeneration({
+                clipPath: result.path,
+                prompt: (input && input.prompt) || (result.meta && result.meta.prompt) || '',
+                recipe: {
+                  combatMethod: (input && input.combatMethod) || '',
+                  moveId: (input && input.moveId) || '',
+                  angle: (input && input.angle) || '',
+                  direction: (input && input.direction) || '',
+                },
+                onEvent: broadcastCombatEvent,
+              }).catch(() => {});
+            }
+          } catch { /* non-fatal */ }
+        }
       } else {
         send({ type: result.cancelled ? 'cancelled' : 'error', replaceClipId: (input && input.replaceClipId) || null, message: result.error, code: result.code, dialogue: result.dialogue });
       }
@@ -1964,7 +2018,7 @@ function registerAiHandlers() {
     const sender = event.sender;
     renderRunning = true;
     try {
-      return await render.renderTimeline({
+      const renderRes = await render.renderTimeline({
         clips: input.clips,
         resolution: input.resolution,
         width: input.width,
@@ -1977,9 +2031,89 @@ function registerAiHandlers() {
         output,
         onProgress: (p) => { if (!sender.isDestroyed()) sender.send('render:progress', p); },
       });
+      if (renderRes && renderRes.ok) {
+        // Non-blocking background Export-Triggered Positive Feedback Loop
+        combatAgent.onProjectExported({
+          exportPath: output,
+          clips: input.clips,
+          rangeStart: input.rangeStart,
+          rangeEnd: input.rangeEnd,
+          onEvent: broadcastCombatEvent,
+        }).catch(() => {});
+      }
+      return renderRes;
     } finally {
       renderRunning = false;
     }
+  });
+
+  // ---------- Combat & Combat Memory IPC ----------
+  ipcMain.handle('combat:memory:get', () => {
+    const memory = combatMemory.loadCombatMemory();
+    return {
+      ok: true,
+      memory,
+      agents: combatAgent.detectCombatAgents(),
+      promptBlock: combatMemory.formatCombatMemoryForPrompt(),
+    };
+  });
+
+  ipcMain.handle('combat:memory:saveSettings', (_e, patch) => {
+    const memory = combatMemory.updateSettings(patch || {});
+    broadcastCombatEvent({ type: 'memory_updated', memory });
+    return { ok: true, memory };
+  });
+
+  ipcMain.handle('combat:move:upsert', (_e, move) => {
+    const res = combatMemory.upsertMove(move || {});
+    broadcastCombatEvent({ type: 'memory_updated', memory: res.memory });
+    return { ok: true, move: res.move, memory: res.memory };
+  });
+
+  ipcMain.handle('combat:move:delete', (_e, moveId) => {
+    const memory = combatMemory.deleteMove(moveId);
+    broadcastCombatEvent({ type: 'memory_updated', memory });
+    return { ok: true, memory };
+  });
+
+  ipcMain.handle('combat:agents:list', () => ({
+    ok: true,
+    agents: combatAgent.detectCombatAgents(),
+  }));
+
+  ipcMain.handle('combat:audit:run', async (_e, input) => {
+    if (!input || !input.clipPath) return { ok: false, error: 'No clipPath provided' };
+    return combatAgent.auditGeneration({
+      clipPath: input.clipPath,
+      prompt: input.prompt || '',
+      recipe: input.recipe || {},
+      preferredAgent: input.preferredAgent || null,
+      onEvent: broadcastCombatEvent,
+    });
+  });
+
+  ipcMain.handle('combat:discover:run', async (_e, input) => {
+    if (!input || !input.videoPath) return { ok: false, error: 'No reference video provided' };
+    const settings = loadSettings();
+    return combatAgent.discoverMoveFromVideo({
+      videoPath: input.videoPath,
+      targetName: input.targetName || '',
+      refmods: Array.isArray(input.refmods) ? input.refmods : [],
+      autoRenderAngles: Boolean(input.autoRenderAngles),
+      methodId: input.methodId || 'm2_denomix_8step_wushu',
+      outDir: settings.outDir,
+      onEvent: broadcastCombatEvent,
+    });
+  });
+
+  ipcMain.handle('combat:pickVideo', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Choose Reference Combat Video (~30s)',
+      properties: ['openFile'],
+      filters: [{ name: 'Videos', extensions: ['mp4', 'mov', 'mkv', 'webm'] }],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false, canceled: true };
+    return { ok: true, path: res.filePaths[0] };
   });
 
   // ---------- AI subject cutout / masking ----------
