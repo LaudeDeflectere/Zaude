@@ -41,6 +41,7 @@ const testingRunner = require('./testing-runner.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const combatRunner = require('./combat-runner.cjs');
 const combatAgent = require('./combat-agent.cjs');
+const storyArchitect = require('./story-architect.cjs');
 const audioTts = require('./audio-tts.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
@@ -143,6 +144,23 @@ async function handleApiRequest(req, res) {
     if (req.method === 'GET' && pathname === '/api/combat/presets') {
       const mem = combatMemory.loadCombatMemory();
       return sendJson(200, { ok: true, methods: mem.methods, loras: mem.loras });
+    }
+    if (req.method === 'GET' && pathname === '/api/story/questions') {
+      let availableRefmods = [];
+      try {
+        const refDir = refmodsRoot();
+        if (fs.existsSync(refDir)) availableRefmods = fs.readdirSync(refDir).filter((f) => !f.startsWith('.')).sort();
+      } catch { /* ignore */ }
+      return sendJson(200, storyArchitect.getContinuityQuestionnaire({ availableRefmods }));
+    }
+    if (req.method === 'POST' && pathname === '/api/story/validate') {
+      const body = await readBody();
+      return sendJson(200, storyArchitect.validateDetailedStory(body.story || body));
+    }
+    if (req.method === 'POST' && pathname === '/api/story/compile') {
+      const body = await readBody();
+      const resCompile = storyArchitect.compileDetailedStory(body.story || body, { outputPath: body.outputPath || '' });
+      return sendJson(resCompile.ok ? 200 : 400, resCompile);
     }
     return sendJson(404, { ok: false, error: 'Unknown API route' });
   } catch (err) {

@@ -8,6 +8,7 @@ const os = require('node:os');
 const http = require('node:http');
 const tipsStore = require('./tips.cjs');
 const combatMemory = require('./combat-memory.cjs');
+const storyArchitect = require('./story-architect.cjs');
 
 const CONFIG_DIR = process.env.ZAUDE_CONFIG_DIR || path.join(os.homedir(), '.config', 'zaude');
 const BRIDGE_FILE = process.env.ZAUDE_BRIDGE_FILE || path.join(CONFIG_DIR, 'bridge.json');
@@ -231,6 +232,34 @@ const TOOLS = [
       required: ['name', 'promptTemplate'],
     },
   },
+  {
+    name: 'zaude_story_questions',
+    description: 'Start a 2-stage story workflow (Rough Plot -> Detailed Plot). Returns the mandatory Continuity Questionnaire (lighting/time-of-day presets, workplace/outdoor consistency, strict per-shot visibleCharacters & RefMod omission rules, camera framing/mustShow specs, dialogue headroom) plus available local RefMods.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_validate_story',
+    description: 'Validate a Detailed Story JSON before compiling/generating. Catches RefMod leakage (off-screen characters appearing), lighting/time-of-day contradictions, camera angles too tight for mustShow, and dialogue headroom overruns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        story: { type: 'object', description: 'Detailed Story JSON with title, styleAnchor, cast[], locations[], and scenes[].shots[]' },
+      },
+      required: ['story'],
+    },
+  },
+  {
+    name: 'zaude_compile_story',
+    description: 'Validate and compile a Detailed Story JSON into a Zaude Multi-Shot .md script with strict per-shot cast_in_shot RefMod omission, locked scene lighting syntax, room acoustics, and camera framing. Optionally writes to outputPath.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        story: { type: 'object', description: 'Detailed Story JSON' },
+        outputPath: { type: 'string', description: 'Optional .md file path to save the compiled Zaude script' },
+      },
+      required: ['story'],
+    },
+  },
 ];
 
 function readBridge() {
@@ -298,6 +327,24 @@ async function handleToolCall(name, args = {}) {
   if (name === 'zaude_add_combat_move') {
     const res = combatMemory.upsertMove(args);
     return { ok: true, move: res.move };
+  }
+  if (name === 'zaude_story_questions') {
+    let availableRefmods = [];
+    try {
+      const refDir = path.join(__dirname, '..', 'refmods');
+      if (fs.existsSync(refDir)) {
+        availableRefmods = fs.readdirSync(refDir).filter((f) => !f.startsWith('.')).sort();
+      }
+    } catch { /* ignore */ }
+    return storyArchitect.getContinuityQuestionnaire({ availableRefmods });
+  }
+  if (name === 'zaude_validate_story') {
+    return storyArchitect.validateDetailedStory(args && args.story ? args.story : args);
+  }
+  if (name === 'zaude_compile_story') {
+    const story = args && args.story ? args.story : args;
+    const outputPath = args && args.outputPath ? String(args.outputPath) : '';
+    return storyArchitect.compileDetailedStory(story, { outputPath });
   }
   if (name === 'zaude_get_state') {
     return callBridge('GET', '/api/state');
