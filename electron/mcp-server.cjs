@@ -250,14 +250,28 @@ const TOOLS = [
   },
   {
     name: 'zaude_compile_story',
-    description: 'Validate and compile a Detailed Story JSON into a Zaude Multi-Shot .md script with strict per-shot cast_in_shot RefMod omission, locked scene lighting syntax, room acoustics, and camera framing. Optionally writes to outputPath.',
+    description: 'Validate and compile a Detailed Story JSON into a Zaude Multi-Shot .md script with strict per-shot cast_in_shot RefMod omission, locked scene lighting syntax, room acoustics, and camera framing. Automatically saves both <slug>.md and <slug>.story.json into Zaude outputs/stories/ (no extra disk write permission needed!).',
     inputSchema: {
       type: 'object',
       properties: {
         story: { type: 'object', description: 'Detailed Story JSON' },
-        outputPath: { type: 'string', description: 'Optional .md file path to save the compiled Zaude script' },
+        outputPath: { type: 'string', description: 'Optional .md file path (defaults to outputs/stories/<slug>.md)' },
       },
       required: ['story'],
+    },
+  },
+  {
+    name: 'zaude_queue_story',
+    description: 'Queue shots from a compiled Zaude Multi-Shot .md script directly into the live Zaude render queue so they render automatically and appear on the timeline.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scriptPath: { type: 'string', description: 'Path to the compiled .md script (returned as outputPath by zaude_compile_story)' },
+        markdown: { type: 'string', description: 'Optional raw .md script text if not passing scriptPath' },
+        shotNumbers: { type: 'array', items: { type: 'number' }, description: 'Optional subset of shot numbers to queue (defaults to all shots)' },
+        backend: { type: 'string', enum: ['remote', 'local', 'modal'], description: 'Optional render backend override (defaults to remote Tranklena)' },
+        dryRun: { type: 'boolean', description: 'If true, dry-run without spending GPU time' },
+      },
     },
   },
 ];
@@ -345,6 +359,9 @@ async function handleToolCall(name, args = {}) {
     const story = args && args.story ? args.story : args;
     const outputPath = args && args.outputPath ? String(args.outputPath) : '';
     return storyArchitect.compileDetailedStory(story, { outputPath });
+  }
+  if (name === 'zaude_queue_story') {
+    return callBridge('POST', '/api/story/queue', args || {});
   }
   if (name === 'zaude_get_state') {
     return callBridge('GET', '/api/state');

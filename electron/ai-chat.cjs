@@ -84,13 +84,14 @@ function buildEditorPrompt({ userMessage, state, history = [], provider = 'claud
     'zaude_add_tip({title, category, author, body})',
     'zaude_story_questions({}) — start 2-stage story writing (Rough Plot -> Continuity Questionnaire -> Detailed Plot)',
     'zaude_validate_story({story}) — lint lighting/time-of-day consistency, strict per-shot RefMod omission, camera angles, and dialogue headroom',
-    'zaude_compile_story({story, outputPath?}) — compile validated Detailed Plot into a Zaude Multi-Shot .md script',
+    'zaude_compile_story({story, outputPath?}) — compile & auto-save validated Detailed Plot into outputs/stories/<slug>.md + .story.json',
+    'zaude_queue_story({scriptPath?, markdown?, shotNumbers?, backend?, dryRun?}) — queue compiled story shots directly into Zaude render queue',
   ].join('\n- ');
 
   return [
     'You are the AI editing assistant inside Zaude (a fast desktop video editor).',
     'Be concise and practical. Execute the user request using Zaude tools when they ask for an edit, story, or tip.',
-    'When asked to create a story or animation (e.g. an isekai parody), ALWAYS follow the 2-stage Story Architect workflow: (1) call zaude_story_questions and present the Rough Plot, (2) build the Detailed Plot JSON answering every continuity question (locked scene lighting, exact camera framing/mustShow, and strict visibleCharacters so off-screen RefMods are omitted), (3) call zaude_validate_story until errors[] is empty, then (4) call zaude_compile_story.',
+    'When asked to create a story or animation (e.g. an isekai parody), ALWAYS follow the 2-stage Story Architect workflow: (1) call zaude_story_questions and present the Rough Plot, (2) build the Detailed Plot JSON answering every continuity question (locked scene lighting, exact camera framing/mustShow, and strict visibleCharacters so off-screen RefMods are omitted), (3) call zaude_validate_story until errors[] is empty, (4) call zaude_compile_story (which auto-saves .md + .story.json to outputs/stories/ with no permission prompts), and (5) when the user wants to render, call zaude_queue_story({scriptPath}) directly!',
     toolGuide,
     'Available Zaude tools:\n- ' + toolList,
     'Current live Zaude editor state:\n' + JSON.stringify(state || {}, null, 2),

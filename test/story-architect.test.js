@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -153,10 +156,14 @@ test('story-architect compiles isekai parody with locked lighting and strict per
   assert.ok(q.lightingPresets.some((p) => p.id === 'office_night_fluorescent'));
 
   const story = makeIsekaiParodyStory();
-  const compiled = storyArchitect.compileDetailedStory(story);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-story-test-'));
+  const compiled = storyArchitect.compileDetailedStory(story, { storiesDir: tmpDir });
   assert.equal(compiled.ok, true, JSON.stringify(compiled.validation?.errors));
   assert.equal(compiled.validation.score, 10);
   assert.equal(compiled.shots.length, 4);
+  assert.ok(compiled.outputPath && fs.existsSync(compiled.outputPath));
+  assert.ok(compiled.storyJsonPath && fs.existsSync(compiled.storyJsonPath));
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 
   // Verify strict per-shot RefMod omission in compiled manifest AND in round-tripped script-parser output!
   const parsed = compiled.parsedScript;
@@ -209,12 +216,13 @@ test('story-architect catches RefMod leakage, lighting contradictions, tight fra
   assert.ok(codes.includes('DIALOGUE_HEADROOM_TOO_SHORT'), `expected DIALOGUE_HEADROOM_TOO_SHORT, got ${codes}`);
 });
 
-test('mcp-server exposes zaude_story_questions, zaude_validate_story, and zaude_compile_story', async () => {
+test('mcp-server exposes zaude_story_questions, zaude_validate_story, zaude_compile_story, and zaude_queue_story', async () => {
   const listRes = await mcpServer.handleRpcMessage({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
   const names = listRes.result.tools.map((t) => t.name);
   assert.ok(names.includes('zaude_story_questions'));
   assert.ok(names.includes('zaude_validate_story'));
   assert.ok(names.includes('zaude_compile_story'));
+  assert.ok(names.includes('zaude_queue_story'));
 
   const qRes = await mcpServer.handleRpcMessage({
     jsonrpc: '2.0',
@@ -226,13 +234,18 @@ test('mcp-server exposes zaude_story_questions, zaude_validate_story, and zaude_
   assert.equal(qPayload.ok, true);
   assert.ok(Array.isArray(qPayload.questions));
 
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-mcp-story-'));
+  const outMd = path.join(tmpDir, 'isekai_test.md');
   const cRes = await mcpServer.handleRpcMessage({
     jsonrpc: '2.0',
     id: 3,
     method: 'tools/call',
-    params: { name: 'zaude_compile_story', arguments: { story: makeIsekaiParodyStory() } },
+    params: { name: 'zaude_compile_story', arguments: { story: makeIsekaiParodyStory(), outputPath: outMd } },
   });
   const cPayload = JSON.parse(cRes.result.content[0].text);
   assert.equal(cPayload.ok, true);
   assert.equal(cPayload.shots.length, 4);
+  assert.equal(fs.existsSync(outMd), true);
+  assert.equal(fs.existsSync(outMd.replace(/\.md$/, '.story.json')), true);
+  fs.rmSync(tmpDir, { recursive: true, force: true });
 });

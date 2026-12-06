@@ -162,6 +162,59 @@ async function handleApiRequest(req, res) {
       const resCompile = storyArchitect.compileDetailedStory(body.story || body, { outputPath: body.outputPath || '' });
       return sendJson(resCompile.ok ? 200 : 400, resCompile);
     }
+    if (req.method === 'POST' && pathname === '/api/story/queue') {
+      const body = await readBody();
+      if (typeof enqueueExternalShot !== 'function') {
+        return sendJson(503, { ok: false, error: 'Zaude render queue is not initialized yet.' });
+      }
+      let rawMd = String(body.markdown || '');
+      if (!rawMd && body.scriptPath) {
+        if (!fs.existsSync(body.scriptPath)) {
+          return sendJson(404, { ok: false, error: `Script file not found: ${body.scriptPath}` });
+        }
+        rawMd = fs.readFileSync(body.scriptPath, 'utf8');
+      }
+      if (!rawMd.trim()) return sendJson(400, { ok: false, error: 'Provide scriptPath or markdown to queue.' });
+      const parsed = scriptParser.parseMultiShotScript(rawMd);
+      if (!parsed.ok || !parsed.shots.length) {
+        return sendJson(400, { ok: false, error: parsed.error || 'Could not parse script shots.' });
+      }
+      const wantedNums = Array.isArray(body.shotNumbers) && body.shotNumbers.length
+        ? new Set(body.shotNumbers.map(Number))
+        : null;
+      const queued = [];
+      let prev = null;
+      for (const shot of parsed.shots) {
+        if (wantedNums && !wantedNums.has(Number(shot.shotNumber))) continue;
+        const reqObj = {
+          backend: body.backend || (shot.engine === 'local' ? 'local' : (shot.engine === 'modal' ? 'modal' : 'remote')),
+          mode: shot.mode || (shot.refmods.length ? 'refmod' : 'text-render'),
+          refmodMode: shot.refmodMode || 'generate',
+          prompt: shot.prompt,
+          refmods: shot.refmods,
+          locationRefMod: shot.locationRefMod || '',
+          backgroundImage: shot.backgroundImage || '',
+          seconds: shot.seconds || 5,
+          quality: String(shot.resolution || 640),
+          fps: shot.fps || 24,
+          steps: shot.steps || undefined,
+          aspect: shot.aspect || '16:9',
+          seed: shot.seed ?? undefined,
+          roomAcoustics: shot.roomAcoustics || '',
+          shotNumber: shot.shotNumber,
+          dryRun: Boolean(body.dryRun),
+        };
+        if (reqObj.refmodMode === 'continue' && prev && prev.shotNumber === shot.shotNumber - 1) {
+          reqObj.continuationFrom = prev.id;
+        }
+        const enq = enqueueExternalShot(reqObj);
+        if (enq && enq.ok) {
+          prev = { shotNumber: shot.shotNumber, id: enq.id };
+          queued.push({ shotNumber: shot.shotNumber, summary: shot.summary, id: enq.id, queuePos: enq.queuePos, etaSec: enq.etaSec, refmods: shot.refmods.map((r) => r.name) });
+        }
+      }
+      return sendJson(200, { ok: true, queuedCount: queued.length, totalShots: parsed.shots.length, queued });
+    }
     return sendJson(404, { ok: false, error: 'Unknown API route' });
   } catch (err) {
     return sendJson(500, { ok: false, error: err.message || String(err) });
@@ -367,6 +420,7 @@ function saveSettings(next) {
 }
 
 let activeJob = null; // { id, cancel, estSec }
+let enqueueExternalShot = null;
 const jobQueue = [];  // queued Mannimmate jobs: [{ id, input, settings, sender, estSec }]
 const zdSessionDirs = new Set();
 
@@ -1873,6 +1927,25 @@ function registerAiHandlers() {
     broadcastQueueStatus();
     return { ok: true, id, queuePos, etaSec: estSec };
   });
+
+  enqueueExternalShot = (input) => {
+    const settings = loadSettings();
+    const mannimmateDir = String((input && input.mannimmateDir) || '').trim() || settings.mannimmateDir;
+    const id = crypto.randomUUID();
+    const shotNumber = Number.isSafeInteger(input.shotNumber) && input.shotNumber > 0 ? input.shotNumber : null;
+    const send = (payload) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.webContents.isDestroyed()) win.webContents.send('ai:job', { id, shotNumber, ...payload });
+      }
+    };
+    const estSec = mannimmate.estimateJobSeconds(input);
+    const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
+    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec });
+    if (shotNumber) send({ type: 'scriptQueued' });
+    pumpJobQueue();
+    broadcastQueueStatus();
+    return { ok: true, id, queuePos, etaSec: estSec };
+  };
 
   // Queue 1 or more selected timeline clips for Upscale & Face-Fix (RefMod 2nd Pass or Fast RealESRGAN 2×).
   ipcMain.handle('ai:upscaleCapabilities', () => upscaleLib.checkUpscaleCapabilities());

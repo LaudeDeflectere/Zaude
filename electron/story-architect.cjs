@@ -482,7 +482,15 @@ function validateDetailedStory(story) {
   };
 }
 
-function compileDetailedStory(story, { allowWarnings = true, outputPath = '' } = {}) {
+function slugifyTitle(title) {
+  return String(title || 'story')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60) || 'story';
+}
+
+function compileDetailedStory(story, { allowWarnings = true, outputPath = '', autoSave = true, storiesDir = '' } = {}) {
   const validation = validateDetailedStory(story);
   if (!validation.ok) {
     return { ok: false, validation, error: `Story failed continuity validation (${validation.errors.length} error(s)). Fix errors before compiling.` };
@@ -643,16 +651,27 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '' } =
 
   // Self-verify round-trip through Zaude's real script-parser.cjs!
   const parsedCheck = scriptParser.parseMultiShotScript(markdown);
+  const defaultDir = storiesDir || path.join(__dirname, '..', 'outputs', 'stories');
+  let resolvedMdPath = '';
+  let resolvedJsonPath = '';
   if (outputPath) {
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-    fs.writeFileSync(outputPath, markdown, 'utf8');
+    resolvedMdPath = path.isAbsolute(outputPath) ? outputPath : path.join(defaultDir, path.basename(outputPath));
+  } else if (autoSave) {
+    resolvedMdPath = path.join(defaultDir, `${slugifyTitle(story.title)}.md`);
+  }
+  if (resolvedMdPath) {
+    fs.mkdirSync(path.dirname(resolvedMdPath), { recursive: true });
+    fs.writeFileSync(resolvedMdPath, markdown, 'utf8');
+    resolvedJsonPath = resolvedMdPath.replace(/\.md$/i, '.story.json');
+    fs.writeFileSync(resolvedJsonPath, JSON.stringify(story, null, 2), 'utf8');
   }
 
   return {
     ok: true,
     validation,
     markdown,
-    outputPath: outputPath || null,
+    outputPath: resolvedMdPath || null,
+    storyJsonPath: resolvedJsonPath || null,
     shots: compiledShots,
     parsedScript: parsedCheck,
     warningsCount: validation.warnings.length,
