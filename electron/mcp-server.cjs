@@ -317,7 +317,7 @@ async function handleRpcMessage(msg) {
         jsonrpc: '2.0',
         id,
         result: {
-          protocolVersion: '2024-11-05',
+          protocolVersion: (params && params.protocolVersion) || '2024-11-05',
           capabilities: { tools: {} },
           serverInfo: { name: 'zaude-mcp', version: '0.1.1' },
         },

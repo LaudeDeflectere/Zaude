@@ -121,6 +121,7 @@ function runAiChat({ provider, userMessage, state, history, mcpServerPath, cwd }
         zaude: {
           command: process.execPath,
           args: [mcpServerPath],
+          env: { ELECTRON_RUN_AS_NODE: '1' },
         },
       },
     };
