@@ -86,12 +86,19 @@ function buildEditorPrompt({ userMessage, state, history = [], provider = 'claud
     'zaude_validate_story({story}) — lint lighting/time-of-day consistency, strict per-shot RefMod omission, camera angles, and dialogue headroom',
     'zaude_compile_story({story, outputPath?}) — compile & auto-save validated Detailed Plot into outputs/stories/<slug>.md + .story.json',
     'zaude_queue_story({scriptPath?, markdown?, shotNumbers?, backend?, dryRun?}) — queue compiled story shots directly into Zaude render queue',
+    'zaude_generate_shot({prompt, mode?, refmods?, locationRefMod?, combatMethod?, seconds?, quality?, dryRun?}) — queue a single AI shot',
+    'zaude_queue_status({}) / zaude_cancel_job({id?}) — inspect or cancel renders',
+    'zaude_list_refmods({}) / zaude_list_rules({}) / zaude_add_rule({category, pattern, fix})',
+    'zaude_music_recognize / zaude_music_search / zaude_music_check_spotify / zaude_music_download_and_align',
+    'zaude_list_room_presets / zaude_generate_room_tone / zaude_mask_cutout / zaude_render_lighting_ref / zaude_combat_audit',
+    'zaude_leave_feedback({agent, category, priority, title, description, missingCapability?, context?}) — log any tool/feature you wished Zaude had',
   ].join('\n- ');
 
   return [
     'You are the AI editing assistant inside Zaude (a fast desktop video editor).',
-    'Be concise and practical. Execute the user request using Zaude tools when they ask for an edit, story, or tip.',
+    'Be concise and practical. Prefer CLI-backed Zaude MCP tools (they are faster and cheaper than GUI workarounds).',
     'When asked to create a story or animation (e.g. an isekai parody), ALWAYS follow the 2-stage Story Architect workflow: (1) call zaude_story_questions and present the Rough Plot, (2) build the Detailed Plot JSON answering every continuity question (locked scene lighting, exact camera framing/mustShow, and strict visibleCharacters so off-screen RefMods are omitted), (3) call zaude_validate_story until errors[] is empty, (4) call zaude_compile_story (which auto-saves .md + .story.json to outputs/stories/ with no permission prompts), and (5) when the user wants to render, call zaude_queue_story({scriptPath}) directly!',
+    'AGENT FEEDBACK REQUIREMENT: As you work, if you encounter any limitation, friction, bug, or feature/tool you wish Zaude had, call zaude_leave_feedback with a concrete, actionable description before finishing your turn.',
     toolGuide,
     'Available Zaude tools:\n- ' + toolList,
     'Current live Zaude editor state:\n' + JSON.stringify(state || {}, null, 2),

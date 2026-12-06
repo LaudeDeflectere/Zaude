@@ -42,6 +42,7 @@ const combatMemory = require('./combat-memory.cjs');
 const combatRunner = require('./combat-runner.cjs');
 const combatAgent = require('./combat-agent.cjs');
 const storyArchitect = require('./story-architect.cjs');
+const agentFeedback = require('./agent-feedback.cjs');
 const audioTts = require('./audio-tts.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
@@ -214,6 +215,39 @@ async function handleApiRequest(req, res) {
         }
       }
       return sendJson(200, { ok: true, queuedCount: queued.length, totalShots: parsed.shots.length, queued });
+    }
+    if (req.method === 'POST' && pathname === '/api/ai/generate') {
+      const body = await readBody();
+      if (typeof enqueueExternalShot !== 'function') {
+        return sendJson(503, { ok: false, error: 'Zaude render queue is not initialized yet.' });
+      }
+      if (!body || !String(body.prompt || '').trim()) {
+        return sendJson(400, { ok: false, error: 'Provide a prompt to generate.' });
+      }
+      return sendJson(200, enqueueExternalShot(body));
+    }
+    if (req.method === 'GET' && pathname === '/api/ai/queue') {
+      return sendJson(200, {
+        ok: true,
+        active: activeJob ? { id: activeJob.id, backend: activeJob.backend || 'remote', estSec: activeJob.estSec || null, remainingEta: activeJob.remainingEta ?? null } : null,
+        queuedCount: typeof getQueueSnapshot === 'function' ? getQueueSnapshot().length : 0,
+        queue: typeof getQueueSnapshot === 'function' ? getQueueSnapshot() : [],
+      });
+    }
+    if (req.method === 'POST' && pathname === '/api/ai/cancel') {
+      const body = await readBody();
+      if (typeof cancelExternalJob !== 'function') {
+        return sendJson(503, { ok: false, error: 'Render queue not initialized.' });
+      }
+      return sendJson(200, cancelExternalJob(body && body.id ? String(body.id) : ''));
+    }
+    if (req.method === 'GET' && pathname === '/api/feedback') {
+      const status = urlObj.searchParams.get('status') || 'all';
+      return sendJson(200, agentFeedback.listFeedback({ status }));
+    }
+    if (req.method === 'POST' && pathname === '/api/feedback') {
+      const body = await readBody();
+      return sendJson(200, agentFeedback.addFeedback(body || {}));
     }
     return sendJson(404, { ok: false, error: 'Unknown API route' });
   } catch (err) {
@@ -421,6 +455,8 @@ function saveSettings(next) {
 
 let activeJob = null; // { id, cancel, estSec }
 let enqueueExternalShot = null;
+let getQueueSnapshot = null;
+let cancelExternalJob = null;
 const jobQueue = [];  // queued Mannimmate jobs: [{ id, input, settings, sender, estSec }]
 const zdSessionDirs = new Set();
 
@@ -1945,6 +1981,34 @@ function registerAiHandlers() {
     pumpJobQueue();
     broadcastQueueStatus();
     return { ok: true, id, queuePos, etaSec: estSec };
+  };
+
+  getQueueSnapshot = () => jobQueue.map((j, idx) => ({
+    id: j.id,
+    queuePos: idx + (activeJob ? 2 : 1),
+    estSec: j.estSec,
+    shotNumber: (j.input && j.input.shotNumber) || null,
+    mode: (j.input && j.input.mode) || '',
+    prompt: String((j.input && j.input.prompt) || '').slice(0, 120),
+  }));
+
+  cancelExternalJob = (id) => {
+    if (!id && activeJob) {
+      activeJob.cancel();
+      return { ok: true, cancelledId: activeJob.id };
+    }
+    if (activeJob && activeJob.id === id) {
+      activeJob.cancel();
+      return { ok: true, cancelledId: id };
+    }
+    const idx = jobQueue.findIndex((j) => j.id === id);
+    if (idx >= 0) {
+      const [removed] = jobQueue.splice(idx, 1);
+      if (removed && removed.send) removed.send({ type: 'cancelled', message: 'Removed from queue' });
+      broadcastQueueStatus();
+      return { ok: true, cancelledId: id };
+    }
+    return { ok: false, error: 'Job not found in active or queued renders.' };
   };
 
   // Queue 1 or more selected timeline clips for Upscale & Face-Fix (RefMod 2nd Pass or Fast RealESRGAN 2×).

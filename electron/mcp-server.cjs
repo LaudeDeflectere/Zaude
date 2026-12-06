@@ -9,6 +9,20 @@ const http = require('node:http');
 const tipsStore = require('./tips.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const storyArchitect = require('./story-architect.cjs');
+const agentFeedback = require('./agent-feedback.cjs');
+const shotMemory = require('./shot-memory.cjs');
+const music = require('./music.cjs');
+const roomAcoustics = require('./room-acoustics.cjs');
+const maskTool = require('./mask.cjs');
+const lightingRef = require('./lighting-reference.cjs');
+const combatAgent = require('./combat-agent.cjs');
+
+const ROOT_DIR = path.join(__dirname, '..');
+function resolveMusicPython() {
+  const rel = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
+  const local = path.join(ROOT_DIR, '.venv-music', rel);
+  return fs.existsSync(local) ? local : 'python3';
+}
 
 const CONFIG_DIR = process.env.ZAUDE_CONFIG_DIR || path.join(os.homedir(), '.config', 'zaude');
 const BRIDGE_FILE = process.env.ZAUDE_BRIDGE_FILE || path.join(CONFIG_DIR, 'bridge.json');
@@ -274,6 +288,202 @@ const TOOLS = [
       },
     },
   },
+  // ---------- Full Zaude CLI-First & Render Capabilities ----------
+  {
+    name: 'zaude_generate_shot',
+    description: 'Queue a single AI video shot directly into Zaude render queue (T2V, RefMod, FL2V, FrameContinue, Stylize, Coverage, or Combat Multi-LoRA).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        prompt: { type: 'string', description: 'Full generation prompt' },
+        mode: { type: 'string', description: 'text-render | refmod | fl2v | auto | coverage' },
+        refmodMode: { type: 'string', description: 'generate | continue' },
+        backend: { type: 'string', enum: ['remote', 'local', 'modal'] },
+        refmods: { type: 'array', items: { type: 'object' }, description: 'Per-shot RefMods (omit off-screen characters!)' },
+        locationRefMod: { type: 'string' },
+        combatMethod: { type: 'string', description: 'Optional combat preset ID (e.g. m4_hybrid_champion, m2_denomix_8step_wushu)' },
+        seconds: { type: 'number' },
+        quality: { type: 'string', description: '360 | 480 | 540 | 640 | 720' },
+        aspect: { type: 'string', description: '16:9 | 9:16 | 1:1' },
+        steps: { type: 'number' },
+        seed: { type: 'number' },
+        dryRun: { type: 'boolean' },
+      },
+      required: ['prompt'],
+    },
+  },
+  {
+    name: 'zaude_queue_status',
+    description: 'Inspect Zaude live render queue (active job, queued shots, ETAs).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_cancel_job',
+    description: 'Cancel the active render job or remove a queued job by ID.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Job ID (omit to cancel active job)' } } },
+  },
+  {
+    name: 'zaude_list_refmods',
+    description: '[CLI-first] List all local RefMods installed in Zaude refmods/ directory with character/location categories and audio presence.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_list_rules',
+    description: '[CLI-first] Read Zaude persistent filmmaking & generation memory rules (memory/rules.json).',
+    inputSchema: { type: 'object', properties: { category: { type: 'string' } } },
+  },
+  {
+    name: 'zaude_add_rule',
+    description: '[CLI-first] Save a newly learned filmmaking, prompting, or continuity rule into Zaude memory/rules.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: { type: 'string' },
+        pattern: { type: 'string' },
+        fix: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        confidence: { type: 'number' },
+        learnedByAgent: { type: 'string' },
+      },
+      required: ['pattern', 'fix'],
+    },
+  },
+  {
+    name: 'zaude_music_recognize',
+    description: '[CLI-first] Shazam/AudD identify the song playing in a local video file (supports trimmed clip range startSec/durationSec).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        videoPath: { type: 'string' },
+        startSec: { type: 'number' },
+        durationSec: { type: 'number' },
+      },
+      required: ['videoPath'],
+    },
+  },
+  {
+    name: 'zaude_music_search',
+    description: '[CLI-first] Search YouTube / YouTube Music for clean audio candidates via yt-dlp CLI.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  },
+  {
+    name: 'zaude_music_check_spotify',
+    description: '[CLI-first] Look up official Spotify track metadata & link (read-only; never downloads DRM streams).',
+    inputSchema: { type: 'object', properties: { query: { type: 'string' }, url: { type: 'string' }, isrc: { type: 'string' } } },
+  },
+  {
+    name: 'zaude_music_download_and_align',
+    description: '[CLI-first] Download a YouTube/YouTube Music WAV track via yt-dlp and spectrally align it against a video clip (with automatic early song-ending detection).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        videoPath: { type: 'string' },
+        youtubeUrl: { type: 'string' },
+        outputDir: { type: 'string' },
+        startSec: { type: 'number' },
+        durationSec: { type: 'number' },
+      },
+      required: ['videoPath', 'youtubeUrl'],
+    },
+  },
+  {
+    name: 'zaude_list_room_presets',
+    description: '[CLI-first] List all spatial room acoustics presets (car_interior, outdoor_night, hallway_stairs, dining_kitchen, bedroom, etc.).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_generate_room_tone',
+    description: '[CLI-first] Generate a seamless spatial room-tone WAV bed directly via FFmpeg CLI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        preset: { type: 'string', description: 'Preset ID from zaude_list_room_presets' },
+        durationSec: { type: 'number' },
+        outPath: { type: 'string' },
+      },
+      required: ['preset', 'durationSec'],
+    },
+  },
+  {
+    name: 'zaude_mask_cutout',
+    description: '[CLI-first] Run AI subject cutout/background removal on a video or image directly via Zaude rembg CLI.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        inputPath: { type: 'string' },
+        outputPath: { type: 'string' },
+        model: { type: 'string' },
+      },
+      required: ['inputPath'],
+    },
+  },
+  {
+    name: 'zaude_render_lighting_ref',
+    description: '[CLI-first] Render a headless Blender 3D lighting reference plate from a scene geometry+lights definition.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        definition: { type: 'object' },
+        outputDir: { type: 'string' },
+      },
+      required: ['definition'],
+    },
+  },
+  {
+    name: 'zaude_combat_audit',
+    description: '[CLI-first] Audit a generated combat video clip against its prompt for move execution, physical hit-feedback, and angle accuracy.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        clipPath: { type: 'string' },
+        prompt: { type: 'string' },
+        recipe: { type: 'object' },
+      },
+      required: ['clipPath', 'prompt'],
+    },
+  },
+  // ---------- Agent Feedback Loop ----------
+  {
+    name: 'zaude_leave_feedback',
+    description: 'Log friction, a bug, or a feature/tool you wish Zaude had while working. Zaude reviews this feedback daily and implements improvements automatically.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        agent: { type: 'string', description: 'Your agent name (e.g. claude, codex, antigravity, opencode)' },
+        category: { type: 'string', enum: ['feature', 'bug', 'cli', 'mcp', 'workflow', 'ux'] },
+        priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+        title: { type: 'string', description: 'Short summary of what you wished Zaude had' },
+        description: { type: 'string', description: 'Detailed explanation of what blocked you or what would make your job faster/cheaper' },
+        missingCapability: { type: 'string', description: 'Specific tool, CLI command, or parameter that was missing' },
+        context: { type: 'string', description: 'What task you were trying to accomplish' },
+      },
+      required: ['title', 'description'],
+    },
+  },
+  {
+    name: 'zaude_list_feedback',
+    description: 'List agent feedback items logged in memory/agent-feedback.json (open, resolved, or all).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['all', 'open', 'resolved', 'wontfix'] },
+        limit: { type: 'number' },
+      },
+    },
+  },
+  {
+    name: 'zaude_resolve_feedback',
+    description: 'Mark an agent feedback item as resolved with a note describing the implemented feature/fix.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        resolution: { type: 'string' },
+        status: { type: 'string', enum: ['resolved', 'wontfix'] },
+      },
+      required: ['id', 'resolution'],
+    },
+  },
 ];
 
 function readBridge() {
@@ -363,6 +573,88 @@ async function handleToolCall(name, args = {}) {
   if (name === 'zaude_queue_story') {
     return callBridge('POST', '/api/story/queue', args || {});
   }
+  if (name === 'zaude_generate_shot') {
+    return callBridge('POST', '/api/ai/generate', args || {});
+  }
+  if (name === 'zaude_queue_status') {
+    return callBridge('GET', '/api/ai/queue');
+  }
+  if (name === 'zaude_cancel_job') {
+    return callBridge('POST', '/api/ai/cancel', args || {});
+  }
+  if (name === 'zaude_list_refmods') {
+    const refDir = path.join(ROOT_DIR, 'refmods');
+    if (!fs.existsSync(refDir)) return { ok: true, count: 0, refmods: [] };
+    const entries = fs.readdirSync(refDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+      .map((d) => {
+        const dir = path.join(refDir, d.name);
+        let meta = {};
+        try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch { /* ignore */ }
+        return {
+          slug: d.name,
+          name: meta.name || d.name,
+          category: meta.category || (/_loc_|location/i.test(d.name) ? 'location' : 'character'),
+          folder: meta.folder || '',
+          hasVoice: fs.existsSync(path.join(dir, 'voice.wav')),
+        };
+      });
+    return { ok: true, count: entries.length, refmods: entries };
+  }
+  if (name === 'zaude_list_rules') {
+    let rules = shotMemory.loadRules();
+    if (args && args.category) {
+      const cat = String(args.category).toLowerCase();
+      rules = rules.filter((r) => String(r.category || '').toLowerCase() === cat);
+    }
+    return { ok: true, count: rules.length, rules };
+  }
+  if (name === 'zaude_add_rule') {
+    return { ok: true, rule: shotMemory.upsertRule(args || {}) };
+  }
+  if (name === 'zaude_music_recognize') {
+    return music.recognize(args.videoPath, resolveMusicPython(), { startSec: args.startSec, durationSec: args.durationSec });
+  }
+  if (name === 'zaude_music_search') {
+    return music.search(args.query);
+  }
+  if (name === 'zaude_music_check_spotify') {
+    return music.checkSpotify(args || {});
+  }
+  if (name === 'zaude_music_download_and_align') {
+    const outDir = args.outputDir || path.join(ROOT_DIR, 'outputs', 'music');
+    const dl = await music.download(args.youtubeUrl, outDir);
+    if (!dl || !dl.ok) return dl || { ok: false, error: 'Download failed.' };
+    const aligned = await music.align(args.videoPath, dl.path, resolveMusicPython(), { startSec: args.startSec, durationSec: args.durationSec });
+    return { ok: Boolean(aligned && aligned.ok), downloaded: dl, alignment: aligned };
+  }
+  if (name === 'zaude_list_room_presets') {
+    return { ok: true, presets: roomAcoustics.listRoomPresets() };
+  }
+  if (name === 'zaude_generate_room_tone') {
+    const outPath = args.outPath || path.join(ROOT_DIR, 'outputs', 'audio', `room_${args.preset}_${Date.now()}.wav`);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    return roomAcoustics.generateRoomToneBed({ preset: args.preset, durationSec: Number(args.durationSec) || 10, outPath });
+  }
+  if (name === 'zaude_mask_cutout') {
+    return maskTool.cutoutSubject({ inputPath: args.inputPath, outputPath: args.outputPath, model: args.model });
+  }
+  if (name === 'zaude_render_lighting_ref') {
+    const outDir = args.outputDir || path.join(ROOT_DIR, 'outputs', 'lighting');
+    return lightingRef.renderLightingReference(args.definition, outDir);
+  }
+  if (name === 'zaude_combat_audit') {
+    return combatAgent.auditGeneration({ clipPath: args.clipPath, prompt: args.prompt, recipe: args.recipe || {} });
+  }
+  if (name === 'zaude_leave_feedback') {
+    return agentFeedback.addFeedback(args || {});
+  }
+  if (name === 'zaude_list_feedback') {
+    return agentFeedback.listFeedback(args || {});
+  }
+  if (name === 'zaude_resolve_feedback') {
+    return agentFeedback.resolveFeedback(args.id, { resolution: args.resolution, status: args.status });
+  }
   if (name === 'zaude_get_state') {
     return callBridge('GET', '/api/state');
   }
@@ -383,7 +675,11 @@ async function handleRpcMessage(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'zaude-mcp', version: '0.1.1' },
+          serverInfo: { name: 'zaude-mcp', version: '0.2.0' },
+          instructions: [
+            'Zaude MCP Server (CLI-first). Prefer direct CLI-backed tools (zaude_story_*, zaude_music_*, zaude_list_refmods, zaude_list_rules, zaude_generate_room_tone, zaude_mask_cutout, zaude_render_lighting_ref, zaude_get_combat_memory, zaude_queue_story, zaude_generate_shot) — they run directly via local CLI/Node with minimal cost.',
+            'FEEDBACK LOOP: Whenever you hit friction, miss a capability, or wish Zaude had a better tool/workflow while working, ALWAYS call zaude_leave_feedback before finishing so Zaude can review and implement your request automatically.',
+          ].join(' '),
         },
       };
     }
