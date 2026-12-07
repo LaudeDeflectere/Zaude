@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
+const { spawn } = require('node:child_process');
 const tipsStore = require('./tips.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const storyArchitect = require('./story-architect.cjs');
@@ -253,30 +254,41 @@ const TOOLS = [
   },
   {
     name: 'zaude_validate_story',
-    description: 'Validate a Detailed Story JSON before compiling/generating. Catches RefMod leakage (off-screen characters appearing), lighting/time-of-day contradictions, camera angles too tight for mustShow, and dialogue headroom overruns.',
+    description: 'Validate a Detailed Story JSON (inline via story OR from disk via storyPath) before compiling/generating. Required shape: { title, styleAnchor, cast:[{id,name,refmod?,visualDescription}], locations:[{id,name,interiorOrExterior,timeOfDay,lightingPreset}], scenes:[{id,locationId,shots:[{id,visibleCharacters:[],framing,mustShow:[],action,dialogue?:[{speaker,line}],durationSec,entryState,exitState}]}] }. Catches RefMod leakage, lighting contradictions, tight framing, and dialogue headroom bugs.',
     inputSchema: {
       type: 'object',
       properties: {
-        story: { type: 'object', description: 'Detailed Story JSON with title, styleAnchor, cast[], locations[], and scenes[].shots[]' },
+        story: { type: 'object', description: 'Inline Detailed Story JSON (optional if storyPath is provided)' },
+        storyPath: { type: 'string', description: 'Path to a .story.json file on disk (avoids re-sending large JSON)' },
       },
-      required: ['story'],
     },
   },
   {
     name: 'zaude_compile_story',
-    description: 'Validate and compile a Detailed Story JSON into a Zaude Multi-Shot .md script with strict per-shot cast_in_shot RefMod omission, locked scene lighting syntax, room acoustics, and camera framing. Automatically saves both <slug>.md and <slug>.story.json into Zaude outputs/stories/ (no extra disk write permission needed!).',
+    description: 'Validate and compile a Detailed Story JSON (inline via story OR from disk via storyPath) into a Zaude Multi-Shot .md script with strict per-shot cast_in_shot RefMod omission, locked scene lighting syntax, room acoustics, and camera framing. Automatically saves <slug>.md and <slug>.story.json into outputs/stories/. Returns a compact summary by default (pass includeFull:true to include full markdown).',
     inputSchema: {
       type: 'object',
       properties: {
-        story: { type: 'object', description: 'Detailed Story JSON' },
+        story: { type: 'object', description: 'Inline Detailed Story JSON (optional if storyPath is provided)' },
+        storyPath: { type: 'string', description: 'Path to a .story.json file on disk (avoids re-sending large JSON)' },
         outputPath: { type: 'string', description: 'Optional .md file path (defaults to outputs/stories/<slug>.md)' },
+        includeFull: { type: 'boolean', description: 'If true, include full compiled markdown and parsedScript in response (default false to keep tool output compact)' },
       },
-      required: ['story'],
+    },
+  },
+  {
+    name: 'zaude_launch_app',
+    description: 'Launch the Zaude desktop app in the background if not already running and wait for its live MCP bridge to become ready.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        waitSec: { type: 'number', description: 'Max seconds to wait for bridge readiness (default 10)' },
+      },
     },
   },
   {
     name: 'zaude_queue_story',
-    description: 'Queue shots from a compiled Zaude Multi-Shot .md script directly into the live Zaude render queue so they render automatically and appear on the timeline.',
+    description: 'Queue shots from a compiled Zaude Multi-Shot .md script directly into the live Zaude render queue so they render automatically and appear on the timeline. If Zaude desktop is not running, can auto-launch or save to pending-queue.json for next startup.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -285,6 +297,7 @@ const TOOLS = [
         shotNumbers: { type: 'array', items: { type: 'number' }, description: 'Optional subset of shot numbers to queue (defaults to all shots)' },
         backend: { type: 'string', enum: ['remote', 'local', 'modal'], description: 'Optional render backend override (defaults to remote Tranklena)' },
         dryRun: { type: 'boolean', description: 'If true, dry-run without spending GPU time' },
+        autoLaunch: { type: 'boolean', description: 'If true and Zaude is not running, attempt to launch Zaude desktop first (default false)' },
       },
     },
   },
@@ -563,15 +576,106 @@ async function handleToolCall(name, args = {}) {
     return storyArchitect.getContinuityQuestionnaire({ availableRefmods });
   }
   if (name === 'zaude_validate_story') {
-    return storyArchitect.validateDetailedStory(args && args.story ? args.story : args);
+    let storyObj = args && args.story ? args.story : args;
+    if (args && args.storyPath) {
+      const p = path.isAbsolute(args.storyPath) ? args.storyPath : path.join(ROOT_DIR, args.storyPath);
+      if (!fs.existsSync(p)) return { ok: false, error: `Story JSON not found: ${p}` };
+      try { storyObj = JSON.parse(fs.readFileSync(p, 'utf8')); }
+      catch (err) { return { ok: false, error: `Invalid JSON in ${p}: ${err.message}` }; }
+    }
+    return storyArchitect.validateDetailedStory(storyObj);
   }
   if (name === 'zaude_compile_story') {
-    const story = args && args.story ? args.story : args;
+    let storyObj = args && args.story ? args.story : args;
+    if (args && args.storyPath) {
+      const p = path.isAbsolute(args.storyPath) ? args.storyPath : path.join(ROOT_DIR, args.storyPath);
+      if (!fs.existsSync(p)) return { ok: false, error: `Story JSON not found: ${p}` };
+      try { storyObj = JSON.parse(fs.readFileSync(p, 'utf8')); }
+      catch (err) { return { ok: false, error: `Invalid JSON in ${p}: ${err.message}` }; }
+    }
     const outputPath = args && args.outputPath ? String(args.outputPath) : '';
-    return storyArchitect.compileDetailedStory(story, { outputPath });
+    const compiled = storyArchitect.compileDetailedStory(storyObj, { outputPath });
+    if (!compiled.ok || (args && args.includeFull)) return compiled;
+    // Compact default response (avoids 60KB+ MCP output token overflows on long stories)
+    const totalDurationSec = (compiled.shots || []).reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+    return {
+      ok: true,
+      outputPath: compiled.outputPath,
+      storyJsonPath: compiled.storyJsonPath,
+      shotCount: compiled.shots.length,
+      totalDurationSec: Number(totalDurationSec.toFixed(2)),
+      validation: compiled.validation,
+      shots: compiled.shots.map((s) => ({
+        shotNumber: s.shotNumber,
+        shotId: s.shotId,
+        locationId: s.locationId,
+        lightingPreset: s.lightingPreset,
+        framing: s.framing,
+        durationSec: s.durationSec,
+        activeRefmods: (s.activeRefmods || []).map((r) => r.name),
+        omittedRefmods: (s.omittedRefmods || []).map((r) => r.name),
+      })),
+    };
+  }
+  if (name === 'zaude_launch_app') {
+    const existing = await callBridge('GET', '/api/state');
+    if (existing && existing.ok !== false) {
+      return { ok: true, alreadyRunning: true, message: 'Zaude desktop app is already running and bridge is live.' };
+    }
+    const electronBin = path.join(ROOT_DIR, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
+    const bin = fs.existsSync(electronBin) ? electronBin : 'npm';
+    const spawnArgs = fs.existsSync(electronBin) ? [ROOT_DIR] : ['run', 'desktop'];
+    try {
+      const child = spawn(bin, spawnArgs, {
+        cwd: ROOT_DIR,
+        detached: true,
+        stdio: 'ignore',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '' },
+      });
+      child.unref();
+    } catch (err) {
+      return { ok: false, error: `Could not launch Zaude desktop: ${err.message}` };
+    }
+    const maxMs = Math.min(20000, Math.max(2000, (Number(args && args.waitSec) || 10) * 1000));
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 600));
+      const ping = await callBridge('GET', '/api/state');
+      if (ping && ping.ok !== false) {
+        return { ok: true, launched: true, message: 'Zaude desktop launched and MCP bridge is ready.' };
+      }
+    }
+    return { ok: false, launched: true, error: 'Launched Zaude desktop, but bridge did not become ready within timeout. Try again in a few seconds.' };
   }
   if (name === 'zaude_queue_story') {
-    return callBridge('POST', '/api/story/queue', args || {});
+    let res = await callBridge('POST', '/api/story/queue', args || {});
+    if (res && res.ok) return res;
+    if (args && args.autoLaunch) {
+      const launched = await handleToolCall('zaude_launch_app', { waitSec: 12 });
+      if (launched && launched.ok) {
+        res = await callBridge('POST', '/api/story/queue', args || {});
+        if (res && res.ok) return res;
+      }
+    }
+    // Offline fallback: write to pending-queue.json so Zaude picks it up automatically on next startup
+    if (args && (args.scriptPath || args.markdown)) {
+      const pendingFile = path.join(CONFIG_DIR, 'pending-queue.json');
+      try {
+        fs.mkdirSync(CONFIG_DIR, { recursive: true });
+        let pending = [];
+        try { pending = JSON.parse(fs.readFileSync(pendingFile, 'utf8')); } catch { pending = []; }
+        if (!Array.isArray(pending)) pending = [];
+        pending.push({ queuedAt: new Date().toISOString(), ...args });
+        fs.writeFileSync(pendingFile, JSON.stringify(pending, null, 2), 'utf8');
+        return {
+          ok: true,
+          queuedOffline: true,
+          pendingFile,
+          message: 'Zaude desktop is not running. Saved story to pending-queue.json — it will auto-queue as soon as Zaude opens (or call zaude_launch_app).',
+        };
+      } catch { /* fall through */ }
+    }
+    return res;
   }
   if (name === 'zaude_generate_shot') {
     return callBridge('POST', '/api/ai/generate', args || {});

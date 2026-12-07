@@ -242,10 +242,38 @@ test('mcp-server exposes zaude_story_questions, zaude_validate_story, zaude_comp
     method: 'tools/call',
     params: { name: 'zaude_compile_story', arguments: { story: makeIsekaiParodyStory(), outputPath: outMd } },
   });
-  const cPayload = JSON.parse(cRes.result.content[0].text);
+  const cText = cRes.result.content[0].text;
+  const cPayload = JSON.parse(cText);
   assert.equal(cPayload.ok, true);
+  assert.equal(cPayload.shotCount, 4);
   assert.equal(cPayload.shots.length, 4);
+  assert.equal(cPayload.markdown, undefined, 'default compile output should be compact without full markdown');
+  assert.ok(cText.length < 4000, `expected compact response < 4KB, got ${cText.length}`);
   assert.equal(fs.existsSync(outMd), true);
-  assert.equal(fs.existsSync(outMd.replace(/\.md$/, '.story.json')), true);
+  const savedJsonPath = outMd.replace(/\.md$/, '.story.json');
+  assert.equal(fs.existsSync(savedJsonPath), true);
+
+  // Verify storyPath works for both zaude_validate_story and zaude_compile_story
+  const vPathRes = await mcpServer.handleRpcMessage({
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'tools/call',
+    params: { name: 'zaude_validate_story', arguments: { storyPath: savedJsonPath } },
+  });
+  const vPathPayload = JSON.parse(vPathRes.result.content[0].text);
+  assert.equal(vPathPayload.ok, true);
+  assert.equal(vPathPayload.shotCount, 4);
+
+  const cPathRes = await mcpServer.handleRpcMessage({
+    jsonrpc: '2.0',
+    id: 5,
+    method: 'tools/call',
+    params: { name: 'zaude_compile_story', arguments: { storyPath: savedJsonPath, outputPath: outMd, includeFull: true } },
+  });
+  const cPathPayload = JSON.parse(cPathRes.result.content[0].text);
+  assert.equal(cPathPayload.ok, true);
+  assert.ok(typeof cPathPayload.markdown === 'string' && cPathPayload.markdown.length > 200);
+  assert.ok(names.includes('zaude_launch_app'));
+
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

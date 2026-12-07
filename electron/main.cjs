@@ -156,11 +156,19 @@ async function handleApiRequest(req, res) {
     }
     if (req.method === 'POST' && pathname === '/api/story/validate') {
       const body = await readBody();
-      return sendJson(200, storyArchitect.validateDetailedStory(body.story || body));
+      let storyObj = body.story || body;
+      if (body.storyPath && fs.existsSync(body.storyPath)) {
+        storyObj = JSON.parse(fs.readFileSync(body.storyPath, 'utf8'));
+      }
+      return sendJson(200, storyArchitect.validateDetailedStory(storyObj));
     }
     if (req.method === 'POST' && pathname === '/api/story/compile') {
       const body = await readBody();
-      const resCompile = storyArchitect.compileDetailedStory(body.story || body, { outputPath: body.outputPath || '' });
+      let storyObj = body.story || body;
+      if (body.storyPath && fs.existsSync(body.storyPath)) {
+        storyObj = JSON.parse(fs.readFileSync(body.storyPath, 'utf8'));
+      }
+      const resCompile = storyArchitect.compileDetailedStory(storyObj, { outputPath: body.outputPath || '' });
       return sendJson(resCompile.ok ? 200 : 400, resCompile);
     }
     if (req.method === 'POST' && pathname === '/api/story/queue') {
@@ -2010,6 +2018,55 @@ function registerAiHandlers() {
     }
     return { ok: false, error: 'Job not found in active or queued renders.' };
   };
+
+  // Pick up any offline-queued stories written to ~/.config/zaude/pending-queue.json while Zaude was closed
+  setTimeout(() => {
+    try {
+      const pendingFile = path.join(configDir(), 'pending-queue.json');
+      if (!fs.existsSync(pendingFile)) return;
+      const items = JSON.parse(fs.readFileSync(pendingFile, 'utf8'));
+      fs.unlinkSync(pendingFile);
+      if (!Array.isArray(items) || !items.length) return;
+      for (const item of items) {
+        let rawMd = String(item.markdown || '');
+        if (!rawMd && item.scriptPath && fs.existsSync(item.scriptPath)) {
+          rawMd = fs.readFileSync(item.scriptPath, 'utf8');
+        }
+        if (!rawMd.trim()) continue;
+        const parsed = scriptParser.parseMultiShotScript(rawMd);
+        if (!parsed.ok || !parsed.shots.length) continue;
+        const wantedNums = Array.isArray(item.shotNumbers) && item.shotNumbers.length
+          ? new Set(item.shotNumbers.map(Number)) : null;
+        let prev = null;
+        for (const shot of parsed.shots) {
+          if (wantedNums && !wantedNums.has(Number(shot.shotNumber))) continue;
+          const reqObj = {
+            backend: item.backend || (shot.engine === 'local' ? 'local' : (shot.engine === 'modal' ? 'modal' : 'remote')),
+            mode: shot.mode || (shot.refmods.length ? 'refmod' : 'text-render'),
+            refmodMode: shot.refmodMode || 'generate',
+            prompt: shot.prompt,
+            refmods: shot.refmods,
+            locationRefMod: shot.locationRefMod || '',
+            backgroundImage: shot.backgroundImage || '',
+            seconds: shot.seconds || 5,
+            quality: String(shot.resolution || 640),
+            fps: shot.fps || 24,
+            steps: shot.steps || undefined,
+            aspect: shot.aspect || '16:9',
+            seed: shot.seed ?? undefined,
+            roomAcoustics: shot.roomAcoustics || '',
+            shotNumber: shot.shotNumber,
+            dryRun: Boolean(item.dryRun),
+          };
+          if (reqObj.refmodMode === 'continue' && prev && prev.shotNumber === shot.shotNumber - 1) {
+            reqObj.continuationFrom = prev.id;
+          }
+          const enq = enqueueExternalShot(reqObj);
+          if (enq && enq.ok) prev = { shotNumber: shot.shotNumber, id: enq.id };
+        }
+      }
+    } catch { /* non-fatal */ }
+  }, 4000);
 
   // Queue 1 or more selected timeline clips for Upscale & Face-Fix (RefMod 2nd Pass or Fast RealESRGAN 2×).
   ipcMain.handle('ai:upscaleCapabilities', () => upscaleLib.checkUpscaleCapabilities());
