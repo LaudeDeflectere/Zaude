@@ -43,6 +43,8 @@ const combatRunner = require('./combat-runner.cjs');
 const combatAgent = require('./combat-agent.cjs');
 const storyArchitect = require('./story-architect.cjs');
 const agentFeedback = require('./agent-feedback.cjs');
+const { createGpuSpooler } = require('./gpu-spooler.cjs');
+const layeredMemory = require('./layered-memory.cjs');
 const audioTts = require('./audio-tts.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
@@ -216,13 +218,30 @@ async function handleApiRequest(req, res) {
         if (reqObj.refmodMode === 'continue' && prev && prev.shotNumber === shot.shotNumber - 1) {
           reqObj.continuationFrom = prev.id;
         }
-        const enq = enqueueExternalShot(reqObj);
+        const storyKey = body.scriptPath ? path.basename(body.scriptPath) : `story_${Date.now()}`;
+        const enq = (gpuSpooler && !body.bypassSpooler)
+          ? gpuSpooler.enqueue(reqObj, { storyKey, shotNumber: shot.shotNumber })
+          : enqueueExternalShot(reqObj);
         if (enq && enq.ok) {
-          prev = { shotNumber: shot.shotNumber, id: enq.id };
-          queued.push({ shotNumber: shot.shotNumber, summary: shot.summary, id: enq.id, queuePos: enq.queuePos, etaSec: enq.etaSec, refmods: shot.refmods.map((r) => r.name) });
+          const jid = enq.jobId || enq.id;
+          prev = { shotNumber: shot.shotNumber, id: jid };
+          queued.push({
+            shotNumber: shot.shotNumber,
+            summary: shot.summary,
+            id: jid,
+            status: enq.status || 'queued',
+            waitlistPosition: enq.waitlistPosition || enq.queuePos || null,
+            refmods: shot.refmods.map((r) => r.name),
+          });
         }
       }
-      return sendJson(200, { ok: true, queuedCount: queued.length, totalShots: parsed.shots.length, queued });
+      return sendJson(200, {
+        ok: true,
+        queuedCount: queued.length,
+        totalShots: parsed.shots.length,
+        gpuStatus: gpuSpooler ? gpuSpooler.getStatus() : null,
+        queued,
+      });
     }
     if (req.method === 'POST' && pathname === '/api/ai/generate') {
       const body = await readBody();
@@ -231,6 +250,9 @@ async function handleApiRequest(req, res) {
       }
       if (!body || !String(body.prompt || '').trim()) {
         return sendJson(400, { ok: false, error: 'Provide a prompt to generate.' });
+      }
+      if (gpuSpooler && !body.bypassSpooler) {
+        return sendJson(200, gpuSpooler.enqueue(body, { storyKey: body.storyKey || '', shotNumber: body.shotNumber || null }));
       }
       return sendJson(200, enqueueExternalShot(body));
     }
@@ -256,6 +278,44 @@ async function handleApiRequest(req, res) {
     if (req.method === 'POST' && pathname === '/api/feedback') {
       const body = await readBody();
       return sendJson(200, agentFeedback.addFeedback(body || {}));
+    }
+    if (req.method === 'GET' && pathname === '/api/memory/index') {
+      return sendJson(200, layeredMemory.getMemoryIndex());
+    }
+    if (req.method === 'GET' && pathname === '/api/memory/category') {
+      const cat = urlObj.searchParams.get('name') || '';
+      return sendJson(200, layeredMemory.getMemoryCategory(cat));
+    }
+    if (req.method === 'POST' && pathname === '/api/memory/goal') {
+      const body = await readBody();
+      return sendJson(200, layeredMemory.getGoalGuide(body || {}));
+    }
+    if (req.method === 'GET' && pathname === '/api/gpu/status') {
+      if (!gpuSpooler) return sendJson(503, { ok: false, error: 'GPU spooler not initialized.' });
+      return sendJson(200, gpuSpooler.getStatus());
+    }
+    if (req.method === 'POST' && pathname === '/api/gpu/control') {
+      const body = await readBody();
+      if (!gpuSpooler) return sendJson(503, { ok: false, error: 'GPU spooler not initialized.' });
+      const act = String((body && body.action) || '').toLowerCase();
+      if (act === 'pause') return sendJson(200, gpuSpooler.pause());
+      if (act === 'resume') return sendJson(200, gpuSpooler.resume({ forceNow: Boolean(body.forceNow) }));
+      if (act === 'claim_user') return sendJson(200, gpuSpooler.claimGpuForUser(body.reason || 'User took over GPU'));
+      if (act === 'release_user') return sendJson(200, gpuSpooler.releaseGpuFromUser({ startImmediately: Boolean(body.startImmediately) }));
+      if (act === 'cancel_job') return sendJson(200, gpuSpooler.cancelJob(body.jobId || ''));
+      if (act === 'retry_job') return sendJson(200, gpuSpooler.retryJob(body.jobId || ''));
+      if (act === 'set_idle_minutes') return sendJson(200, gpuSpooler.setIdleMinutes(body.idleMinutes));
+      return sendJson(400, { ok: false, error: `Unknown GPU control action: ${act}` });
+    }
+    if (req.method === 'GET' && pathname === '/api/latents') {
+      const query = String(urlObj.searchParams.get('query') || '').toLowerCase();
+      const map = latentsLib.loadLatentNames ? latentsLib.loadLatentNames(latentNamesFile()) : {};
+      const items = Object.entries(map || {}).map(([latentPath, label]) => ({
+        path: latentPath,
+        label: String(label || path.basename(latentPath)),
+        exists: fs.existsSync(latentPath),
+      })).filter((it) => !query || `${it.label} ${it.path}`.toLowerCase().includes(query));
+      return sendJson(200, { ok: true, count: items.length, latents: items.slice(0, 60) });
     }
     return sendJson(404, { ok: false, error: 'Unknown API route' });
   } catch (err) {
@@ -465,6 +525,7 @@ let activeJob = null; // { id, cancel, estSec }
 let enqueueExternalShot = null;
 let getQueueSnapshot = null;
 let cancelExternalJob = null;
+let gpuSpooler = null;
 const jobQueue = [];  // queued Mannimmate jobs: [{ id, input, settings, sender, estSec }]
 const zdSessionDirs = new Set();
 
@@ -2018,6 +2079,60 @@ function registerAiHandlers() {
     }
     return { ok: false, error: 'Job not found in active or queued renders.' };
   };
+
+  // Printer-style GPU Waitlist & Auto-Idle Spooler (monitors Tranklena GPU every 30s;
+  // auto-starts waitlisted shots after 10 min of GPU idle, preempts & resumes on user takeover)
+  const probeTranklenaGpu = () => new Promise((resolve) => {
+    const child = spawn('ssh', [
+      '-o', 'ConnectTimeout=5', '-o', 'BatchMode=yes', 'tranklena',
+      'nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits',
+    ], { windowsHide: true });
+    let out = '';
+    const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } resolve({ ok: false, utilPct: 100 }); }, 8000);
+    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.on('error', () => { clearTimeout(t); resolve({ ok: false, utilPct: 100 }); });
+    child.on('close', (code) => {
+      clearTimeout(t);
+      if (code !== 0) return resolve({ ok: false, utilPct: 100 });
+      const parts = out.trim().split(/\r?\n/)[0]?.split(',').map((s) => Number(s.trim())) || [];
+      if (parts.length < 3 || !Number.isFinite(parts[0])) return resolve({ ok: false, utilPct: 100 });
+      resolve({ ok: true, utilPct: parts[0], vramUsedMb: parts[1], vramTotalMb: parts[2], externalBusy: false });
+    });
+  });
+
+  gpuSpooler = createGpuSpooler({
+    idleMinutes: 10,
+    idleUtilPct: 5,
+    pollIntervalMs: 30_000,
+    probeGpu: probeTranklenaGpu,
+    executeJob: (spJob) => {
+      const enq = enqueueExternalShot(spJob.request);
+      const id = enq && enq.id;
+      const promise = new Promise((resolve) => {
+        const check = setInterval(() => {
+          const stillQueued = jobQueue.some((j) => j.id === id);
+          const stillActive = activeJob && activeJob.id === id;
+          if (!stillQueued && !stillActive) {
+            clearInterval(check);
+            const done = lastCompletedShot && lastCompletedShot.id === id;
+            resolve(done
+              ? { ok: true, path: lastCompletedShot.path, latent: lastCompletedShot.latent }
+              : { ok: false, error: 'Shot finished without output' });
+          }
+        }, 2000);
+      });
+      return {
+        promise,
+        cancel: () => { if (id) cancelExternalJob(id); },
+      };
+    },
+    onEvent: (ev) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.webContents.isDestroyed()) win.webContents.send('gpu:spooler', ev);
+      }
+    },
+  });
+  gpuSpooler.startMonitor();
 
   // Pick up any offline-queued stories written to ~/.config/zaude/pending-queue.json while Zaude was closed
   setTimeout(() => {

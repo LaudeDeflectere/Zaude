@@ -17,6 +17,7 @@ const roomAcoustics = require('./room-acoustics.cjs');
 const maskTool = require('./mask.cjs');
 const lightingRef = require('./lighting-reference.cjs');
 const combatAgent = require('./combat-agent.cjs');
+const layeredMemory = require('./layered-memory.cjs');
 
 const ROOT_DIR = path.join(__dirname, '..');
 function resolveMusicPython() {
@@ -455,6 +456,62 @@ const TOOLS = [
       required: ['clipPath', 'prompt'],
     },
   },
+  // ---------- Layered Compact Memory & Printer-Style GPU Spooler ----------
+  {
+    name: 'zaude_memory_index',
+    description: '[Layer 0 — Compact ~300 tokens] Start here! Overview of what Zaude can make, 5 golden rules, and available memory categories (combat, romance, intimacy, camera, lighting, dialogue, continuity, audio, refmods) without context overload.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_memory_category',
+    description: '[Layer 1 — Targeted Drill-Down] Load ONLY the rules and verified presets for ONE memory category (combat, romance, intimacy, camera, lighting, dialogue, continuity, audio, refmods).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', enum: ['combat', 'romance', 'intimacy', 'camera', 'lighting', 'dialogue', 'continuity', 'audio', 'refmods'] },
+        limit: { type: 'number', description: 'Max rules to return (default 15)' },
+      },
+      required: ['category'],
+    },
+  },
+  {
+    name: 'zaude_goal_guide',
+    description: '[Layer 2 — Goal-Guided Plan] Pass the user goal and character names to get the shortest, lowest-context step-by-step recipe of exact Zaude tools and memory categories to use.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: 'What the user wants to make (e.g. "isekai parody story with Sebastian and Sarah")' },
+        characters: { type: 'array', items: { type: 'string' }, description: 'Optional character names involved' },
+      },
+      required: ['goal'],
+    },
+  },
+  {
+    name: 'zaude_list_latents',
+    description: 'List saved .h3latent.safetensors from previous stories/shots so new stories can continue visually from prior latents.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Optional filter text' } } },
+  },
+  {
+    name: 'zaude_gpu_status',
+    description: 'Check Tranklena GPU utilization, idle timer (auto-starts waitlist after 10 min idle), active render job, and printer-style GPU waitlist.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_gpu_control',
+    description: 'Control Zaude printer-style GPU spooler: claim_user (user takes GPU -> cancels active shot and queues it to resume next), release_user (hand GPU back), pause, resume, cancel_job, retry_job, or set_idle_minutes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['pause', 'resume', 'claim_user', 'release_user', 'cancel_job', 'retry_job', 'set_idle_minutes'] },
+        jobId: { type: 'string' },
+        idleMinutes: { type: 'number' },
+        forceNow: { type: 'boolean' },
+        startImmediately: { type: 'boolean' },
+        reason: { type: 'string' },
+      },
+      required: ['action'],
+    },
+  },
   // ---------- Agent Feedback Loop ----------
   {
     name: 'zaude_leave_feedback',
@@ -750,6 +807,25 @@ async function handleToolCall(name, args = {}) {
   if (name === 'zaude_combat_audit') {
     return combatAgent.auditGeneration({ clipPath: args.clipPath, prompt: args.prompt, recipe: args.recipe || {} });
   }
+  if (name === 'zaude_memory_index') {
+    return layeredMemory.getMemoryIndex();
+  }
+  if (name === 'zaude_memory_category') {
+    return layeredMemory.getMemoryCategory(args && args.category, { limit: args && args.limit });
+  }
+  if (name === 'zaude_goal_guide') {
+    return layeredMemory.getGoalGuide(args || {});
+  }
+  if (name === 'zaude_list_latents') {
+    const q = args && args.query ? `?query=${encodeURIComponent(String(args.query))}` : '';
+    return callBridge('GET', `/api/latents${q}`);
+  }
+  if (name === 'zaude_gpu_status') {
+    return callBridge('GET', '/api/gpu/status');
+  }
+  if (name === 'zaude_gpu_control') {
+    return callBridge('POST', '/api/gpu/control', args || {});
+  }
   if (name === 'zaude_leave_feedback') {
     return agentFeedback.addFeedback(args || {});
   }
@@ -781,8 +857,10 @@ async function handleRpcMessage(msg) {
           capabilities: { tools: {} },
           serverInfo: { name: 'zaude-mcp', version: '0.2.0' },
           instructions: [
-            'Zaude MCP Server (CLI-first). Prefer direct CLI-backed tools (zaude_story_*, zaude_music_*, zaude_list_refmods, zaude_list_rules, zaude_generate_room_tone, zaude_mask_cutout, zaude_render_lighting_ref, zaude_get_combat_memory, zaude_queue_story, zaude_generate_shot) — they run directly via local CLI/Node with minimal cost.',
-            'FEEDBACK LOOP: Whenever you hit friction, miss a capability, or wish Zaude had a better tool/workflow while working, ALWAYS call zaude_leave_feedback before finishing so Zaude can review and implement your request automatically.',
+            'Zaude MCP Server (CLI-first, Layered Memory, Printer-Style GPU Spooler).',
+            'LOWEST-CONTEXT WORKFLOW: Start by calling zaude_goal_guide({ goal, characters }) or zaude_memory_index({}) — then load ONLY the 1-2 relevant categories via zaude_memory_category({ category }) (combat, romance, intimacy, camera, lighting, dialogue, continuity, audio, refmods) instead of reading all rules.',
+            'GPU WAITLIST: Never manage GPU leases manually. Submit stories/shots via zaude_queue_story or zaude_generate_shot — Zaude GPU Spooler automatically waitlists jobs, takes over after 10 min of GPU idle, pauses/resumes if the user claims the GPU, and chains latents between shots.',
+            'MEMORY & FEEDBACK: Save new filmmaking findings via zaude_add_rule, and whenever you hit friction or wish Zaude had a tool/feature, ALWAYS call zaude_leave_feedback before finishing.',
           ].join(' '),
         },
       };
