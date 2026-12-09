@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const tipsStore = require('./tips.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const storyArchitect = require('./story-architect.cjs');
@@ -26,9 +26,32 @@ function resolveMusicPython() {
   return fs.existsSync(local) ? local : 'python3';
 }
 
-const CONFIG_DIR = process.env.ZAUDE_CONFIG_DIR || path.join(os.homedir(), '.config', 'zaude');
-const BRIDGE_FILE = process.env.ZAUDE_BRIDGE_FILE || path.join(CONFIG_DIR, 'bridge.json');
-const TIPS_FILE = process.env.ZAUDE_TIPS_FILE || path.join(CONFIG_DIR, 'ai-tips.json');
+// The desktop app writes bridge.json / ai-tips.json / pending-queue.json into Electron's userData
+// folder, which is derived from the product name ("Zaude"). Older installs and docs use lowercase
+// "zaude", and Linux filesystems are case-sensitive, so a fixed lowercase path silently misses the
+// running app. Resolve lazily and prefer the folder that actually holds a live bridge.json.
+function candidateConfigDirs() {
+  const dirs = [];
+  if (process.env.ZAUDE_CONFIG_DIR) dirs.push(process.env.ZAUDE_CONFIG_DIR);
+  const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  dirs.push(path.join(xdg, 'zaude'));
+  try {
+    for (const entry of fs.readdirSync(xdg, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.toLowerCase() !== 'zaude') continue;
+      const full = path.join(xdg, entry.name);
+      if (!dirs.includes(full)) dirs.push(full);
+    }
+  } catch { /* no config dir yet */ }
+  return dirs;
+}
+
+function configDir() {
+  const dirs = candidateConfigDirs();
+  return dirs.find((d) => fs.existsSync(path.join(d, 'bridge.json'))) || dirs[0];
+}
+
+const bridgeFile = () => process.env.ZAUDE_BRIDGE_FILE || path.join(configDir(), 'bridge.json');
+const tipsFile = () => process.env.ZAUDE_TIPS_FILE || path.join(configDir(), 'ai-tips.json');
 
 const TOOLS = [
   {
@@ -512,6 +535,17 @@ const TOOLS = [
       required: ['action'],
     },
   },
+  {
+    name: 'zaude_gpu_leases',
+    description: '[CLI-first] Inspect or release orphaned/stale Tranklena GPU broker leases via mannimmate gpu_guard so dead jobs never block new renders.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['status', 'release', 'release_stale'], description: 'Default: status' },
+        jobId: { type: 'string', description: 'Specific lease job_id to release (required for action=release)' },
+      },
+    },
+  },
   // ---------- Agent Feedback Loop ----------
   {
     name: 'zaude_leave_feedback',
@@ -558,7 +592,7 @@ const TOOLS = [
 
 function readBridge() {
   try {
-    const info = JSON.parse(fs.readFileSync(BRIDGE_FILE, 'utf8'));
+    const info = JSON.parse(fs.readFileSync(bridgeFile(), 'utf8'));
     if (info && info.port && info.token) return info;
   } catch { /* Zaude not running */ }
   return null;
@@ -601,14 +635,14 @@ function callBridge(method, urlPath, bodyObj = null) {
 
 async function handleToolCall(name, args = {}) {
   if (name === 'zaude_list_tips') {
-    const tips = tipsStore.loadTips(TIPS_FILE);
+    const tips = tipsStore.loadTips(tipsFile());
     return { ok: true, count: tips.length, tips };
   }
   if (name === 'zaude_add_tip') {
     // Prefer going through the live bridge so the open UI updates immediately; fall back to direct disk write.
     const viaBridge = await callBridge('POST', '/api/tips', args);
     if (viaBridge && viaBridge.ok) return viaBridge;
-    return tipsStore.addTip(TIPS_FILE, args);
+    return tipsStore.addTip(tipsFile(), args);
   }
   if (name === 'zaude_get_combat_memory') {
     const memory = combatMemory.loadCombatMemory();
@@ -714,11 +748,13 @@ async function handleToolCall(name, args = {}) {
         if (res && res.ok) return res;
       }
     }
-    // Offline fallback: write to pending-queue.json so Zaude picks it up automatically on next startup
-    if (args && (args.scriptPath || args.markdown)) {
-      const pendingFile = path.join(CONFIG_DIR, 'pending-queue.json');
+    // Offline fallback ONLY when Zaude desktop bridge is genuinely unreachable (not on live 4xx/5xx errors)
+    const errMsg = String((res && res.error) || '');
+    const isOffline = !res || /not running|ECONNREFUSED|ECONNRESET|bridge\.json|socket hang up|fetch failed/i.test(errMsg);
+    if (isOffline && args && (args.scriptPath || args.markdown)) {
+      const pendingFile = path.join(configDir(), 'pending-queue.json');
       try {
-        fs.mkdirSync(CONFIG_DIR, { recursive: true });
+        fs.mkdirSync(configDir(), { recursive: true });
         let pending = [];
         try { pending = JSON.parse(fs.readFileSync(pendingFile, 'utf8')); } catch { pending = []; }
         if (!Array.isArray(pending)) pending = [];
@@ -763,7 +799,7 @@ async function handleToolCall(name, args = {}) {
     return { ok: true, count: entries.length, refmods: entries };
   }
   if (name === 'zaude_list_rules') {
-    let rules = shotMemory.loadRules();
+    let rules = shotMemory.loadRules(ROOT_DIR);
     if (args && args.category) {
       const cat = String(args.category).toLowerCase();
       rules = rules.filter((r) => String(r.category || '').toLowerCase() === cat);
@@ -771,7 +807,7 @@ async function handleToolCall(name, args = {}) {
     return { ok: true, count: rules.length, rules };
   }
   if (name === 'zaude_add_rule') {
-    return { ok: true, rule: shotMemory.upsertRule(args || {}) };
+    return { ok: true, rule: shotMemory.upsertRule(ROOT_DIR, args || {}) };
   }
   if (name === 'zaude_music_recognize') {
     return music.recognize(args.videoPath, resolveMusicPython(), { startSec: args.startSec, durationSec: args.durationSec });
@@ -818,13 +854,64 @@ async function handleToolCall(name, args = {}) {
   }
   if (name === 'zaude_list_latents') {
     const q = args && args.query ? `?query=${encodeURIComponent(String(args.query))}` : '';
-    return callBridge('GET', `/api/latents${q}`);
+    const viaBridge = await callBridge('GET', `/api/latents${q}`);
+    if (viaBridge && viaBridge.ok) return viaBridge;
+    // Offline fallback: read latent-names.json directly from Zaude config dir
+    const query = String((args && args.query) || '').toLowerCase();
+    const items = [];
+    for (const dir of candidateConfigDirs()) {
+      const lf = path.join(dir, 'latent-names.json');
+      if (!fs.existsSync(lf)) continue;
+      try {
+        const map = JSON.parse(fs.readFileSync(lf, 'utf8'));
+        for (const [latentPath, label] of Object.entries(map || {})) {
+          if (query && !`${label} ${latentPath}`.toLowerCase().includes(query)) continue;
+          items.push({ path: latentPath, label: String(label || path.basename(latentPath)), exists: fs.existsSync(latentPath) });
+        }
+        break;
+      } catch { /* ignore */ }
+    }
+    return { ok: true, offline: true, count: items.length, latents: items.slice(0, 60) };
   }
   if (name === 'zaude_gpu_status') {
     return callBridge('GET', '/api/gpu/status');
   }
   if (name === 'zaude_gpu_control') {
     return callBridge('POST', '/api/gpu/control', args || {});
+  }
+  if (name === 'zaude_gpu_leases') {
+    const action = String((args && args.action) || 'status').toLowerCase();
+    const jobId = String((args && args.jobId) || '').trim();
+    const mmDir = path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate');
+    const pyScript = `
+import json, sys, os
+sys.path.insert(0, ${JSON.stringify(mmDir)})
+import gpu_guard
+act = ${JSON.stringify(action)}
+jid = ${JSON.stringify(jobId)}
+if act == 'status':
+    print(json.dumps({"ok": True, "broker": gpu_guard.broker_call("status")}))
+elif act == 'release':
+    if not jid:
+        print(json.dumps({"ok": False, "error": "Provide jobId to release"}))
+    else:
+        print(json.dumps({"ok": True, "released": jid, "broker": gpu_guard.broker_call("release", job_id=jid)}))
+elif act == 'release_stale':
+    st = gpu_guard.broker_call("status")
+    active = (st.get("active_lease") or st.get("lease") or {}) if isinstance(st, dict) else {}
+    cur_id = active.get("job_id") if isinstance(active, dict) else None
+    if cur_id and active.get("expired"):
+        res = gpu_guard.broker_call("release", job_id=cur_id)
+        print(json.dumps({"ok": True, "released": cur_id, "broker": res}))
+    else:
+        print(json.dumps({"ok": True, "released": None, "broker": st}))
+else:
+    print(json.dumps({"ok": False, "error": f"Unknown action: {act}"}))
+`;
+    const r = spawnSync('python3', ['-c', pyScript], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+    if (r.status !== 0) return { ok: false, error: (r.stderr || r.stdout || 'gpu_guard failed').trim().slice(-400) };
+    try { return JSON.parse((r.stdout || '').trim().split(/\r?\n/).at(-1)); }
+    catch { return { ok: false, error: 'Invalid JSON from gpu_guard' }; }
   }
   if (name === 'zaude_leave_feedback') {
     return agentFeedback.addFeedback(args || {});

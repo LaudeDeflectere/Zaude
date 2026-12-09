@@ -4,9 +4,12 @@
 //   Layer 1 (Category): Targeted rules & presets for ONE domain (combat, romance, intimacy,
 //                       camera, lighting, dialogue, continuity, audio, refmods).
 //   Layer 2 (Goal):     Minimal step-by-step execution guide tailored to a specific user goal.
+const path = require('node:path');
 const shotMemory = require('./shot-memory.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const storyArchitect = require('./story-architect.cjs');
+
+const DEFAULT_APP_ROOT = path.join(__dirname, '..');
 
 const MEMORY_CATEGORIES = {
   combat: {
@@ -65,8 +68,8 @@ function matchesCategory(rule, catKey) {
 }
 
 // Layer 0: Compact Index (~300 tokens)
-function getMemoryIndex({ rulesFile, combatFile } = {}) {
-  const rules = (shotMemory.loadRules(rulesFile) || []).filter((r) => r.active !== false);
+function getMemoryIndex({ appRoot = DEFAULT_APP_ROOT, combatFile } = {}) {
+  const rules = (shotMemory.loadRules(appRoot) || []).filter((r) => r.active !== false);
   const cm = combatMemory.loadCombatMemory(combatFile);
 
   const categories = Object.entries(MEMORY_CATEGORIES).map(([id, meta]) => {
@@ -102,7 +105,7 @@ function getMemoryIndex({ rulesFile, combatFile } = {}) {
 }
 
 // Layer 1: Targeted Category Drill-Down
-function getMemoryCategory(category, { limit = 15, rulesFile, combatFile } = {}) {
+function getMemoryCategory(category, { limit = 15, appRoot = DEFAULT_APP_ROOT, combatFile } = {}) {
   const key = String(category || '').toLowerCase().trim();
   const meta = MEMORY_CATEGORIES[key];
   if (!meta) {
@@ -112,7 +115,7 @@ function getMemoryCategory(category, { limit = 15, rulesFile, combatFile } = {})
     };
   }
 
-  const rules = (shotMemory.loadRules(rulesFile) || [])
+  const rules = (shotMemory.loadRules(appRoot) || [])
     .filter((r) => r.active !== false && matchesCategory(r, key))
     .sort((a, b) => (Number(b.confidence) || 0) - (Number(a.confidence) || 0))
     .slice(0, Math.max(1, Number(limit) || 15))

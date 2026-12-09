@@ -116,7 +116,10 @@ async function handleApiRequest(req, res) {
   if (req.headers['x-zaude-token'] !== bridgeToken) {
     return sendJson(401, { ok: false, error: 'Unauthorized' });
   }
-  const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
+  const urlObj = new URL(req.url, 'http://127.0.0.1');
+  const pathname = urlObj.pathname;
+  // Older handlers below still use the pre-rename names; keep both working.
+  const readBody = () => readJsonBody(req);
   try {
     if (req.method === 'GET' && pathname === '/api/state') {
       return sendJson(200, await askRenderer('bridge:getState', {}));
@@ -308,7 +311,8 @@ async function handleApiRequest(req, res) {
       return sendJson(400, { ok: false, error: `Unknown GPU control action: ${act}` });
     }
     if (req.method === 'GET' && pathname === '/api/latents') {
-      const query = String(urlObj.searchParams.get('query') || '').toLowerCase();
+      const parsedUrl = new URL(req.url || '/api/latents', 'http://127.0.0.1');
+      const query = String(parsedUrl.searchParams.get('query') || '').toLowerCase();
       const map = latentsLib.loadLatentNames ? latentsLib.loadLatentNames(latentNamesFile()) : {};
       const items = Object.entries(map || {}).map(([latentPath, label]) => ({
         path: latentPath,
@@ -675,13 +679,23 @@ function registerAiHandlers() {
     if (activeJob || pumpingQueue || !jobQueue.length) return;
     pumpingQueue = true;
     const next = jobQueue.shift();
-    const { id, mannimmateDir, settings, send, estSec, preparedDialogue } = next;
+    const { id, mannimmateDir, settings, send, estSec, preparedDialogue, onDone } = next;
+    let settledDone = false;
+    const notifyDone = (payload) => {
+      if (settledDone) return;
+      settledDone = true;
+      if (typeof onDone === 'function') {
+        try { onDone(payload); } catch { /* ignore */ }
+      }
+    };
     let input = next.input;
     let job = null;
     let finish;
     try {
-    if (input.continuationFrom && input.continuationFrom !== lastCompletedShot.id) {
-      send({ type: 'error', message: 'The preceding shot did not finish successfully. Render it before continuing.' });
+    if (input.continuationFrom && !input.latent && !input.seedVideo && input.continuationFrom !== lastCompletedShot.id) {
+      const msg = 'The preceding shot did not finish successfully. Render it before continuing.';
+      send({ type: 'error', message: msg });
+      notifyDone({ ok: false, error: msg });
       queueMicrotask(() => { pumpJobQueue(); broadcastQueueStatus(); });
       return;
     }
@@ -952,6 +966,7 @@ function registerAiHandlers() {
           dialogue: result.dialogue,
           code: result.code,
         });
+        notifyDone({ ok: true, path: result.path || null, latent: result.latent || null, dryRun: Boolean(result.dryRun) });
         // Non-blocking background Combat Auto-Audit against prompt
         if (result.path && !result.dryRun) {
           try {
@@ -973,9 +988,11 @@ function registerAiHandlers() {
         }
       } else {
         send({ type: result.cancelled ? 'cancelled' : 'error', replaceClipId: (input && input.replaceClipId) || null, message: result.error, code: result.code, dialogue: result.dialogue });
+        notifyDone({ ok: false, cancelled: Boolean(result.cancelled), error: result.error || 'Render failed' });
       }
     }).catch(() => {
       send({ type: 'error', message: 'Failed to finalize the rendered shot.' });
+      notifyDone({ ok: false, error: 'Failed to finalize the rendered shot.' });
     }).finally(() => {
       activeJob = null;
       pumpJobQueue();
@@ -2033,10 +2050,11 @@ function registerAiHandlers() {
     return { ok: true, id, queuePos, etaSec: estSec };
   });
 
-  enqueueExternalShot = (input) => {
+  enqueueExternalShot = (input, opts = {}) => {
     const settings = loadSettings();
     const mannimmateDir = String((input && input.mannimmateDir) || '').trim() || settings.mannimmateDir;
-    const id = crypto.randomUUID();
+    const id = (opts && opts.id) || crypto.randomUUID();
+    const onDone = (opts && typeof opts.onDone === 'function') ? opts.onDone : null;
     const shotNumber = Number.isSafeInteger(input.shotNumber) && input.shotNumber > 0 ? input.shotNumber : null;
     const send = (payload) => {
       for (const win of BrowserWindow.getAllWindows()) {
@@ -2045,7 +2063,7 @@ function registerAiHandlers() {
     };
     const estSec = mannimmate.estimateJobSeconds(input);
     const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
-    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec });
+    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec, onDone });
     if (shotNumber) send({ type: 'scriptQueued' });
     pumpJobQueue();
     broadcastQueueStatus();
@@ -2074,6 +2092,9 @@ function registerAiHandlers() {
     if (idx >= 0) {
       const [removed] = jobQueue.splice(idx, 1);
       if (removed && removed.send) removed.send({ type: 'cancelled', message: 'Removed from queue' });
+      if (removed && typeof removed.onDone === 'function') {
+        try { removed.onDone({ ok: false, cancelled: true, error: 'Removed from queue' }); } catch { /* ignore */ }
+      }
       broadcastQueueStatus();
       return { ok: true, cancelledId: id };
     }
@@ -2103,24 +2124,16 @@ function registerAiHandlers() {
   gpuSpooler = createGpuSpooler({
     idleMinutes: 10,
     idleUtilPct: 5,
-    pollIntervalMs: 30_000,
+    pollIntervalMs: 15_000,
     probeGpu: probeTranklenaGpu,
     executeJob: (spJob) => {
-      const enq = enqueueExternalShot(spJob.request);
-      const id = enq && enq.id;
-      const promise = new Promise((resolve) => {
-        const check = setInterval(() => {
-          const stillQueued = jobQueue.some((j) => j.id === id);
-          const stillActive = activeJob && activeJob.id === id;
-          if (!stillQueued && !stillActive) {
-            clearInterval(check);
-            const done = lastCompletedShot && lastCompletedShot.id === id;
-            resolve(done
-              ? { ok: true, path: lastCompletedShot.path, latent: lastCompletedShot.latent }
-              : { ok: false, error: 'Shot finished without output' });
-          }
-        }, 2000);
+      let resolveJob;
+      const promise = new Promise((resolve) => { resolveJob = resolve; });
+      const enq = enqueueExternalShot(spJob.request, {
+        id: spJob.id,
+        onDone: (res) => resolveJob(res || { ok: false, error: 'Shot finished without output' }),
       });
+      const id = (enq && enq.id) || spJob.id;
       return {
         promise,
         cancel: () => { if (id) cancelExternalJob(id); },
@@ -2134,10 +2147,10 @@ function registerAiHandlers() {
   });
   gpuSpooler.startMonitor();
 
-  // Pick up any offline-queued stories written to ~/.config/zaude/pending-queue.json while Zaude was closed
+  // Pick up any offline-queued stories written to <userData>/pending-queue.json while Zaude was closed
   setTimeout(() => {
     try {
-      const pendingFile = path.join(configDir(), 'pending-queue.json');
+      const pendingFile = path.join(app.getPath('userData'), 'pending-queue.json');
       if (!fs.existsSync(pendingFile)) return;
       const items = JSON.parse(fs.readFileSync(pendingFile, 'utf8'));
       fs.unlinkSync(pendingFile);
