@@ -1,0 +1,1812 @@
+{
+  "part": 2,
+  "shots": [
+    {
+      "shotNumber": 67,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Warm establishing shot of the richly set family dining table at night",
+      "judgeFocus": "STRICTLY 4 distinct characters (ZERO duplicates, never 2 Sebastians): Konrad far-left, Katerina center-left, Sebastian center-right, Sarah far-right. Pitch-black night window, warm amber pendant light, rich home-cooked dinner spread, gentle push-in motion, no camera gaze.",
+      "prompt": "Slow cinematic push-in wide shot of the cozy Zuse family dining room at night under a warm amber pendant lamp; the exterior window shows pitch-black night sky with zero daylight. The wooden table is richly set with steaming Austrian roast, salad bowls, bread, and glasses. Four distinct people sit around the table with clear spacing: Konrad (far left, burgundy crewneck, grey beard) pouring water, Katerina (center-left, blonde bob, dark navy dress) setting down a warm dish, Sebastian (center-right, dark charcoal crewneck, neatly combed dark hair) smiling warmly as he adjusts his napkin, and Sarah (far right, auburn hair, cream sweatshirt) beaming eagerly. Natural subtle breathing and table movement, eyes on each other and the food, never at the camera."
+    },
+    {
+      "shotNumber": 68,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Halt, halt — noch nicht anfangen! Okay, jetzt mach ma zuerst ein Foto!"
+        },
+        {
+          "speaker": "Konrad",
+          "text": "Immer deine Fotos, Sarah."
+        }
+      ],
+      "summary": "Sarah cheerfully stops everyone to take a family dinner photo; Konrad chuckles",
+      "judgeFocus": "STRICTLY 1 Konrad (left), 1 Sebastian (center), 1 Sarah (right) — ZERO duplicate characters. Lively hand gesture from Sarah, warm amused eye-roll from Konrad, pitch-black night window, German lines finish with +0.5s silent headroom, no camera gaze.",
+      "prompt": "Medium three-shot across the warmly lit dining table with pitch-black night window behind. Konrad sits on the left, Sebastian in the center, and Sarah on the right. As Konrad reaches for his fork, Sarah claps her hands lightly and interrupts cheerfully in German: \"Halt, halt — noch nicht anfangen! Okay, jetzt mach ma zuerst ein Foto!\" Konrad sets his fork down with a fond amused chuckle, shaking his head and replying in German: \"Immer deine Fotos, Sarah.\" Hold 0.6 seconds of warm laughing reaction as Sebastian grins at Sarah. No character looks at the camera."
+    },
+    {
+      "shotNumber": 69,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sarah pops up, sets her compact camera self-timer on the sideboard, and starts the countdown",
+      "judgeFocus": "Single character (Sarah) in lively candid motion toward the wooden sideboard, small compact camera propped cleanly with blinking red timer LED, warm amber room lighting, pitch-black night window, smooth tracking pan, no camera gaze.",
+      "prompt": "Dynamic medium tracking shot following Sarah as she hops up energetically from the dining table and crosses to the wooden sideboard against the warm wall. She picks up a small silver compact camera, props it steadily on a stack of coasters facing the table, presses the self-timer button cleanly so a tiny red LED begins blinking, and spins around eagerly on her heel. Warm evening tungsten light, pitch-black night window in the background, crisp Steins;Gate anime linework, eyes focused on the camera and table."
+    },
+    {
+      "shotNumber": 70,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Katerina",
+          "text": "Konrad, schau bitte nicht so grantig!"
+        },
+        {
+          "speaker": "Konrad",
+          "text": "Ich schau immer so."
+        }
+      ],
+      "summary": "Katerina teases Konrad to stop looking grumpy while everyone shifts closer for the timer",
+      "judgeFocus": "STRICTLY 1 Konrad (far-left), 1 Katerina (center), 1 Sebastian (right) — ZERO duplicate characters. Warm playful family banter, Katerina smoothing Konrad's shoulder, pitch-black night window, German dialogue finishes with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium three-shot along the warm dining table as everyone scoots closer together for the photo: Konrad on the far left, Katerina in the center, and Sebastian on the right leaning in amused. Katerina smooths her blonde bob, nudges Konrad's shoulder playfully, and laughs in German: \"Konrad, schau bitte nicht so grantig!\" Konrad straightens his collar with a dry gruff grin and replies in German: \"Ich schau immer so.\" Hold 0.6 seconds as Sebastian chuckles quietly beside them. Warm indoor light, pitch-black night window behind, no lens gaze."
+    },
+    {
+      "shotNumber": 71,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sarah sprints back and slides tightly beside Sebastian, wrapping her arm around him",
+      "judgeFocus": "STRICTLY 4 distinct characters in exact slots: Konrad far-left, Katerina center-left, Sebastian center-right, Sarah far-right (ZERO duplicate Sebastians!). Dynamic playful motion as Sarah slides into frame, warm dining table, pitch-black night window.",
+      "prompt": "Medium-wide shot of the warmly lit dining table from a 30-degree side angle. Exact screen slots: Konrad seated far-left, Katerina center-left leaning warmly toward Konrad, Sebastian center-right turning with a grin as Sarah rushes back in from the far right, drops smoothly onto her chair, and hooks her arm affectionately around Sebastian's shoulder. Soft laughter and lively hair movement as all four settle close together facing the sideboard off-camera. Pitch-black night window behind, zero duplicate characters, no camera gaze."
+    },
+    {
+      "shotNumber": 72,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Ein richtig glücklicher Abend… hier kann einfach nichts schiefgehen."
+        }
+      ],
+      "summary": "Timer-photo POV shot: all four beam at the lens while Sebastian thinks nothing can go wrong",
+      "judgeFocus": "TIMER-PHOTO POV SHOT (camera gaze explicitly allowed!). STRICTLY 4 distinct characters: Konrad far-left, Katerina center-left, Sebastian center-right, Sarah far-right (ZERO duplicates!). Warm genuine smiles, pitch-black night window, calm German inner monologue finishes with +0.6s before flash.",
+      "prompt": "Explicit timer-photo POV shot from the compact camera perched on the sideboard looking straight across the warmly set dining table (direct camera gaze allowed for this timer photo). Exact screen slots: Konrad far-left giving a rare warm smile, Katerina center-left beaming warmly, Sebastian center-right with Sarah far-right leaning her cheek happily against his shoulder. All four smile brightly into the lens as soft timer beeps quicken. Sebastian's warm internal voiceover speaks calmly in German: \"Ein richtig glücklicher Abend… hier kann einfach nichts schiefgehen.\" Hold 0.6 seconds of glowing warmth as the pitch-black night window looms quietly behind them."
+    },
+    {
+      "shotNumber": 73,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.0,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "A blinding white camera flash erupts across the dining room; Sebastian blinks in the afterimage",
+      "judgeFocus": "Sharp blinding white camera flash pulsing across frame at start, then settling back to moody amber interior light. Sebastian center-left, Sarah right relaxing her smile, framed wall mirror clearly visible on the dining wall behind, pitch-black night window, no camera gaze.",
+      "prompt": "Medium close-up at the dining table from a reverse-angle beside the wall mirror. At 0.5 seconds, a blinding bright white camera flash erupts across the entire room, momentarily bleaching the warm amber tones into stark high-contrast white before fading back to shadowed tungsten light. Sebastian (center-left) blinks slowly against the bright afterimage while Sarah (right) lets out a soft laugh and lowers her arm. Behind them hangs a large framed dining-room wall mirror angled toward the pitch-black night window. No camera gaze."
+    },
+    {
+      "shotNumber": 74,
+      "act": 3,
+      "sceneId": "S08_dinner_photo",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "In his peripheral vision, Sebastian catches something eerie inside the dining-room wall mirror",
+      "judgeFocus": "Tight atmospheric close-up on Sebastian's profile and eyes shifting sharply toward the framed wall mirror behind him. Warm smile freezing instantly, subtle camera push-in, tense Steins;Gate psychological mystery framing, no camera gaze.",
+      "prompt": "Tight medium close-up on Sebastian in the amber-lit dining room as the warm murmur of family laughter continues off-screen. His relaxed smile suddenly freezes as something in his peripheral vision pulls his eyes sharply toward the framed wall mirror over his shoulder. Subtle, creeping camera push-in as his posture stiffens and his breath stops mid-exhale. Moody shadowed cel-shading, eyes locked intently on the mirror glass, never at the lens."
+    },
+    {
+      "shotNumber": 75,
+      "act": 3,
+      "sceneId": "S09_mirror_horror",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 7.0,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_masked_man",
+          "name": "MaskedMan",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Reflected in the wall mirror, the towering white-masked hooded figure stands motionless outside the pitch-black window",
+      "judgeFocus": "Over-the-shoulder push-in into the dining-room wall mirror. Reflected through the pitch-black night window stands MaskedMan: towering pure-black hooded figure with smooth matte-white oval mask (two dark eyeholes, NO mouth, NO nose), dead still. Chilling contrast between warm room and cold moonlight rim.",
+      "prompt": "Suspenseful over-the-shoulder shot past Sebastian's rigid shoulder pushing slowly into the framed dining-room wall mirror. Inside the mirror's reflection, framed through the pitch-black night window glass outside the house, stands a towering pure-black hooded figure wearing a smooth matte-white oval mask with two hollow dark eyeholes and zero nose or mouth — completely motionless in the dark yard, watching the family silently. Cold pale moonlight rims the matte-white mask against the warm amber room reflection. Dead silence and creeping dread."
+    },
+    {
+      "shotNumber": 76,
+      "act": 3,
+      "sceneId": "S09_mirror_horror",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 5.5,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Extreme close-up on Sebastian's widened eyes as a cold shiver hits him",
+      "judgeFocus": "Intense Steins;Gate psychological thriller close-up on Sebastian's eyes and tensed jaw, tiny involuntary blink, pupils contracted, cool shadow falling across his brow, subtle handheld tremor, no camera gaze.",
+      "prompt": "Extreme close-up on Sebastian's face in three-quarter profile at the dining table. His eyes widen slightly, pupils tight with sudden cold shock, jaw clenching as a subtle shiver runs through his shoulders. He blinks hard once, trying to clear the lingering white flash afterimage, eyes still fixed off-axis toward the mirror. Sharp anime linework, moody shadow falling across his brow, zero camera gaze."
+    },
+    {
+      "shotNumber": 77,
+      "act": 3,
+      "sceneId": "S09_mirror_horror",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian whips around to look directly at the window and mirror — nothing but empty black glass",
+      "judgeFocus": "Quick head-turn motion by Sebastian checking the dark night window directly; strictly EMPTY pitch-black night window glass with only faint interior lamp reflection (ZERO masked man!). Clean suspense beat, no camera gaze.",
+      "prompt": "Medium shot as Sebastian sharply turns his head to stare directly at the dining-room exterior window and back to the wall mirror. The camera tracks his gaze to the windowpane: completely empty pitch-black night glass reflecting only the faint warm glow of the ceiling pendant lamp — nobody is outside. A quiet tense beat as Sebastian's brow furrows in confusion, eyes scanning the dark glass."
+    },
+    {
+      "shotNumber": 78,
+      "act": 3,
+      "sceneId": "S09_mirror_horror",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Alles okay, Basti? Du schaust grad, als hättest ein Gespenst gesehen."
+        },
+        {
+          "speaker": "Sebastian",
+          "text": "Alles gut… nur der Blitz. Hat mich kurz geblendet."
+        }
+      ],
+      "summary": "Sarah notices Sebastian's pale look; he brushes it off as a trick of the camera flash",
+      "judgeFocus": "STRICTLY 1 Sebastian (left), 1 Sarah (right). Sarah's gentle hand resting on Sebastian's sleeve, Sebastian's convincing relaxed smile hiding unease, pitch-black night window, German dialogue finishes cleanly with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium two-shot at the dining table: Sebastian on the left, Sarah on the right. Sarah leans in closely, resting a warm gentle hand on Sebastian's charcoal sweater sleeve, and asks softly in German: \"Alles okay, Basti? Du schaust grad, als hättest ein Gespenst gesehen.\" Sebastian blinks, forces an easy reassuring smile while lightly rubbing his eyes, and replies in German: \"Alles gut… nur der Blitz. Hat mich kurz geblendet.\" Hold 0.6 seconds as Sarah smiles relieved and squeezes his arm. Pitch-black night window behind, no lens gaze."
+    },
+    {
+      "shotNumber": 79,
+      "act": 3,
+      "sceneId": "S09_mirror_horror",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 5.5,
+      "bg3d": "cam07_dining_table_mirror.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian shakes off the chill and reaches for his glass, stealing one last glance at the black window",
+      "judgeFocus": "Quiet breathing-room transition back to warmth: Sebastian exhaling, picking up his water glass, eyes flickering once toward the pitch-black night window before returning to the table. Smooth subtle motion, no camera gaze.",
+      "prompt": "Medium close-up on Sebastian at the warm amber dining table. He lets out a quiet, steady exhale, shakes his head almost imperceptibly to dismiss the hallucination, and picks up his water glass to take a sip. For a brief fraction of a second his eyes flick sideways toward the pitch-black night window, then return smoothly to the cheerful dinner conversation ahead. Warm tungsten lighting, no camera gaze."
+    },
+    {
+      "shotNumber": 80,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Konrad",
+          "text": "Und dann steht der neue Praktikant vorm Betonmischer und fragt mich ernsthaft, wo der WLAN-Knopf ist!"
+        }
+      ],
+      "summary": "Konrad entertains the table with a lively Polier story from his construction site",
+      "judgeFocus": "STRICTLY 1 Konrad (left), 1 Katerina (right). Animated expressive storytelling gesture with fork, warm hearty Polier energy, Katerina smiling knowingly beside him, pitch-black night window, German line finishes with +0.6s headroom, no camera gaze.",
+      "prompt": "Medium two-shot across the warmly lit dining table: Konrad on the left, Katerina on the right, dinner plates half-eaten in warm amber light. Fully relaxed now, Konrad gestures animatedly with one hand as he tells a construction-site story in a hearty Austrian-German voice: \"Und dann steht der neue Praktikant vorm Betonmischer und fragt mich ernsthaft, wo der WLAN-Knopf ist!\" Katerina laughs warmly beside him, shaking her head. Hold 0.6 seconds of lively table laughter. Pitch-black night window behind, no lens gaze."
+    },
+    {
+      "shotNumber": 81,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Auf deiner Baustelle überlebt so einer keine zehn Minuten, oder?"
+        },
+        {
+          "speaker": "Sarah",
+          "text": "Papa ist als Polier eigentlich eh voll nett — meistens."
+        }
+      ],
+      "summary": "Sebastian and Sarah laugh warmly at Konrad's construction-site story",
+      "judgeFocus": "Reverse-angle medium two-shot: STRICTLY 1 Sebastian (left), 1 Sarah (right). Natural chemistry and warm laughter, dynamic shoulder lean, pitch-black night window, German dialogue finishes with +0.5s silent headroom, no camera gaze.",
+      "prompt": "Reverse-angle medium two-shot at the dining table: Sebastian on the left, Sarah on the right, both laughing warmly across the table toward Konrad. Sebastian leans forward with an amused grin and says in German: \"Auf deiner Baustelle überlebt so einer keine zehn Minuten, oder?\" Sarah chuckles, nudging Sebastian lightly with her elbow as she adds affectionately in German: \"Papa ist als Polier eigentlich eh voll nett — meistens.\" Hold 0.6 seconds of warm shared smiles. Cozy evening lighting, no camera gaze."
+    },
+    {
+      "shotNumber": 82,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Katerina",
+          "text": "Redet nur! Bei mir im Hotel wollt gestern ein Gast ein Zimmer mit Meerblick — mitten in Österreich."
+        }
+      ],
+      "summary": "Katerina shares a funny story from her job at the hotel, making Konrad laugh out loud",
+      "judgeFocus": "STRICTLY 1 Konrad (left), 1 Katerina (right). Katerina's warm expressive delivery and subtle hand shrug, Konrad's deep genuine belly laugh, pitch-black night window, German dialogue finishes with +0.6s headroom, no camera gaze.",
+      "prompt": "Medium two-shot on Konrad (left) and Katerina (right) at the warm dining table. Katerina sets her glass down with a playful grin, spreads her hands slightly, and shares a work story in warm German: \"Redet nur! Bei mir im Hotel wollt gestern ein Gast ein Zimmer mit Meerblick — mitten in Österreich.\" Konrad throws his head back in a genuine booming laugh, wiping the corner of his eye. Hold 0.6 seconds of warm family mirth. Amber pendant lighting, pitch-black night window behind, no lens gaze."
+    },
+    {
+      "shotNumber": 83,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Katerina",
+          "text": "Nimm dir noch was, Sebastian! Und sag sofort, wenn's dir nicht schmeckt."
+        },
+        {
+          "speaker": "Sebastian",
+          "text": "Frau Zuse, das ist das beste Essen seit Monaten."
+        }
+      ],
+      "summary": "Katerina offers Sebastian seconds; Sebastian praises her cooking sincerely",
+      "judgeFocus": "STRICTLY 1 Katerina (left), 1 Sebastian (right). Warm maternal hospitality passing the salad bowl, Sebastian's polite sincere charm, warm tungsten light, German dialogue finishes with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium two-shot across the corner of the dining table: Katerina (left) leans over warmly passing a bowl of fresh salad toward Sebastian (right), saying affectionately in German: \"Nimm dir noch was, Sebastian! Und sag sofort, wenn's dir nicht schmeckt.\" Sebastian accepts the bowl with a bright, genuinely appreciative smile and replies warmly in German: \"Frau Zuse, das ist das beste Essen seit Monaten.\" Hold 0.5 seconds as Katerina beams delightedly. Cozy night interior, no camera gaze."
+    },
+    {
+      "shotNumber": 84,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Konrad",
+          "text": "Schade, dass unser Benjamin heut bei der Oma schläft. Der wär dir gar nicht von der Seite gewichen."
+        }
+      ],
+      "summary": "Konrad warmly mentions little brother Benjamin sleeping over at grandma's",
+      "judgeFocus": "Over-the-shoulder shot past Sebastian (right foreground) toward Konrad (left). Konrad's proud fatherly smile raising his glass slightly, warm amber room, pitch-black night window, German line finishes with +0.6s headroom, no camera gaze.",
+      "prompt": "Over-the-shoulder medium shot past Sebastian's right shoulder looking toward Konrad seated on the left of the dining table. Konrad leans back comfortably, raises his glass a fraction in a friendly toast, and speaks warmly in German: \"Schade, dass unser Benjamin heut bei der Oma schläft. Der wär dir gar nicht von der Seite gewichen.\" Hold 0.6 seconds as Sebastian nods attentively with a warm smile. Golden dining lamp, pitch-black night window behind, no lens gaze."
+    },
+    {
+      "shotNumber": 85,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sarah",
+          "text": "Ja, der Benni quatscht dich in der Volksschule grad über Dinosaurier und Fußball nieder."
+        },
+        {
+          "speaker": "Sebastian",
+          "text": "Klingt nach einem echt coolen kleinen Bruder."
+        }
+      ],
+      "summary": "Sarah fondly describes 8-year-old Benjamin's obsession with dinosaurs and football",
+      "judgeFocus": "STRICTLY 1 Sebastian (left), 1 Sarah (right). Sarah's fond sisterly smile resting chin on hand, Sebastian's genuine warm chuckle, cozy dining room lighting, German lines finish with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium two-shot at the dining table: Sebastian on the left, Sarah on the right. Sarah rests her chin lightly on her palm with a fond, amused smile and tells him in German: \"Ja, der Benni quatscht dich in der Volksschule grad über Dinosaurier und Fußball nieder.\" Sebastian chuckles warmly, eyes crinkling as he replies in German: \"Klingt nach einem echt coolen kleinen Bruder.\" Hold 0.6 seconds of gentle affectionate silence between them. Warm tungsten interior, no camera gaze."
+    },
+    {
+      "shotNumber": 86,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_konrad",
+          "name": "Konrad",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "After dinner wraps up, Katerina and Sarah begin stacking plates while Konrad leans back contentedly",
+      "judgeFocus": "STRICTLY 4 distinct characters in exact slots: Konrad far-left, Katerina center-left standing to clear plates, Sebastian center-right helping hand a plate, Sarah far-right stacking bowls (ZERO duplicates!). Cozy lived-in pacing, pitch-black night window, no camera gaze.",
+      "prompt": "Gentle wide breathing-room shot of the dining room as dinner winds down comfortably. Exact screen slots: Konrad far-left leaning back contentedly in his chair, Katerina center-left rising to stack empty porcelain plates, Sebastian center-right politely handing her a serving dish, and Sarah far-right gathering napkins. Warm amber light pools over the table while the exterior window remains pitch-black night. Natural unhurried domestic rhythm, zero lens gaze."
+    },
+    {
+      "shotNumber": 87,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_present",
+          "name": "Sarah",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Sag mal, wo ist bei euch eigentlich das WC?"
+        },
+        {
+          "speaker": "Sarah",
+          "text": "Zweiter Stock, ganz am Ende vom Gang."
+        }
+      ],
+      "summary": "Sebastian asks for the bathroom; Sarah directs him upstairs to the end of the hall",
+      "judgeFocus": "STRICTLY 1 Sebastian (left), 1 Sarah (right). Sebastian pushing his chair back politely, Sarah pointing naturally toward the hallway staircase, warm dining room lighting, German dialogue finishes with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium two-shot near the dining table: Sebastian on the left pushing his wooden chair back gently, Sarah on the right holding a small stack of bowls. Sebastian lowers his voice politely and asks in German: \"Sag mal, wo ist bei euch eigentlich das WC?\" Sarah smiles easily and gestures with her chin toward the entry hallway staircase, replying in German: \"Zweiter Stock, ganz am Ende vom Gang.\" Hold 0.6 seconds as Sebastian nods thanks. Warm evening lighting, no camera gaze."
+    },
+    {
+      "shotNumber": 88,
+      "act": 3,
+      "sceneId": "S10_dinner_talk",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam06_dining_room_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_katerina",
+          "name": "Katerina",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Alles klar, bin gleich wieder da."
+        },
+        {
+          "speaker": "Katerina",
+          "text": "Lass dir Zeit, ich mach inzwischen Kaffee!"
+        }
+      ],
+      "summary": "Sebastian excuses himself toward the hallway as Katerina calls warmly that she'll make coffee",
+      "judgeFocus": "STRICTLY 1 Katerina (left near kitchen doorway), 1 Sebastian (right stepping toward foyer). Smooth departing motion, warm domestic contrast before the quiet suspense of Act 4, German dialogue finishes with +0.5s headroom, no camera gaze.",
+      "prompt": "Medium-wide shot as Sebastian (right) rises smoothly and walks toward the dining-room archway leading to the entry hall, glancing back with an easy smile as he says in German: \"Alles klar, bin gleich wieder da.\" Katerina (left, carrying stacked plates toward the kitchen) smiles warmly over her shoulder and calls in German: \"Lass dir Zeit, ich mach inzwischen Kaffee!\" Hold 0.5 seconds as Sebastian exits into the dimmer hallway. No camera gaze."
+    },
+    {
+      "shotNumber": 89,
+      "act": 4,
+      "sceneId": "S11_upstairs",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian enters the quiet wood-paneled foyer and looks up the dimly lit staircase",
+      "judgeFocus": "Atmospheric tonal shift into Act 4: warm foyer sconce fading into shadowed upper stairs, Sebastian pausing at the bottom step, solid interior walls (ZERO daylight windows), smooth camera tilt upward, no camera gaze.",
+      "prompt": "Atmospheric medium-wide shot in the quiet wood-paneled entry hallway at night. Sebastian steps out of the warmly lit dining room into the hushed foyer, pausing at the foot of the wooden staircase as muffled family chatter and clinking dishes fade behind him. The camera tilts gently upward along the shadowy wooden stairs leading to the dim second floor. Solid warm-shadowed interior walls, moody Steins;Gate suspense atmosphere, zero camera gaze."
+    },
+    {
+      "shotNumber": 90,
+      "act": 4,
+      "sceneId": "S11_upstairs",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam04_entry_hall_stairs.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian ascends the wooden stairs quietly as the upper floor grows hushed and cool",
+      "judgeFocus": "Smooth tracking shot following Sebastian climbing the wooden stairs, right hand gliding lightly on the banister, lighting shifting subtly cooler and dimmer near the top landing, natural unhurried stride, no camera gaze.",
+      "prompt": "Smooth tracking medium shot moving alongside Sebastian as he climbs the wooden staircase quietly. His right hand glides lightly over the dark wooden banister, soft footsteps creaking gently on each step. As he nears the upper landing, the warm glow from downstairs recedes and the house falls noticeably quieter and cooler. Clean 2D anime shading, grounded adult posture, eyes looking ahead up the stairs."
+    },
+    {
+      "shotNumber": 91,
+      "act": 4,
+      "sceneId": "S11_upstairs",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam08_upstairs_hall_open_door.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Dim second-floor corridor with a single warm wall sconce, closed WC door at far end, and a half-open bedroom door",
+      "judgeFocus": "Moody hallway perspective: single warm amber wall sconce casting long shadows, closed WC door at far end, half-open bedroom door midway down left showing colorful anime posters peeking inside. Sebastian entering from foreground, slow steady forward glide.",
+      "prompt": "Moody wide corridor shot of the dimly lit second-floor wooden hallway at night. A single warm amber wall sconce casts long soft shadows down the quiet passage toward the closed WC door at the far end. Midway down on the left, one bedroom door stands half-open, revealing a sliver of cool night-lit wall decorated with colorful anime posters. Sebastian enters quietly from the foreground, walking slowly down the hall."
+    },
+    {
+      "shotNumber": 92,
+      "act": 4,
+      "sceneId": "S11_upstairs",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam08_upstairs_hall_open_door.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian stops beside the ajar door, spotting colorful anime posters inside Sarah's room",
+      "judgeFocus": "Medium profile shot in the dim upstairs hall: Sebastian slowing to a halt beside the half-open door, eyes drawn to the colorful anime posters visible through the crack, warm sconce rim light vs cool dark interior, no camera gaze.",
+      "prompt": "Medium shot in the hushed second-floor hallway as Sebastian slows his pace and stops beside the half-open bedroom door. Leaning slightly closer without touching the handle yet, he peers through the gap at the colorful anime posters visible on the shadowed bedroom wall inside. Warm corridor sconce light rims his profile against the cool bluish darkness of the room. Subtle curious half-smile mixed with hesitation, never looking at the camera."
+    },
+    {
+      "shotNumber": 93,
+      "act": 4,
+      "sceneId": "S11_upstairs",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam08_upstairs_hall_open_door.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Nur ein kurzer Blick… das merkt doch keiner."
+        }
+      ],
+      "summary": "Torn between politeness and curiosity, Sebastian whispers to himself and gently pushes the door open",
+      "judgeFocus": "Close-up on Sebastian glancing once back toward the stairs, quiet whispered German line finishing with +0.6s headroom, hand gently pushing the wooden door inward with smooth motion, no camera gaze.",
+      "prompt": "Medium close-up in the dim upstairs hallway. Sebastian glances back once toward the quiet staircase to make sure nobody is coming, hesitates for half a heartbeat, then lets curiosity win. He murmurs softly to himself in German: \"Nur ein kurzer Blick… das merkt doch keiner.\" Resting his fingertips lightly against the wooden door, he eases it open smoothly and slips across the threshold. Hold 0.6 seconds of hushed movement, eyes focused inside the room."
+    },
+    {
+      "shotNumber": 94,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": false,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Stepping into Sarah's dark night-lit bedroom — instant cold, uneasy stillness",
+      "judgeFocus": "Wide shot of Sarah's bedroom at night: pitch-black night window (ZERO daylight!), cool desaturated blue-silver moonlight, colorful anime posters on wall, neat bed, wooden wardrobe, white vanity dresser. Sebastian stepping inside and feeling a sudden chill.",
+      "prompt": "Wide atmospheric shot inside Sarah's quiet night-lit bedroom. Through the window sits a pitch-black night sky with zero daylight, letting only cool pale blue-silver moonlight wash over a neatly made bed, colorful anime posters taped along the wall, a tall wooden wardrobe (Kleiderkasten), and a white vanity dresser with mirror. Sebastian steps softly across the threshold, pausing immediately as an unexpectedly cold, uneasy stillness settles around him. Slow creeping dolly-in, Steins;Gate mystery lighting."
+    },
+    {
+      "shotNumber": 95,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian scans the quiet bedroom, shaking off the weird chill with playful curiosity",
+      "judgeFocus": "Medium tracking shot following Sebastian walking softly toward the center of the moonlit bedroom, subtle shoulder tension easing into curious exploration, consistent room layout and pitch-black night window, no camera gaze.",
+      "prompt": "Medium tracking shot as Sebastian quietly leaves the door nearly shut behind him and walks slowly into the moonlit bedroom. His eyes sweep across the anime posters, bookshelves, and neatly arranged desk; his shoulders tense slightly against the cool air before a faint playful grin returns as he decides to look around. Desaturated night blue palette, clean anime linework, zero camera gaze."
+    },
+    {
+      "shotNumber": 96,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Okay… zumindest kein Monster unterm Bett."
+        }
+      ],
+      "summary": "Playfully checking under Sarah's bed — nothing there",
+      "judgeFocus": "Low-angle medium shot as Sebastian crouches smoothly beside the bed, lifts the bedspread edge to peek underneath (empty shadow/floor), dry whispered Austrian-German humor finishing with +0.6s headroom, no camera gaze.",
+      "prompt": "Low-angle medium shot beside Sarah's neat bed in the cool moonlit bedroom. Sebastian crouches down quietly on one knee, lifts the hem of the bedspread with two fingers, and peers underneath into the tidy empty shadow. Finding nothing unusual, he lets the fabric fall back and murmurs wryly in German: \"Okay… zumindest kein Monster unterm Bett.\" Hold 0.6 seconds as he pushes himself smoothly back to his feet. Cool night shadows, no lens gaze."
+    },
+    {
+      "shotNumber": 97,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian steps to the tall wooden wardrobe and peeks inside at Sarah's hanging clothes",
+      "judgeFocus": "Medium three-quarter shot at the wooden wardrobe (Kleiderkasten): Sebastian gently pulling the door ajar to see neat hanging sweaters and dresses, smooth quiet movement, cool bedroom night lighting, no camera gaze.",
+      "prompt": "Medium three-quarter shot by the tall wooden wardrobe (Kleiderkasten) in Sarah's dark bedroom. Sebastian steps over softly, wraps his fingers around the brass handle, and eases one wooden door open without a squeak, revealing a neat row of cozy sweaters and stylish evening dresses inside. Cool blue moonlight outlines his silhouette as he leans in curiously. Eyes on the clothes, never at the camera."
+    },
+    {
+      "shotNumber": 98,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam09_sarah_bedroom_wide.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Na schau… das würd ich echt gern mal an ihr sehen."
+        }
+      ],
+      "summary": "Sebastian spots a stylish dress he'd love to see Sarah wear, smirks quietly, and closes the wardrobe",
+      "judgeFocus": "Medium close-up by the open wardrobe: Sebastian's amused affectionate smirk glancing at a dark dress, whispered German line finishing with +0.6s headroom, smoothly shutting the wardrobe door, no camera gaze.",
+      "prompt": "Medium close-up beside the slightly open wooden wardrobe. Sebastian's eyes catch a sleek dark evening dress hanging neatly among her casual sweaters; he lets out a quiet, amused private smirk and whispers warmly to himself in German: \"Na schau… das würd ich echt gern mal an ihr sehen.\" Finding nothing strange inside, he gently clicks the wardrobe door shut. Hold 0.6 seconds as his gaze drifts across the room toward the white vanity dresser. No camera gaze."
+    },
+    {
+      "shotNumber": 99,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian approaches Sarah's white vanity dresser and gently pulls open the makeup drawer",
+      "judgeFocus": "Medium shot at the white vanity dresser with perfume bottles, hairbrush, and shadowed vanity mirror. Sebastian pulling the middle wooden drawer open smoothly, cool night lighting, pitch-black window reflection, no camera gaze.",
+      "prompt": "Medium three-quarter shot at Sarah's white vanity dresser in the cool moonlit bedroom. Perfume bottles, a hairbrush, and tiny jewelry trays rest neatly across the tabletop beneath the dark vanity mirror. Sebastian steps up quietly, grips the small round drawer knob, and slides the middle wooden drawer open smoothly without a sound. Focused expression, eyes strictly downward on the drawer, never at the lens."
+    },
+    {
+      "shotNumber": 100,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Among Sarah's makeup items, Sebastian uncovers an old worn silver digital camera",
+      "judgeFocus": "High-angle close-up into the open vanity drawer: makeup compacts, lipsticks, brushes, and Sebastian's hand pushing aside a small pouch to reveal a scratched silver early-2000s compact digital camera. Clean hand anatomy and crisp detail.",
+      "prompt": "High-angle close-up looking down into the open white vanity drawer filled with neatly arranged makeup compacts, lip glosses, and brushes. Sebastian's hand reaches in, nudges aside a folded satin pouch, and uncovers an old, worn silver early-2000s compact digital camera tucked deep in the back corner. Cool moonlight glints faintly off the scratched silver casing as his fingers close gently around it."
+    },
+    {
+      "shotNumber": 101,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Geklebter Riss… und kein Akku drin."
+        }
+      ],
+      "summary": "Inspecting the silver camera, Sebastian notices a glued crack on the corner and an empty battery compartment",
+      "judgeFocus": "Tight medium close-up on Sebastian holding the silver digital camera: visible glued hairline crack along the corner casing, thumb flicking open the empty battery flap, whispered German line finishing with +0.6s headroom, no camera gaze.",
+      "prompt": "Tight medium close-up at the vanity dresser in cool blue night light. Sebastian lifts the worn silver digital camera closer to inspect it, his thumb tracing a distinct glued crack along the bottom-right corner of the casing before flicking open the small battery flap to reveal an empty slot. Curious, he murmurs quietly in German: \"Geklebter Riss… und kein Akku drin.\" Hold 0.6 seconds as an idea sparks in his eyes. Never looks at the camera."
+    },
+    {
+      "shotNumber": 102,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian pulls his tiny keychain multi-plug powerbank from his jeans pocket",
+      "judgeFocus": "Medium close-up on Sebastian reaching into his dark jeans pocket and pulling out a compact keychain multi-plug mini powerbank with short adapter tips, confident practical gesture, cool bedroom shadows, no camera gaze.",
+      "prompt": "Medium close-up in the quiet bedroom. Holding the silver digital camera in his left hand, Sebastian reaches into his dark jeans pocket with his right and pulls out his tiny keychain multi-plug powerbank dangling beside his car keys. He unfolds the older mini-USB connector tip with a practiced flick of his thumb, eyes focused intently on the camera's side port. Moody night lighting, zero camera gaze."
+    },
+    {
+      "shotNumber": 103,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 6.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Plugging the keychain powerbank into the camera — the rear LCD flickers to life in pale blue light",
+      "judgeFocus": "Extreme close-up on hands plugging the tiny keychain powerbank into the silver camera's side port and pressing power; tiny green LED lights up and the rear LCD screen flickers bright pale blue-white against the dark room.",
+      "prompt": "Extreme close-up on Sebastian's hands over the white vanity tabletop. He slides the tiny keychain powerbank plug cleanly into the silver camera's side port and presses the small top power button. A tiny green indicator LED blinks on, a soft mechanical whir whispers from the lens, and the compact rear LCD screen flickers brightly to life in pale blue-white light, casting a cool glow across his fingers."
+    },
+    {
+      "shotNumber": 104,
+      "act": 4,
+      "sceneId": "S12_bedroom_search",
+      "continueFromPrev": true,
+      "tier": "atmosphere",
+      "seconds": 6.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "The room suddenly feels ice-cold as the LCD illuminates Sebastian's face",
+      "judgeFocus": "Moody close-up on Sebastian bathed in pale blue LCD light from below; faint involuntary shiver as the bedroom turns eerily ice-cold, pitch-black night window behind, slow ominous push-in, no camera gaze.",
+      "prompt": "Atmospheric close-up on Sebastian standing at the vanity dresser as the glowing blue-white light from the camera LCD illuminates his face from below. The instant the gallery loads, an inexplicable ice-cold chill sweeps the silent bedroom; Sebastian shivers subtly, shoulders tightening slightly as his eyes lock down onto the first glowing photo thumbnail. Pitch-black night window looms in the dark background, slow subtle push-in, never looking at the camera."
+    },
+    {
+      "shotNumber": 105,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_child",
+          "name": "YoungSarah8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Camera photo 1: tiny 7-year-old Sarah beaming happily at a family restaurant table",
+      "judgeFocus": "Full-frame early-2000s digital camera photo aesthetic (warm flash, crisp vintage nostalgia, gentle subtle Ken Burns drift): YoungSarah8 (age 7-8, orange-auburn hair, adorable freckles) beaming proudly at a cozy Austrian restaurant table with dessert.",
+      "prompt": "Full-frame nostalgic early-2000s compact digital camera photo with warm on-camera flash glow and faint vintage lens charm. YoungSarah8 (age 7, bright orange-auburn hair, sweet freckles, colorful knit sweater) sits beaming joyfully at a wooden Austrian restaurant table, holding up a big fork beside a plate of powdered Kaiserschmarrn. Gentle subtle slow drift across the candid childhood photograph, warm happy tones."
+    },
+    {
+      "shotNumber": 106,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Aww, wie süß… die kleine Sarah."
+        }
+      ],
+      "summary": "Sebastian smiles fondly in the dark bedroom and clicks to the next childhood photo",
+      "judgeFocus": "Medium close-up in dark bedroom lit from below by pale LCD glow: Sebastian's warm fond chuckle, right thumb clicking the camera's arrow button cleanly, German whisper finishes with +0.6s headroom, no camera gaze.",
+      "prompt": "Medium close-up on Sebastian in the shadowy moonlit bedroom, pale light from the silver digital camera's LCD glowing upward onto his face. His tension softens into a fond, amused smile as he murmurs gently in German: \"Aww, wie süß… die kleine Sarah.\" His right thumb clicks the small plastic arrow button to advance to the next image. Hold 0.6 seconds as the screen glow shifts brightly. Eyes strictly down on the LCD."
+    },
+    {
+      "shotNumber": 107,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_child",
+          "name": "YoungSarah8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Camera photo 2: 7-year-old Sarah laughing happily at the zoo railing on a sunny day",
+      "judgeFocus": "Full-frame sunny early-2000s digital photo aesthetic: YoungSarah8 (age 7-8) laughing with messy auburn hair beside a wooden zoo railing, pointing excitedly off-frame. Warm nostalgic colors, subtle slow drift.",
+      "prompt": "Full-frame candid early-2000s digital camera photo on a bright sunny afternoon at the zoo. YoungSarah8 (age 7, bright auburn hair blown slightly by the breeze, freckles, casual striped T-shirt) leans excitedly against a wooden enclosure railing, laughing widely as she points off-frame toward the animals. Authentic nostalgic compact-camera exposure and soft gentle camera drift."
+    },
+    {
+      "shotNumber": 108,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_child",
+          "name": "YoungSarah8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_child",
+          "name": "YoungSebastian8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Camera photo 3: kindergarten poem recital — Young Sarah beside a little boy who looks uncannily like young Sebastian",
+      "judgeFocus": "STRICTLY 1 YoungSarah8 (left), 1 YoungSebastian8 (right) — ZERO duplicates! Bright kindergarten room with paper garlands; YoungSarah8 reciting a poem proudly while YoungSebastian8 stands right beside her with Sebastian's exact hair and shy grin. Slow push-in onto the boy's face.",
+      "prompt": "Full-frame early-2000s digital camera photograph inside a cheerful kindergarten room strung with colorful paper garlands. Exact screen slots: YoungSarah8 (left, age 7, auburn hair, festive dress) stands proudly holding a small paper sheet reciting a poem, while right beside her stands YoungSebastian8 (right, age 7, neatly combed black-brown hair, familiar dark eyes and shy grin) looking uncannily like a tiny version of Sebastian. Subtle slow push-in toward the little boy's face."
+    },
+    {
+      "shotNumber": 109,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 6.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Hä? Der Kleine schaut ja aus wie ich… bestimmt nur ein Zufall."
+        }
+      ],
+      "summary": "Sebastian blinks in amused surprise at the boy's resemblance, brushing it off as coincidence",
+      "judgeFocus": "Medium close-up in dark bedroom lit by LCD glow: Sebastian tilting the camera slightly closer with a puzzled half-smile, German line finishes cleanly with +0.6s headroom, thumb clicking next, no camera gaze.",
+      "prompt": "Medium close-up on Sebastian in Sarah's dark bedroom, bluish LCD glow illuminating his puzzled expression. He blinks in mild surprise, tilts the silver camera slightly closer to his eyes, and mutters with a bemused half-chuckle in German: \"Hä? Der Kleine schaut ja aus wie ich… bestimmt nur ein Zufall.\" Hold 0.6 seconds as his thumb presses the right button to scroll forward. Eyes fixed on the camera screen."
+    },
+    {
+      "shotNumber": 110,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_child",
+          "name": "YoungSarah8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_child",
+          "name": "YoungSebastian8",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Camera photo 4 (age 10): the exact same boy sitting shoulder-to-shoulder with Sarah eating ice cream",
+      "judgeFocus": "STRICTLY 1 YoungSarah8 (left), 1 YoungSebastian8 (right) — ZERO duplicates! Age ~10 sunny park bench after school, both holding ice cream cones and laughing close together; unmistakable resemblance to Sebastian. Slow creeping zoom onto YoungSebastian8.",
+      "prompt": "Full-frame early-2000s digital camera photo taken a couple of years later on a sunny afternoon park bench. Exact screen slots: YoungSarah8 (left, around age 10, auburn hair, bright grin) and YoungSebastian8 (right, around age 10, unmistakably Sebastian's exact face, black-brown hair, and mischievous smile) sit shoulder-to-shoulder holding melting ice cream cones and laughing like best friends. Slow, subtly unsettling zoom in on the boy's unmistakable features."
+    },
+    {
+      "shotNumber": 111,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Moment mal… das bin wirklich ich. Warum kenn ich diese Fotos nicht?"
+        }
+      ],
+      "summary": "Sebastian's smile freezes completely — realizing the boy in Sarah's childhood photos really is him",
+      "judgeFocus": "Tight Steins;Gate suspense close-up in dark bedroom: smile vanishing completely, eyes wide and serious in pale blue LCD glow, whispered German line finishes with +0.6s silent dread headroom, no camera gaze.",
+      "prompt": "Tight close-up on Sebastian's face in the ice-cold dark bedroom, harsh pale blue light from the LCD casting sharp shadows across his features. His amused smile freezes and drains away completely as genuine shock sets in. Staring intently down at the tiny screen, he whispers tightly in German: \"Moment mal… das bin wirklich ich. Warum kenn ich diese Fotos nicht?\" Hold 0.6 seconds of heavy, stunned silence. Never looks at the camera."
+    },
+    {
+      "shotNumber": 112,
+      "act": 4,
+      "sceneId": "S13_camera_childhood",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian clicks rapidly forward through the gallery, heart pounding as the screen flashes across his eyes",
+      "judgeFocus": "Tight close-up on Sebastian's tense eyes and clicking thumb on the silver camera; rapid shifting LCD color reflections across his face as years advance on the memory card, rising tension, no camera gaze.",
+      "prompt": "Tight close-up alternating focus between Sebastian's clicking thumb on the silver camera's arrow pad and his tense, riveted eyes. Each rapid click flashes a new shifting hue of daylight memories across his pale face in the pitch-dark bedroom, his breathing growing shallower as he scrolls forward into their teenage years. Sharp anime shadows, zero camera gaze."
+    },
+    {
+      "shotNumber": 113,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_14",
+          "name": "Sarah14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_14",
+          "name": "Emily14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_14",
+          "name": "Sebastian14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 14 playground selfie: Sarah14, blonde Emily14, and Sebastian14 wearing his beloved red-white-red football jersey",
+      "judgeFocus": "SELFIE POV PHOTO (lens gaze allowed!). STRICTLY 1 Sarah14 (left holding camera), 1 Emily14 (center, blonde hair), 1 Sebastian14 (right wearing distinct RED-WHITE-RED striped football jersey / rot-weiß-rotes Fußballleiberl) — ZERO duplicates! Sunny playground, joyful teen energy.",
+      "prompt": "Full-frame handheld compact-camera selfie photo on a sunny afternoon playground (direct camera gaze allowed for this teenage selfie). Exact screen slots: Sarah14 (far left, age 14, auburn hair, arm extended holding the camera) grinning brightly beside blonde girl Emily14 (center, age 14, warm smile) and Sebastian14 (right, age 14, black-brown hair, beaming proudly) wearing his unmistakable red-white-red vertically striped football jersey (rot-weiß-rotes Fußballleiberl), with the blurred edge of a fourth friend's shoulder at the far right margin. Warm sunlit nostalgia and subtle zoom toward Sebastian14's jersey."
+    },
+    {
+      "shotNumber": 114,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Mein altes rot-weiß-rotes Fußballleiberl… das hab ich mit vierzehn ständig getragen!"
+        }
+      ],
+      "summary": "Sebastian recognizes his beloved red-white-red football jersey in stunned disbelief",
+      "judgeFocus": "Close-up in dark bedroom lit by glowing LCD: Sebastian's breath hitching in shocked recognition, natural Austrian-German 'Fußballleiberl' finishing with +0.6s headroom, zero doubt left, no camera gaze.",
+      "prompt": "Close-up on Sebastian in Sarah's shadowed night bedroom, pale LCD light reflecting in his widened eyes. His grip tightens around the silver camera as undeniable recognition hits him; his voice drops into a stunned, breathless whisper in German: \"Mein altes rot-weiß-rotes Fußballleiberl… das hab ich mit vierzehn ständig getragen!\" Hold 0.6 seconds as he swallows hard, staring at the screen. No camera gaze."
+    },
+    {
+      "shotNumber": 115,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_14",
+          "name": "Sarah14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_14",
+          "name": "Emily14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_14",
+          "name": "Sebastian14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 14 memory photo: laughing together with giant popcorn tubs in a neon-lit cinema lobby",
+      "judgeFocus": "STRICTLY 1 Sarah14 (left), 1 Emily14 (center), 1 Sebastian14 (right) — ZERO duplicates! Early-2010s digital flash photo inside a colorful cinema lobby with popcorn tubs and tickets, carefree inseparable friends.",
+      "prompt": "Full-frame candid digital-camera flash photo inside a lively neon-lit cinema lobby. Exact screen slots: Sarah14 (left) holding movie tickets, blonde Emily14 (center) laughing with an oversized striped popcorn tub, and Sebastian14 (right) grinning widely as he steals a piece of popcorn. Authentic warm flash sheen, slight handheld tilt, and gentle slow drift."
+    },
+    {
+      "shotNumber": 116,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_14",
+          "name": "Sebastian14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_14",
+          "name": "Emily14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_14",
+          "name": "Sarah14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 14 memory photo: laughing over noodles and chopsticks at a cozy Chinese restaurant",
+      "judgeFocus": "STRICTLY 1 Sebastian14 (left), 1 Emily14 (center), 1 Sarah14 (right) — ZERO duplicates! Warm red-lantern Chinese restaurant table, Sebastian14 clumsily holding chopsticks while Emily14 and Sarah14 crack up.",
+      "prompt": "Full-frame warm compact-camera photo inside a cozy Chinese restaurant lit by soft red lanterns. Exact screen slots: Sebastian14 (left) making a goofy concentrated face trying to lift a spring roll with chopsticks, while blonde Emily14 (center) and Sarah14 (right) burst into uncontrollable laughter beside steaming noodle plates. Nostalgic digital snapshot grain, gentle drift."
+    },
+    {
+      "shotNumber": 117,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_14",
+          "name": "Sarah14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_14",
+          "name": "Sebastian14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_14",
+          "name": "Emily14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 14 memory photo: cheering together at a colorful neon bowling alley",
+      "judgeFocus": "STRICTLY 1 Sarah14 (left), 1 Sebastian14 (center), 1 Emily14 (right) — ZERO duplicates! Vibrant bowling alley lanes behind, Sebastian14 holding a bowling ball proudly, Sarah14 and Emily14 cheering warmly.",
+      "prompt": "Full-frame digital flash snapshot at a lively bowling alley with glowing lane lights stretching behind them. Exact screen slots: Sarah14 (left) cheering with both fists up, Sebastian14 (center) posing proudly with a glossy bowling ball on his hip, and blonde Emily14 (right) leaning in with a bright laughing smile. Warm inseparable-friends energy, subtle camera drift."
+    },
+    {
+      "shotNumber": 118,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_14",
+          "name": "Sebastian14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_14",
+          "name": "Emily14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sarah_14",
+          "name": "Sarah14",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 14 memory photo: playing billiards under warm hanging lamps",
+      "judgeFocus": "STRICTLY 1 Sebastian14 (left lining up a pool shot), 1 Emily14 (center watching closely), 1 Sarah14 (right smiling candidly) — ZERO duplicates! Green felt billiard table under warm low-hanging lamp, authentic candid snapshot.",
+      "prompt": "Full-frame candid digital snapshot inside a cozy billiards room under a low warm green-shaded lamp. Exact screen slots: Sebastian14 (left) leaning over the green felt table lining up a cue shot with mock-serious focus, blonde Emily14 (center) watching intently with a playful smirk, and Sarah14 (right) leaning on her cue stick smiling warmly. Crisp anime illustration matching the teenage RefMods, slow drift."
+    },
+    {
+      "shotNumber": 119,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Wir waren jahrelang unzertrennlich… warum weiß ich absolut nichts mehr davon?"
+        }
+      ],
+      "summary": "Shaken and pale, Sebastian lowers the camera slightly, unable to recall a single second of these years",
+      "judgeFocus": "Medium close-up in dark moonlit bedroom: Sebastian lowering the camera slightly, genuine psychological vertigo and dread, whispered German line finishes with +0.6s headroom, pitch-black window behind, no camera gaze.",
+      "prompt": "Medium close-up on Sebastian in Sarah's silent, moonlit bedroom. Pale and deeply rattled, he lowers the glowing silver camera an inch, staring blankly into the dark air as he tries desperately to summon even one trace of those years. His voice trembles softly in German: \"Wir waren jahrelang unzertrennlich… warum weiß ich absolut nichts mehr davon?\" Hold 0.6 seconds of eerie, hollow silence. Pitch-black night window behind, zero camera gaze."
+    },
+    {
+      "shotNumber": 120,
+      "act": 4,
+      "sceneId": "S14_camera_teens",
+      "continueFromPrev": true,
+      "tier": "hero_action",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Swallowing hard, Sebastian raises the camera again and clicks into the final twilight folder",
+      "judgeFocus": "Close-up on Sebastian steeling himself, raising the silver camera back up and clicking forward; the LCD glow shifts from warm daytime hues to deep moody twilight turquoise across his face, no camera gaze.",
+      "prompt": "Close-up on Sebastian in the dark bedroom. Swallowing hard against the knot in his throat, he lifts the silver digital camera back up and presses the right arrow button firmly. The bright reflection on his face shifts abruptly from warm sunny daylight tones into deep, moody twilight blue-turquoise as the final set of files opens. Eyes locked on the screen, never at the camera."
+    },
+    {
+      "shotNumber": 121,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sarah_17",
+          "name": "Sarah17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_17",
+          "name": "Emily17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 17 twilight photo: sneaking into an outdoor swimming pool — Sebastian17 and blonde Emily17 clearly close",
+      "judgeFocus": "STRICTLY 1 Sarah17 (left), 1 Sebastian17 (center), 1 Emily17 (right) — ZERO duplicates! Dusk/twilight outdoor swimming pool fence, Sebastian17 helping Emily17 down with lingering hands, Sarah17 watching from slightly aside with a subtle wistful edge.",
+      "prompt": "Full-frame twilight digital-camera photo at an empty outdoor swimming pool just after sunset. Exact screen slots: Sarah17 (far left, age 17, longer auburn hair) glancing back from the chain-link fence, while Sebastian17 (center, age 17, taller, dark jacket) steadies blonde Emily17 (right, age 17, warm twilight smile) as she hops down onto the wet pool tiles, their hands lingering warmly together. Deep indigo twilight sky and shimmering turquoise pool glow."
+    },
+    {
+      "shotNumber": 122,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_17",
+          "name": "Emily17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Age 17 dusk photo: Sebastian17 and Emily17 sitting close by the glowing turquoise pool edge",
+      "judgeFocus": "STRICTLY 1 Sebastian17 (left), 1 Emily17 (right) — ZERO duplicates! Intimate teenage closeness at the pool edge, feet dangling in glowing turquoise water, shot from Sarah's quiet distance a few steps back, bittersweet mood.",
+      "prompt": "Full-frame grainy twilight digital photo taken from a few paces back beside the glowing turquoise outdoor swimming pool. Exact screen slots: Sebastian17 (left) and blonde Emily17 (right) sit close together on the concrete pool edge with their bare feet dangling in the shimmering water, leaning into each other's space with unmistakable tender affection. Soft dusk mist and subtle slow zoom."
+    },
+    {
+      "shotNumber": 123,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Da ist ein Video… wer ist dieses blonde Mädchen?"
+        }
+      ],
+      "summary": "Sebastian spots a video icon over the pool thumbnail, wonders who the blonde girl is, and presses Play",
+      "judgeFocus": "Medium close-up in dark bedroom lit by turquoise LCD glow: Sebastian's furrowed brow, whispered German question finishing with +0.6s headroom, thumb pressing Play cleanly, no camera gaze.",
+      "prompt": "Medium close-up on Sebastian in Sarah's dark bedroom, turquoise light from the camera LCD illuminating his concentrated face. Seeing a small video play-icon appear over the pool thumbnail, he frowns deeply and whispers in German: \"Da ist ein Video… wer ist dieses blonde Mädchen?\" His thumb presses the center Play button cleanly. Hold 0.6 seconds as faint vintage audio hiss begins. Eyes locked on the LCD."
+    },
+    {
+      "shotNumber": 124,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_17",
+          "name": "Emily17",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Pool video playback: Sebastian17 and blonde Emily17 share a tender kiss by the shimmering water",
+      "judgeFocus": "Grainy handheld compact-camera night video aesthetic: STRICTLY 1 Sebastian17 (left), 1 Emily17 (right) — ZERO duplicates! Tender heartfelt teenage kiss beside glowing turquoise pool water, subtle nervous handheld sway from Sarah holding the camera.",
+      "prompt": "Full-frame grainy handheld night video playback from the old digital camera beside the glowing turquoise outdoor pool. Exact screen slots: Sebastian17 (left) gently cups blonde Emily17's (right) cheek in the soft underwater light as they lean in and share a tender, heartfelt teenage kiss. Gentle natural handheld sway of the camera operator watching from a few steps away; quiet night water ripples."
+    },
+    {
+      "shotNumber": 125,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 5.5,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        },
+        {
+          "file": "salabin\\salabin_emily_17",
+          "name": "Emily17",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Mid-kiss, the camera slips from Sarah's hand and smashes onto the concrete pool tiles with a sharp crack",
+      "judgeFocus": "Dramatic kinetic handheld drop: mid-kiss the lens suddenly jerks downward, spinning wildly with motion blur toward wet concrete pool tiles, impacting with a sharp CRACK and resting crookedly showing blurred pool water and distant figures.",
+      "prompt": "Full-frame grainy handheld night video continuing seamlessly from the pool kiss. Suddenly the camera jolts sharply — slipping straight out of Sarah's trembling hand! The frame tumbles violently downward in chaotic motion blur toward the wet concrete pool tiles, smashing hard onto the ground with a sharp impact crack and skidding to a crooked stop angled across the wet concrete and shimmering pool edge before cutting to black."
+    },
+    {
+      "shotNumber": 126,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Sebastian runs his thumb slowly over the real glued crack on the silver camera casing in his hands",
+      "judgeFocus": "Extreme close-up on Sebastian's hands holding the silver digital camera in the dark bedroom: thumb tracing the exact glued hairline crack along the corner casing — chilling tactile connection between the video and reality.",
+      "prompt": "Extreme close-up on Sebastian's hands in the shadowy moonlit bedroom. As the pool video ends, his right thumb moves slowly and deliberately along the real glued crack running across the bottom corner of the silver camera casing — realizing that exact drop at the swimming pool caused this exact fracture. Quiet, heavy realization in cool blue night shadows."
+    },
+    {
+      "shotNumber": 127,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": true,
+      "tier": "hero_dialogue",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Keine Fotos mehr… nur noch ein letztes Video."
+        }
+      ],
+      "summary": "No more photos — only one final dark video remains at the end of the memory card",
+      "judgeFocus": "Tight close-up on Sebastian's tense face lit by a dark dim thumbnail on the LCD; whispered German line finishes with +0.6s headroom, thumb pressing Play into the final horror clip, no camera gaze.",
+      "prompt": "Tight medium close-up on Sebastian at the vanity dresser in the pitch-dark bedroom. He clicks right once more; the glowing gallery ends — only one final pitch-dark video thumbnail sits at the very end of the card. His voice barely above a breath, Sebastian whispers in German: \"Keine Fotos mehr… nur noch ein letztes Video.\" Hold 0.6 seconds as his thumb presses Play. Eyes riveted downward, never at the lens."
+    },
+    {
+      "shotNumber": 128,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Final horror video: violently shaky handheld POV sprinting in pure terror through a pitch-black forest",
+      "judgeFocus": "Raw found-footage horror anime POV: violent sprinting camera shake through dense pitch-black pine woods at night, whipping branches catching harsh erratic pale beam/moonlight, panicked frantic running rhythm.",
+      "prompt": "Full-frame grainy found-footage night video playback: violently shaky handheld POV sprinting at full speed in raw terror through a dense, pitch-black pine forest! Dark tree trunks and jagged branches whip frantically past the lens in harsh erratic streaks of pale moonlight, dead leaves and roots rushing underfoot as ragged panicked gasping breaths tear across the dark woods."
+    },
+    {
+      "shotNumber": 129,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian17",
+          "text": "Weg… ich muss hier weg!"
+        }
+      ],
+      "summary": "The runner swings the camera onto his own terrified, sweat-streaked 17-year-old face — Sebastian17!",
+      "judgeFocus": "SELF-FACING HANDHELD POV VIDEO (direct lens gaze explicitly allowed!). Sebastian17 (age 17) drenched in sweat, eyes wide in primal sheer terror while sprinting through pitch-black woods, desperate gasped German line finishing with +0.6s of frantic running.",
+      "prompt": "Full-frame shaky found-footage night video (direct lens gaze allowed as the runner turns the camera toward himself). Mid-sprint through the pitch-black forest, the camera swings wildly onto Sebastian17's own 17-year-old face — drenched in cold sweat, hair plastered to his forehead, eyes blown wide in primal sheer terror as dark trees blur past behind his shoulder. Chest heaving violently, he gasps out in German: \"Weg… ich muss hier weg!\" Hold 0.6 seconds of frantic terrified sprinting as he whips the camera away."
+    },
+    {
+      "shotNumber": 130,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "hero_action",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Present-day Sebastian stares paralyzed in ice-cold shock as the flickering video light dances over his face",
+      "judgeFocus": "Chilling Steins;Gate psychological shock close-up: present-day Sebastian completely frozen, color drained from his face, pupils contracted, erratic flickering cold light from the video dancing over his motionless features, pitch-black window behind, no camera gaze.",
+      "prompt": "Chilling close-up on present-day Sebastian in Sarah's ice-cold bedroom. He stands utterly paralyzed, color drained completely from his face, pupils contracted in cold shock as erratic flickering flashes from the forest video dance across his motionless eyes and cheekbones. Not a single muscle moves except the tight clench of his jaw. Pitch-black night window looms silently behind him, slow creeping push-in, never looking at the lens."
+    },
+    {
+      "shotNumber": 131,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "photo_insert",
+      "seconds": 6.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_17",
+          "name": "Sebastian17",
+          "identityStrength": 0.95,
+          "voiceStrength": 0.0
+        }
+      ],
+      "dialogue": [],
+      "summary": "Back on the forest video: stumbling desperately over roots in the pitch-black woods as something unseen closes in",
+      "judgeFocus": "Raw shaky found-footage night POV: whipping back into the pitch-black pine forest, stumbling violently over gnarled roots, erratic dark shadows darting between distant trees, suffocating suspense.",
+      "prompt": "Full-frame grainy found-footage night video whipping forward again into the pitch-black pine forest. The runner stumbles hard over gnarled roots, the lens pitching wildly toward the dark forest floor before jerking back up into a wall of towering black trees and cold swirling night mist. Ragged panicked breathing hammers through the audio as an unseen terror closes in from the darkness behind."
+    },
+    {
+      "shotNumber": 132,
+      "act": 4,
+      "sceneId": "S15_pool_forest",
+      "continueFromPrev": false,
+      "tier": "hero_dialogue",
+      "seconds": 7.0,
+      "bg3d": "cam10_sarah_vanity_camera.png",
+      "refmods": [
+        {
+          "file": "salabin\\salabin_sebastian_present_visual_pilot",
+          "name": "Sebastian",
+          "identityStrength": 1.0,
+          "voiceStrength": 1.0
+        }
+      ],
+      "dialogue": [
+        {
+          "speaker": "Sebastian",
+          "text": "Was zur Hölle ist da draußen passiert…?"
+        }
+      ],
+      "summary": "Act 4 cliffhanger: Sebastian grips the camera with white knuckles in cold dread, desperate to see what happens next",
+      "judgeFocus": "Dramatic Act 4 cliffhanger medium close-up in dark bedroom: Sebastian hunched tensely over the glowing silver camera with white-knuckled grip, whispered German line finishing with +0.7s ominous silent hold, pitch-black bedroom window behind, no camera gaze.",
+      "prompt": "Dramatic Act 4 cliffhanger medium close-up in Sarah's silent, ice-cold bedroom. Hunched tightly over the glowing silver camera with white-knuckled fingers, Sebastian stares down into the flickering screen in absolute dread, desperate to see what happens next. Barely audible over his own pounding pulse, he whispers in German: \"Was zur Hölle ist da draußen passiert…?\" Hold 0.7 seconds of freezing suspense as the pitch-black night window looms silently behind his back. Never looks at the camera."
+    }
+  ]
+}
