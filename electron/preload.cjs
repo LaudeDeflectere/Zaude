@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   qwenSpeak: (input) => ipcRenderer.invoke('voice:qwenSpeak', input),
   voiceChangeAudio: (input) => ipcRenderer.invoke('ai:audio:voiceChange', input),
   saveAudioRecording: (input) => ipcRenderer.invoke('ai:audio:saveRecording', input),
+  saveMicRecording: (input) => ipcRenderer.invoke('ai:audio:saveRecording', input),
   analyzeVideoMotion: (input) => ipcRenderer.invoke('ai:recast:analyze', input),
   buildRecastRequest: (input) => ipcRenderer.invoke('ai:recast:build', input),
   extractFrame: (input) => ipcRenderer.invoke('ai:extractFrame', input),

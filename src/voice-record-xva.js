@@ -6,8 +6,13 @@ export const MIC_STORAGE_KEY = 'zaude.selectedMicDeviceId';
 
 export function buildAudioConstraints(deviceId) {
   const id = typeof deviceId === 'string' ? deviceId.trim() : '';
-  if (!id || id === 'default') return { audio: true };
-  return { audio: { deviceId: { exact: id } } };
+  const rawAudio = {
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+  };
+  if (!id || id === 'default') return { audio: rawAudio };
+  return { audio: { ...rawAudio, deviceId: { exact: id } } };
 }
 
 export function formatMicDevices(devices = []) {
@@ -199,6 +204,7 @@ export function initVoiceRecordAndXva({ store, actions }) {
     const rec = mediaRecorder;
     await new Promise((resolve) => {
       rec.onstop = resolve;
+      try { if (rec.state === 'recording' && typeof rec.requestData === 'function') rec.requestData(); } catch { /* ignore */ }
       try { rec.stop(); } catch { resolve(); }
     });
 
@@ -208,13 +214,19 @@ export function initVoiceRecordAndXva({ store, actions }) {
     const startAt = recordStartPlayhead;
     resetRecordUi();
 
+    if (!blob.size) {
+      actions.log('Recording failed: no audio data received from the selected microphone.');
+      return;
+    }
+
     try {
       const buf = await blob.arrayBuffer();
       const bytes = Array.from(new Uint8Array(buf));
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(11, 19);
       const name = `mic_${targetTrack}_${stamp}`;
-      if (window.zaudeAI && window.zaudeAI.saveMicRecording) {
-        const saved = await window.zaudeAI.saveMicRecording({ bytes, name });
+      const saveMic = window.zaudeAI && (window.zaudeAI.saveMicRecording || window.zaudeAI.saveAudioRecording);
+      if (saveMic) {
+        const saved = await saveMic({ bytes, name });
         if (!saved || !saved.ok) {
           actions.log(`Recording save failed: ${(saved && saved.error) || 'unknown error'}`);
           return;
@@ -474,9 +486,10 @@ export function initVoiceRecordAndXva({ store, actions }) {
       const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
       const name = ($('xva-clone-name') && $('xva-clone-name').value.trim()) || `MicVoice_${Date.now().toString(36).slice(-4)}`;
       const game = ($('xva-clone-game') && $('xva-clone-game').value.trim()) || 'Mic Clones';
-      if (window.zaudeAI && window.zaudeAI.saveMicRecording && xvaApi) {
+      const saveMic = window.zaudeAI && (window.zaudeAI.saveMicRecording || window.zaudeAI.saveAudioRecording);
+      if (saveMic && xvaApi) {
         if (xvaCloneStatus) xvaCloneStatus.textContent = '⏳ Saving & cloning microphone voice…';
-        const saved = await window.zaudeAI.saveMicRecording({ bytes, name: `clone_src_${name}` });
+        const saved = await saveMic({ bytes, name: `clone_src_${name}` });
         if (!saved || !saved.ok) {
           if (xvaCloneStatus) xvaCloneStatus.textContent = `❌ ${(saved && saved.error) || 'Could not save mic recording.'}`;
           return;

@@ -1,6 +1,6 @@
 // Desktop shell for Zaude. Starts a tiny local server for the editor files and opens them in a window.
 // A local server is used because browsers refuse ES module scripts loaded from file:// URLs.
-const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog, session } = require('electron');
 
 // Identify Zaude as its own audio client in PipeWire/PulseAudio (avoids inheriting
 // a stale/low saved stream volume for generic "Chromium" in WirePlumber).
@@ -465,6 +465,22 @@ async function createWindow() {
     },
   });
 
+  const localOrigin = `http://127.0.0.1:${port}`;
+  const isLocalMediaOrigin = (origin) => typeof origin === 'string' && (origin === localOrigin || origin.startsWith(`${localOrigin}/`));
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const reqOrigin = (details && (details.requestingUrl || details.securityOrigin)) || '';
+    if ((permission === 'media' || permission === 'audioCapture') && (!reqOrigin || isLocalMediaOrigin(reqOrigin))) {
+      return callback(true);
+    }
+    callback(false);
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+    if ((permission === 'media' || permission === 'audioCapture') && (!requestingOrigin || isLocalMediaOrigin(requestingOrigin))) {
+      return true;
+    }
+    return false;
+  });
+
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
@@ -475,6 +491,7 @@ async function createWindow() {
 
 // ---------- AI: text to video ----------
 // One render at a time, since the GPU runs one job. Progress goes to the window as "ai:job" events.
+const audioRecording = require('./audio-recording.cjs');
 const textToVideo = require('./text-to-video.cjs');
 const mannimmate = require('./mannimmate.cjs');
 const refmodsLib = require('./refmods.cjs');
@@ -1779,27 +1796,13 @@ function registerAiHandlers() {
 
   // Save a microphone recording (webm/ogg bytes from renderer MediaRecorder) as 48 kHz WAV
   ipcMain.handle('ai:audio:saveRecording', async (_e, { bytes, name = 'mic_recording' } = {}) => {
-    if (!bytes || !bytes.length) return { ok: false, error: 'Empty recording.' };
     const settings = loadSettings();
     const outDir = path.join(settings.outDir || defaultOutDir(), 'voice_audio');
-    fs.mkdirSync(outDir, { recursive: true });
-    const stamp = Date.now().toString(36);
-    const clean = String(name || 'mic').replace(/[^a-z0-9_-]+/gi, '_').slice(0, 32) || 'mic';
-    const rawPath = path.join(outDir, `${clean}_${stamp}.webm`);
-    const wavPath = path.join(outDir, `${clean}_${stamp}.wav`);
-    fs.writeFileSync(rawPath, Buffer.from(bytes));
-    const { spawnSync } = require('node:child_process');
-    const conv = spawnSync('ffmpeg', ['-hide_banner', '-y', '-i', rawPath, '-ar', '48000', '-ac', '1', '-c:a', 'pcm_s16le', wavPath], {
-      windowsHide: true,
-      timeout: 20000,
-    });
-    try { fs.unlinkSync(rawPath); } catch { /* ignore */ }
-    if (conv.status !== 0 || !fs.existsSync(wavPath)) {
-      return { ok: false, error: 'Could not convert microphone recording to WAV.' };
-    }
+    const saved = audioRecording.saveMicRecordingToWav({ bytes, name, outDir });
+    if (!saved.ok) return saved;
     pickedMediaDirs.add(outDir);
-    const dur = await lipsync.probeDuration(wavPath);
-    return { ok: true, path: wavPath, url: mediaUrlFor(wavPath), name: path.basename(wavPath), dur };
+    const dur = await lipsync.probeDuration(saved.path);
+    return { ok: true, path: saved.path, url: mediaUrlFor(saved.path), name: saved.name, dur };
   });
 
   // Motion Recast Pre-Process Pass: extract keyframes + detect Character A/B & action summary

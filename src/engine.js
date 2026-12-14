@@ -558,11 +558,12 @@ export function createEngine(store) {
         entry = { el, gain: { node: null, tried: false }, path: null, token: 0 };
         audioEls.set(key, entry);
       }
-      const want = proxyUrl ? `vs:${proxyUrl}` : c.path;
-      if (entry.path !== want) {
+      const directUrl = proxyUrl || (!c.path && c.url ? c.url : null);
+      const want = proxyUrl ? `vs:${proxyUrl}` : (c.path || c.url || null);
+      if (want && entry.path !== want) {
         entry.path = want;
         const token = ++entry.token;
-        (proxyUrl ? Promise.resolve(proxyUrl) : urlFor(c.path)).then((url) => {
+        (directUrl ? Promise.resolve(directUrl) : urlFor(c.path)).then((url) => {
           if (!url || entry.token !== token) return;
           if (entry.el.src !== url) {
             entry.el.src = url;

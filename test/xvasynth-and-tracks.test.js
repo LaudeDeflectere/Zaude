@@ -4,11 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import * as T from '../src/timeline.js';
 import { buildAudioConstraints, formatMicDevices, openSelectedMicStream } from '../src/voice-record-xva.js';
 
 const require = createRequire(import.meta.url);
 const xva = require('../electron/xvasynth.cjs');
+const { saveMicRecordingToWav } = require('../electron/audio-recording.cjs');
 
 test('ensureSpareTracks automatically creates a 3rd video/audio track once 2 channels are used', () => {
   const base = T.defaultTracks(); // V2, V1, A1, A2
@@ -112,9 +114,10 @@ test('xvasynth settings, disk character scanning, mic voice cloning, and audio p
 });
 
 test('microphone picker builds exact device constraints, formats audio inputs, and falls back if unplugged', async () => {
-  assert.deepEqual(buildAudioConstraints(''), { audio: true });
-  assert.deepEqual(buildAudioConstraints('default'), { audio: true });
-  assert.deepEqual(buildAudioConstraints('usb-mic-1'), { audio: { deviceId: { exact: 'usb-mic-1' } } });
+  const rawAudio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  assert.deepEqual(buildAudioConstraints(''), { audio: rawAudio });
+  assert.deepEqual(buildAudioConstraints('default'), { audio: rawAudio });
+  assert.deepEqual(buildAudioConstraints('usb-mic-1'), { audio: { ...rawAudio, deviceId: { exact: 'usb-mic-1' } } });
 
   const formatted = formatMicDevices([
     { kind: 'videoinput', deviceId: 'cam-1', label: 'Webcam' },
@@ -130,14 +133,14 @@ test('microphone picker builds exact device constraints, formats audio inputs, a
     { deviceId: 'mic-2', label: 'Microphone 3' },
   ]);
 
-  // Exact device selection passes deviceId constraint
+  // Exact device selection passes deviceId constraint with raw audio flags
   const calls = [];
   const fakeStream = { getTracks: () => [] };
   const stream1 = await openSelectedMicStream('usb-mic-1', {
     getUserMedia: async (c) => { calls.push(c); return fakeStream; },
   });
   assert.equal(stream1, fakeStream);
-  assert.deepEqual(calls[0], { audio: { deviceId: { exact: 'usb-mic-1' } } });
+  assert.deepEqual(calls[0], { audio: { ...rawAudio, deviceId: { exact: 'usb-mic-1' } } });
 
   // Unplugged device (OverconstrainedError) falls back cleanly to default mic
   const fallbackCalls = [];
@@ -155,4 +158,43 @@ test('microphone picker builds exact device constraints, formats audio inputs, a
   assert.equal(stream2, fakeStream);
   assert.equal(fallbackCalls.length, 2);
   assert.deepEqual(fallbackCalls[1], { audio: true });
+});
+
+test('saveMicRecordingToWav converts WebM/Opus bytes to 48kHz mono WAV and preload/main wire mic IPC & permissions', () => {
+  // Reject empty recordings cleanly
+  assert.equal(saveMicRecordingToWav({ bytes: [], outDir: os.tmpdir() }).ok, false);
+
+  // Verify preload exposes saveMicRecording & saveAudioRecording -> ai:audio:saveRecording
+  const preloadSrc = fs.readFileSync(path.resolve('electron/preload.cjs'), 'utf8');
+  assert.match(preloadSrc, /saveAudioRecording:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\('ai:audio:saveRecording'/);
+  assert.match(preloadSrc, /saveMicRecording:\s*\([^)]*\)\s*=>\s*ipcRenderer\.invoke\('ai:audio:saveRecording'/);
+
+  // Verify Electron main grants local media/audioCapture permission for mic capture
+  const mainSrc = fs.readFileSync(path.resolve('electron/main.cjs'), 'utf8');
+  assert.match(mainSrc, /setPermissionRequestHandler/);
+  assert.match(mainSrc, /setPermissionCheckHandler/);
+
+  // Real FFmpeg WebM/Opus -> 48kHz mono WAV round-trip (skip only if ffmpeg unavailable)
+  const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+  if (!hasFfmpeg) return;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-mic-'));
+  try {
+    const webmPath = path.join(tmpDir, 'sample.webm');
+    const gen = spawnSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1:sample_rate=48000',
+      '-c:a', 'libopus', webmPath,
+    ]);
+    assert.equal(gen.status, 0, 'failed to synthesize test webm');
+    const bytes = Array.from(fs.readFileSync(webmPath));
+    const saved = saveMicRecordingToWav({ bytes, name: 'mic_A1_test', outDir: tmpDir });
+    assert.equal(saved.ok, true, saved.error);
+    assert.ok(fs.existsSync(saved.path));
+    assert.match(saved.name, /^mic_A1_test_.*\.wav$/);
+    const header = fs.readFileSync(saved.path).subarray(0, 12).toString('ascii');
+    assert.ok(header.startsWith('RIFF') && header.endsWith('WAVE'));
+    assert.ok(fs.statSync(saved.path).size > 80000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
