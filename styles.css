@@ -3124,7 +3124,28 @@ input[type="color"] { height: 2.35rem; padding: 3px; border: 1px solid var(--lin
 body.file-drag .timeline .canvas { outline: 2px dashed var(--zd-blue-fill, #2F6FE4); outline-offset: -2px; }
 .file-drop-hint { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 400; pointer-events: none; padding: 8px 14px; border-radius: 999px; background: var(--zd-blue-soft, #15284A); color: var(--zd-blue-text, #7FAEFF); border: 1px solid var(--zd-blue-fill, #2F6FE4); font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 
-/* ---------- Record button, 3-2-1 countdown & armed track channels ---------- */
+/* ---------- Record button, mic picker, 3-2-1 countdown & armed track channels ---------- */
+.record-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mic-select {
+  height: 2.3rem;
+  max-width: 155px;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--line2);
+  background: var(--control);
+  color: var(--text);
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.mic-select:hover {
+  background: #36404e;
+  border-color: #718198;
+}
 .record-btn {
   background: rgba(239, 68, 68, 0.14);
   border-color: rgba(239, 68, 68, 0.55);

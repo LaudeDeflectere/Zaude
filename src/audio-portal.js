@@ -227,7 +227,18 @@ export function initAudioPortal({ store, actions }) {
       return;
     }
     try {
-      recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let savedMic = '';
+      try { savedMic = localStorage.getItem('zaude.selectedMicDeviceId') || ''; } catch { /* ignore */ }
+      const constraints = savedMic && savedMic !== 'default' ? { audio: { deviceId: { exact: savedMic } } } : { audio: true };
+      try {
+        recStream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (micErr) {
+        if (savedMic && (micErr.name === 'OverconstrainedError' || micErr.name === 'NotFoundError')) {
+          recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw micErr;
+        }
+      }
       recChunks = [];
       mediaRecorder = new MediaRecorder(recStream);
       mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) recChunks.push(ev.data); };

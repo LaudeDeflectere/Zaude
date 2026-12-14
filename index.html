@@ -18,7 +18,12 @@
       <button id="help-open" title="Open Help, Shortcuts, MCP Setup &amp; AI Tips">Help &amp; Tips</button>
       <button id="update-btn" title="Check for updates">Check for updates</button>
       <button id="export-top" class="primary" data-action="export">Export</button>
-      <button id="record-top" class="record-btn" title="Record microphone audio into highlighted audio channel (Ctrl+Shift+R)">⏺ Record</button>
+      <span class="record-group">
+        <select id="mic-device-select" class="mic-select" aria-label="Select microphone input" title="Choose which microphone to record from">
+          <option value="">🎙️ Default Mic</option>
+        </select>
+        <button id="record-top" class="record-btn" title="Record microphone audio into highlighted audio channel (Ctrl+Shift+R)">⏺ Record</button>
+      </span>
     </div>
     <div class="studio-row" role="group" aria-label="Studios and machines">
       <button id="t2v-open" class="ai" title="Open Mannimmate AI Studio (Text to Video, RefMod, Restyle, Coverage)">AI Studio</button>
@@ -127,6 +132,14 @@
             <label>Category / Game
               <input id="xva-clone-game" type="text" value="Mic Clones" style="width:100%">
             </label>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end">
+            <label>Microphone Input
+              <select id="xva-mic-select" style="width:100%">
+                <option value="">🎙️ Default Microphone</option>
+              </select>
+            </label>
+            <button type="button" id="xva-mic-refresh" title="Refresh available microphones">↻</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <button type="button" id="xva-clone-rec">⏺ Record Mic Sample</button>

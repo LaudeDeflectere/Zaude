@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as T from '../src/timeline.js';
+import { buildAudioConstraints, formatMicDevices, openSelectedMicStream } from '../src/voice-record-xva.js';
 
 const require = createRequire(import.meta.url);
 const xva = require('../electron/xvasynth.cjs');
@@ -108,4 +109,50 @@ test('xvasynth settings, disk character scanning, mic voice cloning, and audio p
   assert.ok(calls.some((c) => c.url.endsWith('/synthesize') && c.payload.vc_audio_path === micWav));
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('microphone picker builds exact device constraints, formats audio inputs, and falls back if unplugged', async () => {
+  assert.deepEqual(buildAudioConstraints(''), { audio: true });
+  assert.deepEqual(buildAudioConstraints('default'), { audio: true });
+  assert.deepEqual(buildAudioConstraints('usb-mic-1'), { audio: { deviceId: { exact: 'usb-mic-1' } } });
+
+  const formatted = formatMicDevices([
+    { kind: 'videoinput', deviceId: 'cam-1', label: 'Webcam' },
+    { kind: 'audiooutput', deviceId: 'spk-1', label: 'Speakers' },
+    { kind: 'audioinput', deviceId: 'default', label: '' },
+    { kind: 'audioinput', deviceId: 'usb-mic-1', label: 'DJI Mic Mini' },
+    { kind: 'audioinput', deviceId: 'usb-mic-1', label: 'DJI Mic Mini (dup)' },
+    { kind: 'audioinput', deviceId: 'mic-2', label: '' },
+  ]);
+  assert.deepEqual(formatted, [
+    { deviceId: 'default', label: 'System Default Microphone' },
+    { deviceId: 'usb-mic-1', label: 'DJI Mic Mini' },
+    { deviceId: 'mic-2', label: 'Microphone 3' },
+  ]);
+
+  // Exact device selection passes deviceId constraint
+  const calls = [];
+  const fakeStream = { getTracks: () => [] };
+  const stream1 = await openSelectedMicStream('usb-mic-1', {
+    getUserMedia: async (c) => { calls.push(c); return fakeStream; },
+  });
+  assert.equal(stream1, fakeStream);
+  assert.deepEqual(calls[0], { audio: { deviceId: { exact: 'usb-mic-1' } } });
+
+  // Unplugged device (OverconstrainedError) falls back cleanly to default mic
+  const fallbackCalls = [];
+  const stream2 = await openSelectedMicStream('gone-mic', {
+    getUserMedia: async (c) => {
+      fallbackCalls.push(c);
+      if (c.audio && c.audio.deviceId) {
+        const err = new Error('Device disconnected');
+        err.name = 'OverconstrainedError';
+        throw err;
+      }
+      return fakeStream;
+    },
+  });
+  assert.equal(stream2, fakeStream);
+  assert.equal(fallbackCalls.length, 2);
+  assert.deepEqual(fallbackCalls[1], { audio: true });
 });

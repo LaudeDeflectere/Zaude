@@ -1,6 +1,58 @@
 // Top-bar Microphone Record (Ctrl+Shift+R with 3-2-1 countdown into highlighted audio channel)
-// + xVASynth Voice Profile Conversion & Mic Voice Cloning dialog.
+// + Microphone Device Picker + xVASynth Voice Profile Conversion & Mic Voice Cloning dialog.
 const $ = (id) => document.getElementById(id);
+
+export const MIC_STORAGE_KEY = 'zaude.selectedMicDeviceId';
+
+export function buildAudioConstraints(deviceId) {
+  const id = typeof deviceId === 'string' ? deviceId.trim() : '';
+  if (!id || id === 'default') return { audio: true };
+  return { audio: { deviceId: { exact: id } } };
+}
+
+export function formatMicDevices(devices = []) {
+  const seen = new Set();
+  const list = [];
+  let idx = 1;
+  for (const d of devices || []) {
+    if (!d || d.kind !== 'audioinput') continue;
+    const id = String(d.deviceId || '').trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const rawLabel = String(d.label || '').trim();
+    const label = rawLabel || (id === 'default' ? 'System Default Microphone' : `Microphone ${idx}`);
+    list.push({ deviceId: id, label });
+    idx += 1;
+  }
+  return list;
+}
+
+export async function openSelectedMicStream(deviceId, mediaDevices = (typeof navigator !== 'undefined' ? navigator.mediaDevices : null)) {
+  if (!mediaDevices || !mediaDevices.getUserMedia) {
+    throw new Error('Microphone capture is unavailable in this environment.');
+  }
+  const constraints = buildAudioConstraints(deviceId);
+  try {
+    return await mediaDevices.getUserMedia(constraints);
+  } catch (err) {
+    // If a previously saved USB/Bluetooth mic was unplugged, fall back gracefully to default mic
+    if (deviceId && err && (err.name === 'OverconstrainedError' || err.name === 'NotFoundError')) {
+      return await mediaDevices.getUserMedia({ audio: true });
+    }
+    throw err;
+  }
+}
+
+function getSavedMicId() {
+  try { return localStorage.getItem(MIC_STORAGE_KEY) || ''; } catch { return ''; }
+}
+
+function saveMicId(deviceId) {
+  try {
+    if (deviceId) localStorage.setItem(MIC_STORAGE_KEY, deviceId);
+    else localStorage.removeItem(MIC_STORAGE_KEY);
+  } catch { /* ignore storage restrictions */ }
+}
 
 function playCountdownBeep(finalBeep = false) {
   try {
@@ -23,6 +75,9 @@ function playCountdownBeep(finalBeep = false) {
 
 export function initVoiceRecordAndXva({ store, actions }) {
   const recBtn = $('record-top');
+  const micSelectTop = $('mic-device-select');
+  const micSelectXva = $('xva-mic-select');
+  const micRefreshXva = $('xva-mic-refresh');
   const countdownEl = $('record-countdown');
   const countdownNum = $('record-countdown-num');
   const countdownSub = $('record-countdown-sub');
@@ -36,6 +91,77 @@ export function initVoiceRecordAndXva({ store, actions }) {
   let recordTargetTrack = 'A1';
   let recordStartPlayhead = 0;
   let countdownCancel = false;
+  let selectedMicId = getSavedMicId();
+  let availableMics = [];
+  let micLabelsUnlocked = false;
+
+  function selectedMicLabel() {
+    const found = availableMics.find((m) => m.deviceId === selectedMicId);
+    return found ? found.label : 'Default Mic';
+  }
+
+  function renderMicSelects() {
+    const selects = [micSelectTop, micSelectXva].filter(Boolean);
+    for (const sel of selects) {
+      sel.replaceChildren();
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = sel === micSelectTop ? '🎙️ Default Mic' : '🎙️ System Default Microphone';
+      sel.append(defOpt);
+      for (const m of availableMics) {
+        if (m.deviceId === 'default') continue;
+        const opt = document.createElement('option');
+        opt.value = m.deviceId;
+        opt.textContent = `🎙️ ${m.label}`;
+        sel.append(opt);
+      }
+      const stillPresent = availableMics.some((m) => m.deviceId === selectedMicId);
+      sel.value = stillPresent ? selectedMicId : '';
+    }
+    if (selectedMicId && !availableMics.some((m) => m.deviceId === selectedMicId)) {
+      selectedMicId = '';
+      saveMicId('');
+    }
+  }
+
+  async function refreshMicDevices({ requestPermission = false } = {}) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      let raw = await navigator.mediaDevices.enumerateDevices();
+      const hasLabels = raw.some((d) => d.kind === 'audioinput' && d.label);
+      if (!hasLabels && requestPermission && !micLabelsUnlocked && navigator.mediaDevices.getUserMedia) {
+        try {
+          const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
+          probe.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
+          micLabelsUnlocked = true;
+          raw = await navigator.mediaDevices.enumerateDevices();
+        } catch { /* user declined permission — keep generic names */ }
+      }
+      availableMics = formatMicDevices(raw);
+      renderMicSelects();
+    } catch { /* non-fatal */ }
+  }
+
+  function onMicSelectionChanged(newId) {
+    selectedMicId = String(newId || '').trim();
+    saveMicId(selectedMicId);
+    renderMicSelects();
+    actions.log(`🎙️ Microphone set to: ${selectedMicLabel()}`);
+  }
+
+  for (const sel of [micSelectTop, micSelectXva].filter(Boolean)) {
+    sel.addEventListener('change', (e) => onMicSelectionChanged(e.target.value));
+    sel.addEventListener('pointerdown', () => {
+      if (!availableMics.some((m) => m.label && !/^Microphone \d+$/.test(m.label))) {
+        refreshMicDevices({ requestPermission: true });
+      }
+    });
+  }
+  micRefreshXva?.addEventListener('click', () => { refreshMicDevices({ requestPermission: true }); });
+  if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+    navigator.mediaDevices.addEventListener('devicechange', () => { refreshMicDevices(); });
+  }
+  refreshMicDevices();
 
   function fmtElapsed(ms) {
     const sec = Math.max(0, Math.floor(ms / 1000));
@@ -125,7 +251,8 @@ export function initVoiceRecordAndXva({ store, actions }) {
     countdownCancel = false;
 
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStream = await openSelectedMicStream(selectedMicId);
+      if (!micLabelsUnlocked) { micLabelsUnlocked = true; refreshMicDevices(); }
     } catch (err) {
       return actions.log(`Microphone permission denied: ${err.message || err}`);
     }
@@ -135,7 +262,7 @@ export function initVoiceRecordAndXva({ store, actions }) {
       recBtn.classList.add('recording');
       recBtn.textContent = '⏹ Cancel';
     }
-    if (countdownSub) countdownSub.textContent = `Recording into ${recordTargetTrack}…`;
+    if (countdownSub) countdownSub.textContent = `Recording into ${recordTargetTrack} · ${selectedMicLabel()}…`;
     if (countdownEl) countdownEl.hidden = false;
 
     for (const n of [3, 2, 1]) {
@@ -287,6 +414,7 @@ export function initVoiceRecordAndXva({ store, actions }) {
         : 'Select an audio clip on the timeline.';
     }
     if (xvaDialog) xvaDialog.hidden = false;
+    refreshMicDevices();
     await loadXvaData();
   };
 
@@ -366,7 +494,8 @@ export function initVoiceRecordAndXva({ store, actions }) {
     }
 
     try {
-      cloneStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      cloneStream = await openSelectedMicStream(selectedMicId);
+      if (!micLabelsUnlocked) { micLabelsUnlocked = true; refreshMicDevices(); }
       cloneChunks = [];
       cloneRecorder = new MediaRecorder(cloneStream);
       cloneRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) cloneChunks.push(ev.data); };
