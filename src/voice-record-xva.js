@@ -48,6 +48,55 @@ export async function openSelectedMicStream(deviceId, mediaDevices = (typeof nav
   }
 }
 
+export function mergeVoiceCharacters(refmods = [], xvaChars = []) {
+  const cards = [];
+  const seen = new Set();
+  for (const m of refmods || []) {
+    if (!m) continue;
+    const refmodFile = String(m.file || m.id || '').trim();
+    if (!refmodFile) continue;
+    const key = `refmod:${refmodFile}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const name = String(m.name || m.firstName || refmodFile).trim();
+    const category = String(m.category || '').trim();
+    // Skip pure location/environment refmods when character voices exist
+    if (category.toLowerCase() === 'location' && !m.hasVoice) continue;
+    cards.push({
+      id: key,
+      kind: 'refmod',
+      name,
+      sub: m.hasVoice ? 'Character Voice' : (category || 'RefMod'),
+      imageUrl: m.headshotUrl || null,
+      voiceUrl: (m.hasVoice && m.voiceUrl) ? m.voiceUrl : null,
+      refmodFile,
+      searchText: `${name} ${category} ${refmodFile}`.toLowerCase(),
+      rank: (m.hasVoice && m.headshotUrl ? 0 : (m.headshotUrl ? 1 : (m.hasVoice ? 2 : 3))),
+      raw: m,
+    });
+  }
+  for (const c of xvaChars || []) {
+    if (!c || !c.id) continue;
+    const key = `xva:${c.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cards.push({
+      id: key,
+      kind: 'xva',
+      name: String(c.name || c.voiceId || c.id).trim(),
+      sub: c.isClone ? 'Mic Clone' : String(c.game || 'xVASynth'),
+      imageUrl: c.imageUrl || null,
+      voiceUrl: c.voiceUrl || null,
+      refmodFile: null,
+      searchText: `${c.name || ''} ${c.game || ''} ${c.voiceId || ''}`.toLowerCase(),
+      rank: c.isClone ? 1 : 4,
+      raw: c,
+    });
+  }
+  cards.sort((a, b) => (a.rank - b.rank) || a.name.localeCompare(b.name));
+  return cards;
+}
+
 function getSavedMicId() {
   try { return localStorage.getItem(MIC_STORAGE_KEY) || ''; } catch { return ''; }
 }
@@ -379,48 +428,156 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     if (!e.repeat) startCountdownAndRecord();
   });
 
-  // ---------- xVASynth Dialog & Mic Voice Cloning ----------
+  // ---------- Change Voice Character Face Picker + xVASynth & Mic Voice Cloning ----------
   const xvaApi = window.zaudeXva || null;
+  const aiApi = window.zaudeAI || null;
   const xvaDialog = $('xvasynth-dialog');
-  const xvaSelect = $('xva-char-select');
+  const vcGrid = $('vc-char-grid');
   const xvaSearch = $('xva-char-search');
   const xvaStatus = $('xva-status');
   const xvaCloneStatus = $('xva-clone-status');
 
   let activeClip = null;
   let allCharacters = [];
+  let selectedCharId = '';
+  let previewAudio = null;
+  let previewCharId = null;
   let cloneRecorder = null;
   let cloneStream = null;
   let cloneChunks = [];
 
   function setXvaStatus(msg) { if (xvaStatus) xvaStatus.textContent = msg; }
 
-  function renderCharacterOptions() {
-    if (!xvaSelect) return;
-    const q = (xvaSearch ? xvaSearch.value : '').trim().toLowerCase();
-    const filtered = allCharacters.filter((c) => !q || `${c.name} ${c.game} ${c.voiceId}`.toLowerCase().includes(q));
-    xvaSelect.replaceChildren();
-    if (!filtered.length) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = allCharacters.length ? 'No matching characters' : 'No xVASynth characters found — check Settings or Clone from Mic below';
-      xvaSelect.append(opt);
+  function stopVoicePreview() {
+    if (previewAudio) {
+      try { previewAudio.pause(); } catch { /* ignore */ }
+      previewAudio = null;
+    }
+    previewCharId = null;
+    if (vcGrid) {
+      vcGrid.querySelectorAll('.vc-play-btn.playing').forEach((b) => {
+        b.classList.remove('playing');
+        b.textContent = '🔊';
+      });
+    }
+  }
+
+  function toggleVoicePreview(ch, btn) {
+    if (!ch || !ch.voiceUrl) {
+      setXvaStatus(`No voice preview audio found for "${ch ? ch.name : 'this character'}".`);
       return;
     }
+    if (previewCharId === ch.id && previewAudio) {
+      stopVoicePreview();
+      return;
+    }
+    stopVoicePreview();
+    previewCharId = ch.id;
+    if (btn) {
+      btn.classList.add('playing');
+      btn.textContent = '⏹';
+    }
+    previewAudio = new Audio(ch.voiceUrl);
+    previewAudio.addEventListener('ended', () => stopVoicePreview(), { once: true });
+    previewAudio.addEventListener('error', () => {
+      stopVoicePreview();
+      setXvaStatus(`Could not play voice preview for "${ch.name}".`);
+    }, { once: true });
+    previewAudio.play().catch(() => stopVoicePreview());
+  }
+
+  function renderCharacterGrid() {
+    if (!vcGrid) return;
+    const q = (xvaSearch ? xvaSearch.value : '').trim().toLowerCase();
+    const filtered = allCharacters.filter((c) => !q || c.searchText.includes(q));
+    vcGrid.replaceChildren();
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'muted';
+      empty.style.cssText = 'grid-column:1/-1;padding:18px;text-align:center';
+      empty.textContent = allCharacters.length
+        ? 'No matching characters.'
+        : 'No character voices found yet — create a Character RefMod or clone from your mic below.';
+      vcGrid.append(empty);
+      return;
+    }
+    if (!selectedCharId || !allCharacters.some((c) => c.id === selectedCharId)) {
+      selectedCharId = filtered[0].id;
+    }
     for (const c of filtered) {
-      const opt = document.createElement('option');
-      opt.value = c.id;
-      opt.textContent = `${c.isClone ? '🎙️ ' : ''}${c.name} (${c.game})`;
-      xvaSelect.append(opt);
+      const card = document.createElement('div');
+      const isSelected = c.id === selectedCharId;
+      card.className = `vc-card${isSelected ? ' selected' : ''}`;
+      card.setAttribute('role', 'option');
+      card.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      card.tabIndex = 0;
+      card.title = `${c.name} (${c.sub})`;
+
+      if (c.imageUrl) {
+        const img = document.createElement('img');
+        img.className = 'vc-card-img';
+        img.src = c.imageUrl;
+        img.alt = c.name;
+        img.loading = 'lazy';
+        card.append(img);
+      } else {
+        const fb = document.createElement('div');
+        fb.className = 'vc-card-fallback';
+        fb.textContent = (c.name || '?').slice(0, 2).toUpperCase();
+        card.append(fb);
+      }
+
+      if (isSelected) {
+        const badge = document.createElement('span');
+        badge.className = 'vc-selected-badge';
+        badge.textContent = '✓';
+        badge.setAttribute('aria-hidden', 'true');
+        card.append(badge);
+      }
+
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = `vc-play-btn${previewCharId === c.id ? ' playing' : ''}`;
+      playBtn.textContent = previewCharId === c.id ? '⏹' : '🔊';
+      playBtn.disabled = !c.voiceUrl;
+      playBtn.title = c.voiceUrl ? `Hear ${c.name}'s voice` : `No preview audio for ${c.name}`;
+      playBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleVoicePreview(c, playBtn);
+      });
+      card.append(playBtn);
+
+      const lbl = document.createElement('div');
+      lbl.className = 'vc-card-label';
+      lbl.textContent = c.name;
+      const sub = document.createElement('span');
+      sub.className = 'vc-card-sub';
+      sub.textContent = c.sub;
+      lbl.append(sub);
+      card.append(lbl);
+
+      const selectThis = () => {
+        selectedCharId = c.id;
+        renderCharacterGrid();
+      };
+      card.addEventListener('click', selectThis);
+      card.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectThis(); }
+      });
+      vcGrid.append(card);
     }
   }
 
   async function loadXvaData() {
-    if (!xvaApi) {
-      setXvaStatus('xVASynth integration is available in the desktop app.');
+    if (!xvaApi && !aiApi) {
+      setXvaStatus('Change Voice is available in the desktop app.');
       return;
     }
-    const sRes = await xvaApi.getSettings();
+    const [refRes, sRes, cRes] = await Promise.all([
+      aiApi && aiApi.refmodsList ? aiApi.refmodsList().catch(() => null) : Promise.resolve(null),
+      xvaApi && xvaApi.getSettings ? xvaApi.getSettings().catch(() => null) : Promise.resolve(null),
+      xvaApi && xvaApi.listCharacters ? xvaApi.listCharacters().catch(() => null) : Promise.resolve(null),
+    ]);
     if (sRes && sRes.ok && sRes.settings) {
       const cfg = sRes.settings;
       if ($('xva-server-url')) $('xva-server-url').value = cfg.serverUrl || 'http://127.0.0.1:8008';
@@ -433,12 +590,11 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
       if ($('xva-use-sr')) $('xva-use-sr').checked = Boolean(cfg.useSR);
       if ($('xva-use-cleanup')) $('xva-use-cleanup').checked = Boolean(cfg.useCleanup);
     }
-    const cRes = await xvaApi.listCharacters();
-    if (cRes && cRes.ok) {
-      allCharacters = cRes.characters || [];
-      renderCharacterOptions();
-      setXvaStatus(`Loaded ${allCharacters.length} character(s). xVASynth server: ${cRes.serverOnline ? '🟢 Online' : '⚪ Offline (configure URL or start xVASynth)'}.`);
-    }
+    const refmods = (refRes && refRes.ok && Array.isArray(refRes.refmods)) ? refRes.refmods : [];
+    const xvaChars = (cRes && cRes.ok && Array.isArray(cRes.characters)) ? cRes.characters : [];
+    allCharacters = mergeVoiceCharacters(refmods, xvaChars);
+    renderCharacterGrid();
+    setXvaStatus(`Loaded ${allCharacters.length} character(s). Click a face, hit 🔊 to preview, then click Convert.`);
   }
 
   async function saveCurrentXvaSettings() {
@@ -457,33 +613,63 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
   }
 
   async function runConvert(replaceExisting) {
-    if (!xvaApi || !activeClip || !activeClip.path) return setXvaStatus('Select an audio clip first.');
-    const charId = xvaSelect ? xvaSelect.value : '';
-    const character = allCharacters.find((c) => c.id === charId);
-    if (!character) return setXvaStatus('Pick a character voice profile first.');
+    if (!activeClip || !activeClip.path) return setXvaStatus('Right-click an audio clip on the timeline first.');
+    const character = allCharacters.find((c) => c.id === selectedCharId);
+    if (!character) return setXvaStatus('Click a character square first.');
 
-    await saveCurrentXvaSettings();
-    setXvaStatus(`Converting "${activeClip.name}" to ${character.name} via xVASynth…`);
-    const res = await xvaApi.convertAudio({
-      audioPath: activeClip.path,
-      character,
-      transcript: ($('xva-transcript') && $('xva-transcript').value.trim()) || '',
-    });
-    if (!res || !res.ok) return setXvaStatus((res && res.error) || 'xVASynth conversion failed.');
-    actions.insertAudioClip({
-      path: res.path,
-      url: res.url,
-      name: res.name,
-      dur: res.dur || activeClip.dur,
-      track: replaceExisting ? activeClip.track : (store.get().armedAudioTrack || activeClip.track),
-      start: activeClip.start,
-      replaceClipId: replaceExisting ? activeClip.id : null,
-    });
-    setXvaStatus(`✅ Converted to ${character.name} and ${replaceExisting ? 'replaced' : 'added to'} timeline.`);
+    stopVoicePreview();
+    const transcript = ($('xva-transcript') && $('xva-transcript').value.trim()) || '';
+    const convertBtn = $('xva-convert-replace');
+    const newBtn = $('xva-convert-new');
+    if (convertBtn) convertBtn.disabled = true;
+    if (newBtn) newBtn.disabled = true;
+
+    try {
+      let res = null;
+      if (character.kind === 'refmod') {
+        if (!aiApi || !aiApi.voiceChangeAudio) return setXvaStatus('Character voice conversion is unavailable.');
+        setXvaStatus(`Converting "${activeClip.name}" to ${character.name}'s voice…`);
+        res = await aiApi.voiceChangeAudio({
+          sourceAudioPath: activeClip.path,
+          refmod: character.refmodFile,
+          refmodName: character.name,
+          transcript,
+        });
+      } else {
+        if (!xvaApi) return setXvaStatus('xVASynth conversion is unavailable.');
+        await saveCurrentXvaSettings();
+        setXvaStatus(`Converting "${activeClip.name}" to ${character.name} via xVASynth…`);
+        res = await xvaApi.convertAudio({
+          audioPath: activeClip.path,
+          character: character.raw,
+          transcript,
+        });
+      }
+      if (!res || !res.ok || !res.path) return setXvaStatus((res && res.error) || 'Voice conversion failed.');
+      actions.insertAudioClip({
+        path: res.path,
+        url: res.url,
+        name: res.name || `${character.name}_voice.wav`,
+        dur: res.dur || activeClip.dur,
+        track: replaceExisting ? activeClip.track : (store.get().armedAudioTrack || activeClip.track),
+        start: activeClip.start,
+        replaceClipId: replaceExisting ? activeClip.id : null,
+      });
+      setXvaStatus(`✅ Converted to ${character.name} and ${replaceExisting ? 'replaced' : 'added to'} timeline.`);
+    } finally {
+      if (convertBtn) convertBtn.disabled = false;
+      if (newBtn) newBtn.disabled = false;
+    }
+  }
+
+  function closeChangeVoiceDialog() {
+    stopVoicePreview();
+    if (xvaDialog) xvaDialog.hidden = true;
   }
 
   window.__zaudeOpenXvaSynth = async (clip) => {
     activeClip = clip || null;
+    stopVoicePreview();
     if ($('xva-clip-info')) {
       $('xva-clip-info').textContent = clip
         ? `Audio clip: ${clip.name} · ${(Number(clip.dur) || 0).toFixed(2)}s (${clip.track})`
@@ -494,9 +680,9 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     await loadXvaData();
   };
 
-  $('xva-close')?.addEventListener('click', () => { if (xvaDialog) xvaDialog.hidden = true; });
-  xvaDialog?.addEventListener('click', (e) => { if (e.target === xvaDialog) xvaDialog.hidden = true; });
-  xvaSearch?.addEventListener('input', renderCharacterOptions);
+  $('xva-close')?.addEventListener('click', closeChangeVoiceDialog);
+  xvaDialog?.addEventListener('click', (e) => { if (e.target === xvaDialog) closeChangeVoiceDialog(); });
+  xvaSearch?.addEventListener('input', renderCharacterGrid);
   $('xva-refresh-chars')?.addEventListener('click', () => { loadXvaData(); });
   $('xva-convert-replace')?.addEventListener('click', () => { runConvert(true); });
   $('xva-convert-new')?.addEventListener('click', () => { runConvert(false); });
@@ -529,7 +715,8 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     if (r && r.ok) {
       if (xvaCloneStatus) xvaCloneStatus.textContent = `✅ Cloned "${r.character.name}" into your character list!`;
       await loadXvaData();
-      if (xvaSelect) xvaSelect.value = r.character.id;
+      selectedCharId = `xva:${r.character.id}`;
+      renderCharacterGrid();
     } else if (xvaCloneStatus) {
       xvaCloneStatus.textContent = `❌ ${(r && r.error) || 'Voice cloning failed.'}`;
     }
@@ -562,7 +749,8 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
         if (cloned && cloned.ok) {
           if (xvaCloneStatus) xvaCloneStatus.textContent = `✅ Cloned "${cloned.character.name}" from your microphone!`;
           await loadXvaData();
-          if (xvaSelect) xvaSelect.value = cloned.character.id;
+          selectedCharId = `xva:${cloned.character.id}`;
+          renderCharacterGrid();
         } else if (xvaCloneStatus) {
           xvaCloneStatus.textContent = `❌ ${(cloned && cloned.error) || 'Cloning failed.'}`;
         }

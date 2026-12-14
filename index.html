@@ -51,28 +51,27 @@
 </div>
 
 <div id="xvasynth-dialog" class="modal" hidden>
-  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="xva-title" style="max-width:560px">
+  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="xva-title" style="max-width:640px">
     <div class="modal-head">
-      <h2 id="xva-title">🎭 xVASynth Voice Profile &amp; Mic Cloning</h2>
+      <h2 id="xva-title">🎙️ Change Voice</h2>
       <button type="button" id="xva-close">Close</button>
     </div>
     <div class="dialog-fields" style="display:grid;gap:10px">
-      <div id="xva-clip-info" class="muted">Right-click any audio clip to change its voice profile.</div>
+      <div id="xva-clip-info" class="muted">Right-click any audio clip to change its voice.</div>
 
-      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end">
-        <label>Character Voice Profile (from xVASynth &amp; Mic Clones)
-          <input id="xva-char-search" type="search" placeholder="Search characters (e.g. Skyrim, Fallout, Mic Clones)…" style="width:100%;margin-bottom:4px">
-          <select id="xva-char-select" style="width:100%"></select>
-        </label>
-        <button type="button" id="xva-refresh-chars" title="Reload character list from xVASynth server &amp; folder">↻ Refresh</button>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center">
+        <input id="xva-char-search" type="search" placeholder="Search characters…" style="width:100%">
+        <button type="button" id="xva-refresh-chars" title="Reload character voices">↻ Refresh</button>
       </div>
 
-      <label>Spoken text / transcript (optional — helps xVASynth speech-to-speech alignment)
+      <div id="vc-char-grid" class="vc-char-grid" role="listbox" aria-label="Character voices"></div>
+
+      <label>Spoken text / transcript (optional — helps speech-to-speech alignment)
         <input id="xva-transcript" type="text" placeholder="Leave blank for pure voice conversion, or type spoken line…" style="width:100%">
       </label>
 
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" id="xva-convert-replace" class="primary">🎭 Convert &amp; Replace Audio</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" id="xva-convert-replace" class="btn-purple">🎙️ Convert</button>
         <button type="button" id="xva-convert-new">➕ Convert as New Clip</button>
       </div>
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import * as T from '../src/timeline.js';
-import { buildAudioConstraints, formatMicDevices, openSelectedMicStream } from '../src/voice-record-xva.js';
+import { buildAudioConstraints, formatMicDevices, openSelectedMicStream, mergeVoiceCharacters } from '../src/voice-record-xva.js';
 
 const require = createRequire(import.meta.url);
 const xva = require('../electron/xvasynth.cjs');
@@ -221,4 +221,34 @@ test('ADR lip-sync recording pre-buffers video during 3-2-1, rolls playhead, mut
 
   const mainSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   assert.match(mainSrc, /initVoiceRecordAndXva\(\{\s*store,\s*actions,\s*engine\s*\}\)/);
+});
+
+test('Change Voice purple menu button and square character face picker merge RefMods + xVASynth voices cleanly', () => {
+  const cards = mergeVoiceCharacters(
+    [
+      { file: 'hero.safetensors', name: 'Hero', category: 'character', hasVoice: true, headshotUrl: 'http://127.0.0.1/hero.png', voiceUrl: 'http://127.0.0.1/hero.wav' },
+      { file: 'castle.safetensors', name: 'Castle', category: 'location', hasVoice: false, headshotUrl: 'http://127.0.0.1/castle.png' },
+      { file: 'mage.safetensors', name: 'Mage', category: 'character', hasVoice: false, headshotUrl: 'http://127.0.0.1/mage.png' },
+    ],
+    [
+      { id: 'clone_1', name: 'My Clone', game: 'Mic Clones', isClone: true, voiceUrl: 'http://127.0.0.1/clone.wav' },
+      { id: 'sk_ulfric', name: 'Ulfric', game: 'skyrim', isClone: false },
+    ],
+  );
+  // Location-only RefMod without voice is excluded; Hero (face + voice) comes first
+  assert.equal(cards.some((c) => c.name === 'Castle'), false);
+  assert.equal(cards[0].name, 'Hero');
+  assert.equal(cards[0].imageUrl, 'http://127.0.0.1/hero.png');
+  assert.equal(cards[0].voiceUrl, 'http://127.0.0.1/hero.wav');
+  assert.ok(cards.some((c) => c.name === 'My Clone' && c.voiceUrl === 'http://127.0.0.1/clone.wav'));
+
+  // Verify purple right-click Change Voice button & square face grid markup/styles
+  const panelsSrc = fs.readFileSync(path.resolve('src/panels.js'), 'utf8');
+  assert.match(panelsSrc, /data-ctx="change-voice" class="menu-voice-purple"/);
+  const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(htmlSrc, /id="vc-char-grid"/);
+  assert.match(htmlSrc, /id="xva-convert-replace" class="btn-purple"/);
+  const cssSrc = fs.readFileSync(path.resolve('styles.css'), 'utf8');
+  assert.match(cssSrc, /\.vc-card\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/);
+  assert.match(cssSrc, /\.vc-play-btn\s*\{[^}]*top:\s*6px;[^}]*right:\s*6px;/);
 });

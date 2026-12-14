@@ -2637,7 +2637,19 @@ function registerAiHandlers() {
     const cfg = xvasynth.loadSettings(app.getPath('userData'));
     return xvasynth.testConnection(serverUrl || cfg.serverUrl);
   });
-  ipcMain.handle('xva:listCharacters', () => xvasynth.listCharacters(xvasynth.loadSettings(app.getPath('userData'))));
+  ipcMain.handle('xva:listCharacters', async () => {
+    const res = await xvasynth.listCharacters(xvasynth.loadSettings(app.getPath('userData')));
+    if (res && res.ok && Array.isArray(res.characters)) {
+      res.characters = res.characters.map((c) => {
+        if (c && c.audioPath && fs.existsSync(c.audioPath)) {
+          pickedMediaDirs.add(path.dirname(c.audioPath));
+          return { ...c, voiceUrl: mediaUrlFor(c.audioPath) };
+        }
+        return c;
+      });
+    }
+    return res;
+  });
   ipcMain.handle('xva:cloneFromMic', (_e, { name, game, audioPath } = {}) => {
     const settings = loadSettings();
     const res = xvasynth.cloneVoiceFromMic({ name, game, audioPath, outDir: settings.outDir || defaultOutDir(), configDir: app.getPath('userData') });
