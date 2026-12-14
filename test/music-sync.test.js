@@ -115,9 +115,22 @@ test('checkSpotify falls back to zero-key Spotify oEmbed for track links and sea
   assert.equal(linkRes.spotifyUrl, 'https://open.spotify.com/search/Daft%20Punk%20Get%20Lucky');
 });
 
-test('music-recognize.py parses shazamio dict results and AudD results accurately', () => {
-  const venvPy = path.resolve('.venv-music/bin/python');
-  const python = fs.existsSync(venvPy) ? venvPy : 'python3';
+function findPythonWith(mods = []) {
+  const venvPy = path.resolve(process.platform === 'win32' ? '.venv-music/Scripts/python.exe' : '.venv-music/bin/python');
+  const candidates = [venvPy, process.platform === 'win32' ? 'python' : 'python3', 'python'].filter((c) => c !== venvPy || fs.existsSync(c));
+  for (const py of candidates) {
+    try {
+      const check = mods.length ? `import ${mods.join(', ')}` : 'import sys';
+      execFileSync(py, ['-c', check], { stdio: 'ignore' });
+      return py;
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+test('music-recognize.py parses shazamio dict results and AudD results accurately', (t) => {
+  const python = findPythonWith(['aiohttp']);
+  if (!python) return t.skip('Python with aiohttp not installed in CI environment');
   const script = `
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("mr", "electron/music-recognize.py")
@@ -177,9 +190,9 @@ print(json.dumps({"shazam": s, "audd": a, "w_short": w_short}))
   assert.deepEqual(parsed.w_short, [0.0]);
 });
 
-test('music-align.py detect_active_span catches early song endings and keeps full endings intact', () => {
-  const venvPy = path.resolve('.venv-music/bin/python');
-  const python = fs.existsSync(venvPy) ? venvPy : 'python3';
+test('music-align.py detect_active_span catches early song endings and keeps full endings intact', (t) => {
+  const python = findPythonWith(['numpy']);
+  if (!python) return t.skip('Python with numpy not installed in CI environment');
   const script = `
 import importlib.util, json, numpy as np
 spec = importlib.util.spec_from_file_location("ma", "electron/music-align.py")

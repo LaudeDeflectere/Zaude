@@ -1,77 +1,57 @@
 # Zaude
 
-A video editor for building clips with AI tools. Cut and edit on a timeline, use trackpad gestures to change clip length, and generate clips from a text prompt through Mannimmate.
+**Zaude** is a fast, AI-native desktop video editor built with Electron, FFmpeg, and ComfyUI/MiniMax H3. Edit on a multi-track timeline with touchpad gestures, record voiceovers with one shortcut, sync music automatically, and let AI agents direct full multi-shot stories over MCP.
+
+## Highlights (`v0.2.0`)
+
+- **Multi-Track Timeline & Gestures:** Dynamic video & audio tracks (auto-creates `V3`/`A3` once 2 channels are used), click-to-highlight/arm channels, magnetic snap, beat grid, Dance FX, selective HSL color grading, masking/cutouts, and self-contained `.zd` project files.
+- **1-Shortcut Voice Recording & xVASynth:** Press **`Ctrl+Shift+R`** (or click **⏺ Record**) for a `3-2-1` countdown into the highlighted audio channel. Right-click any audio clip to convert its voice profile with **xVASynth** (character browser, full settings, and **microphone voice cloning**).
+- **♫ Music Sync (Shazam + Spotify + Auto Sync 10%):** Adaptive multi-window Shazam/AudD recognition, official Spotify metadata lookup, overlap-weighted spectral alignment, automatic early song-ending trimming, and 1-click **Auto Sync 10%** room-voice ducking.
+- **Mannimmate AI Studio & Combat Memory:** RefMods, FrameToFrame (FL2V), FrameContinue (latent chaining), 2× Upscale & Face-Fix, Multi-LoRA Combat Studio (`M1–M4` & Boss Fight presets), auto-audit, export-win learning, and 30s reference-video move discovery.
+- **Story Architect, Layered Memory & Printer-Style GPU Spooler:** 2-stage Rough → Detailed Plot continuity compiler (locked scene lighting, camera framing checks, strict per-shot RefMod omission, dialogue headroom), 3-layer compact memory, and a printer-style GPU waitlist with 10-minute idle takeover & user preemption/resume.
+- **CLI-First MCP Server (47 Tools):** Connect Claude, Codex, Antigravity, or OpenCode directly to Zaude (`zaude_goal_guide`, `zaude_story_*`, `zaude_queue_story`, `zaude_gpu_*`, `zaude_music_*`, `zaude_leave_feedback`, and live timeline editing).
 
 ## Install
 
-Zaude is a private repository, so the installers use the GitHub CLI (`gh`) with your account.
+Zaude is distributed via GitHub Releases (`LaudeDeflectere/Zaude`). If the repo is private, install the GitHub CLI (`gh`) and run `gh auth login` once first.
 
-### One-time setup
+### Windows (`v0.2.0`)
 
-1. Install the GitHub CLI.
-   - Windows (PowerShell): `winget install --id GitHub.cli`
-   - Linux: see https://cli.github.com, or install `gh` from your package manager.
-2. Log in once: `gh auth login`. Choose GitHub.com, HTTPS, and log in with your browser.
+Download either:
+- **Portable `.exe`:** `Zaude-0.2.0-windows-x64.exe`
+- **Installer (NSIS):** `Zaude-0.2.0-windows-x64-setup.exe`
 
-### Windows
-
-Paste this into PowerShell (one line):
+Or paste this into PowerShell (one line):
 
 ```powershell
-New-Item -ItemType Directory -Force "$HOME\Zaude" | Out-Null; gh release download --repo fanboysonyofficial-lgtm/Zaude --pattern "*windows-x64.exe" --dir "$HOME\Zaude" --clobber; Start-Process (Get-ChildItem "$HOME\Zaude\*.exe" | Select-Object -First 1).FullName
+New-Item -ItemType Directory -Force "$HOME\Zaude" | Out-Null; gh release download --repo LaudeDeflectere/Zaude --pattern "*windows-x64.exe" --dir "$HOME\Zaude" --clobber; Start-Process (Get-ChildItem "$HOME\Zaude\*windows-x64.exe" | Select-Object -First 1).FullName
 ```
 
-It downloads the program to `%USERPROFILE%\Zaude` and starts it. Next time, double-click the `.exe` in that folder. Windows may warn that the app is not signed. Click **More info**, then **Run anyway**.
+Windows SmartScreen may warn that the binary is unsigned — click **More info**, then **Run anyway**.
 
-### Linux
+### Linux (`v0.2.0`)
 
 Paste this into a terminal (one line):
 
 ```bash
-mkdir -p ~/Applications && gh release download --repo fanboysonyofficial-lgtm/Zaude --pattern "*linux-x86_64.AppImage" --dir ~/Applications --clobber && chmod +x ~/Applications/Zaude-*-linux-x86_64.AppImage && ~/Applications/Zaude-*-linux-x86_64.AppImage &
+mkdir -p ~/Applications && gh release download --repo LaudeDeflectere/Zaude --pattern "*linux-x86_64.AppImage" --dir ~/Applications --clobber && chmod +x ~/Applications/Zaude-*-linux-x86_64.AppImage && ~/Applications/Zaude-*-linux-x86_64.AppImage &
 ```
 
-Next time, run `~/Applications/Zaude-*-linux-x86_64.AppImage` or double-click it in your file manager. If it mentions FUSE, install `libfuse2` (`sudo apt install libfuse2` on Ubuntu and Debian).
+If AppImage mentions FUSE, install `libfuse2` (`sudo apt install libfuse2` on Ubuntu/Debian).
 
-> The one-line installers need a published release. If there is no release yet, build it yourself (below).
+## Build from Source
 
-## Build from source
-
-You need Node.js 22 or newer.
+Requires **Node.js 22+**.
 
 ```bash
-git clone https://github.com/fanboysonyofficial-lgtm/Zaude.git
+git clone https://github.com/LaudeDeflectere/Zaude.git
 cd Zaude
 npm install
-npm run dist
-```
-
-The installers appear in `dist/`:
-- Windows: `Zaude-<version>-windows-x64.exe`
-- Linux: `Zaude-<version>-linux-x86_64.AppImage`
-
-Run the app without building: `npm run desktop`.
-Run the editor in a browser (no AI or remote features): `npm start`, then open http://localhost:8080.
-
-## Text to video
-
-The **Text to video** button sends a prompt to the Mannimmate command-line tool, which renders the clip on the GPU machine. You need:
-- Mannimmate installed in the folder set in the dialog (default `~/Documents/MeineProgramme/mannimmate`).
-- Python on your PATH (`python3` on Linux, `python` on Windows).
-- The ComfyUI connection to the GPU machine running.
-
-Finished clips are saved to `~/Videos/Zaude` and play in the program monitor.
-
-## Remote machines
-
-**Remote machines** adds an ssh machine (such as a GPU PC). Zaude checks its hardware and whether ComfyUI is installed, then saves the report. **Reconfigure** runs the check again. Password logins are not supported. Use keys or `~/.ssh/config`.
-
-## Tests
-
-```bash
 npm test
+npm run dist        # builds for current OS (dist/)
+npm run dist:win    # builds Windows x64 portable + NSIS installer
 ```
 
-## More
-
-See [INSTALL.md](INSTALL.md) for the installer details.
+Output installers appear in `dist/`:
+- Windows: `Zaude-<version>-windows-x64.exe` (portable) & `Zaude-<version>-windows-x64-setup.exe` (installer)
+- Linux: `Zaude-<version>-linux-x86_64.AppImage` & `Zaude-<version>-linux-amd64.deb`
