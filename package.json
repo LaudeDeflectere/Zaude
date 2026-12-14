@@ -31,6 +31,8 @@
       "electron/**/*",
       "!electron/__pycache__/**",
       "memory/cinematic-components.seed.json",
+      "memory/rules.json",
+      "memory/consolidated-knowledge-draft.json",
       "index.html",
       "styles.css",
       "src/**/*",

@@ -56,7 +56,19 @@ function detectEncoder(run = spawnSync) {
   } catch {
     encoders = '';
   }
-  const nvenc = /\bh264_nvenc\b/.test(encoders);
+  let nvenc = /\bh264_nvenc\b/.test(encoders);
+  if (nvenc) {
+    try {
+      const probe = run('ffmpeg', [
+        '-hide_banner', '-loglevel', 'error',
+        '-f', 'lavfi', '-i', 'color=c=black:s=128x128:d=0.05:r=24',
+        '-frames:v', '1', '-c:v', 'h264_nvenc', '-f', 'null', '-',
+      ], { encoding: 'utf8', timeout: 5000 });
+      nvenc = probe && probe.status === 0;
+    } catch {
+      nvenc = false;
+    }
+  }
   encoderCache = { encoder: nvenc ? 'h264_nvenc' : 'libx264', cuda: false };
   return encoderCache;
 }

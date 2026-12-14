@@ -41,7 +41,9 @@ test('diagnostics retain bounded unknown details while redacting credentials', a
   assert.match(text, /spectral widget failed/);
   assert.match(text, /unknown accelerator fault/);
   assert.doesNotMatch(text, /SECRET|TOPSECRET/);
-  assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') {
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+  }
 });
 
 test('a failed history write does not change the job outcome', async t => {

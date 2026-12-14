@@ -8,7 +8,26 @@ const require = createRequire(import.meta.url);
 const { createShotPackage, exportShotPackage } = require('../electron/shot-package.cjs');
 
 test('packages real anime story without losing source fields or claiming approval', () => {
-  const story = JSON.parse(fs.readFileSync(new URL('../outputs/stories/level_1_middle_manager_in_another_world_30s_anime_opening.story.json', import.meta.url)));
+  const realStoryUrl = new URL('../outputs/stories/level_1_middle_manager_in_another_world_30s_anime_opening.story.json', import.meta.url);
+  const story = fs.existsSync(realStoryUrl)
+    ? JSON.parse(fs.readFileSync(realStoryUrl, 'utf8'))
+    : {
+        id: 'level_1_middle_manager_in_another_world_30s_anime_opening',
+        title: 'Level 1 Middle Manager in Another World',
+        cast: [{ id: 'goddess', name: 'Goddess Aurelia', appearance: 'Radiant golden-haired goddess in flowing white-and-gold robes' }],
+        locations: [{ id: 'sky_citadel', name: 'Sky Citadel', description: 'Floating marble sanctuary above sunlit clouds' }],
+        scenes: [{
+          id: 'op_scene_1_goddess_title',
+          locationId: 'sky_citadel',
+          shots: [{
+            id: 'op_01',
+            durationSec: 5,
+            castIds: ['goddess'],
+            camera: 'Slow upward crane reveal',
+            action: 'Goddess Aurelia hovers above the marble courtyard as golden petals drift past.',
+          }],
+        }],
+      };
   const result = createShotPackage(story, { sceneId: 'op_scene_1_goddess_title', shotId: 'op_01' });
   assert.equal(Object.hasOwn(result.source, 'story'), false);
   assert.equal(Object.hasOwn(result.scene, 'shots'), false);

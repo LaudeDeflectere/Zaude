@@ -69,7 +69,7 @@ test('legacy zd assets stored without an extension get one sniffed from their by
   }
 });
 
-test('Modal usage probe never blocks the main event loop', async () => {
+test('Modal usage probe never blocks the main event loop', { skip: process.platform === 'win32' && 'POSIX shell stub' }, async () => {
   const modal = require('../electron/modal-runner.cjs');
   // A fake `modal` that sleeps: a spawnSync-based probe would freeze the timer below.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-modal-'));
