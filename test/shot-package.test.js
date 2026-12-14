@@ -22,7 +22,7 @@ test('packages real anime story without losing source fields or claiming approva
           shots: [{
             id: 'op_01',
             durationSec: 5,
-            castIds: ['goddess'],
+            visibleCharacters: ['goddess'],
             camera: 'Slow upward crane reveal',
             action: 'Goddess Aurelia hovers above the marble courtyard as golden petals drift past.',
           }],
