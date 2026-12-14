@@ -1,6 +1,8 @@
 // "Remote machines" panel. Lists saved ssh machines with their last analysis, adds new ones,
-// runs the analysis (and Reconfigure), and shows the full report.
+// runs the analysis (and Reconfigure), shows the full report, and provides a 1-click Tailscale
+// + Tranklena remote GPU setup prompt for local AI agents.
 // Requires the desktop app: window.zaudeRemote is provided by electron/preload.cjs.
+import { buildTailscaleAgentPrompt } from './remote-setup-prompt.js';
 
 const api = window.zaudeRemote || null;
 const $ = (id) => document.getElementById(id);
@@ -194,6 +196,31 @@ function init() {
   }
   openBtn.addEventListener('click', open);
   $('rm-close').addEventListener('click', close);
+
+  const promptWrap = $('rm-agent-prompt-wrap');
+  const promptText = $('rm-agent-prompt-text');
+  const getPrompt = () => {
+    const tr = machines.find((m) => /tranklena/i.test(m.name || m.target || '')) || machines[0] || null;
+    const targetIp = tr && /\b100\.\d+\.\d+\.\d+\b/.test(tr.target || '') ? tr.target.match(/\b100\.\d+\.\d+\.\d+\b/)[0] : '100.73.136.36';
+    return buildTailscaleAgentPrompt({ hostName: (tr && tr.name) || 'tranklena', tailscaleIp: targetIp });
+  };
+  $('rm-toggle-agent-prompt')?.addEventListener('click', () => {
+    if (!promptWrap || !promptText) return;
+    promptWrap.hidden = !promptWrap.hidden;
+    if (!promptWrap.hidden) promptText.value = getPrompt();
+  });
+  $('rm-copy-agent-prompt')?.addEventListener('click', async () => {
+    const text = getPrompt();
+    if (promptText) promptText.value = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessage('📋 Copied Tailscale + Tranklena Agent Setup Prompt! Paste it into Claude, Codex, OpenCode, or Antigravity.');
+    } catch {
+      if (promptWrap) promptWrap.hidden = false;
+      if (promptText) { promptText.focus(); promptText.select(); }
+      setMessage('Prompt opened below — press Ctrl+C to copy it.');
+    }
+  });
   $('remote-dialog').addEventListener('click', (e) => {
     if (e.target.id === 'remote-dialog') close();
     else onClick(e);

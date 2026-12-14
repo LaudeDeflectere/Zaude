@@ -654,8 +654,24 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     const transcript = ($('xva-transcript') && $('xva-transcript').value.trim()) || '';
     const convertBtn = $('xva-convert-replace');
     const newBtn = $('xva-convert-new');
+    const loadOverlay = $('vc-loading-overlay');
+    const loadTitle = $('vc-loading-title');
+    const loadSub = $('vc-loading-sub');
+    const loadTimer = $('vc-loading-timer');
     if (convertBtn) convertBtn.disabled = true;
     if (newBtn) newBtn.disabled = true;
+
+    let loadInterval = null;
+    const loadStart = Date.now();
+    if (loadTitle) loadTitle.textContent = `🎙️ Generating ${character.name}'s voice…`;
+    if (loadSub) loadSub.textContent = transcript
+      ? 'Cloning voice with Qwen3-TTS on remote GPU…'
+      : 'Transcribing your audio & cloning voice with Qwen3-TTS…';
+    if (loadTimer) loadTimer.textContent = '0:00';
+    if (loadOverlay) loadOverlay.hidden = false;
+    loadInterval = setInterval(() => {
+      if (loadTimer) loadTimer.textContent = fmtElapsed(Date.now() - loadStart);
+    }, 250);
 
     try {
       let res = null;
@@ -704,6 +720,8 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
       });
       setXvaStatus(`✅ Converted to ${character.name} and ${replaceExisting ? 'replaced' : 'added to'} timeline.`);
     } finally {
+      if (loadInterval) clearInterval(loadInterval);
+      if (loadOverlay) loadOverlay.hidden = true;
       if (convertBtn) convertBtn.disabled = false;
       if (newBtn) newBtn.disabled = false;
     }

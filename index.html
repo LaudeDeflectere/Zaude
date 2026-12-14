@@ -217,6 +217,12 @@
 
       <div id="xva-status" role="status" class="muted">Ready.</div>
     </div>
+    <div id="vc-loading-overlay" class="vc-loading-overlay" hidden aria-live="polite">
+      <div class="vc-spinner" aria-hidden="true"></div>
+      <div id="vc-loading-title" class="vc-loading-title">Generating character voice…</div>
+      <div id="vc-loading-sub" class="muted" style="font-size:12px">Cloning voice with Qwen3-TTS on GPU…</div>
+      <div id="vc-loading-timer" class="vc-loading-timer">0:00</div>
+    </div>
   </div>
 </div>
 
@@ -299,7 +305,15 @@
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rm-title">
     <div class="modal-head">
       <h2 id="rm-title">Remote machines</h2>
-      <button id="rm-close">Close</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" id="rm-copy-agent-prompt" class="ai" title="Copy a complete Tailscale + Tranklena GPU &amp; Qwen3-TTS setup prompt for any local AI agent">📋 Copy Tailscale Agent Setup Prompt</button>
+        <button type="button" id="rm-toggle-agent-prompt" title="Show or hide the Tailscale setup prompt">👁️ View</button>
+        <button id="rm-close">Close</button>
+      </div>
+    </div>
+    <div id="rm-agent-prompt-wrap" hidden style="margin-bottom:10px;display:grid;gap:6px">
+      <div class="muted" style="font-size:11px">Paste this prompt into Claude, Codex, OpenCode, or Antigravity on any Windows/Linux PC to wire up Tailscale, Qwen3-TTS, ComfyUI/Mannimmate, Krea 2, and Zaude MCP using Tranklena as the blueprint:</div>
+      <textarea id="rm-agent-prompt-text" rows="10" readonly style="width:100%;font-family:monospace;font-size:11px;background:var(--field);border:1px solid var(--line2);border-radius:6px;padding:8px;resize:vertical"></textarea>
     </div>
     <div id="rm-message" class="rm-msg" aria-live="polite"></div>
     <div id="rm-body"></div>

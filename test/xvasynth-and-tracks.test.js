@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import * as T from '../src/timeline.js';
 import { buildAudioConstraints, formatMicDevices, openSelectedMicStream, mergeVoiceCharacters } from '../src/voice-record-xva.js';
+import { buildTailscaleAgentPrompt } from '../src/remote-setup-prompt.js';
 
 const require = createRequire(import.meta.url);
 const xva = require('../electron/xvasynth.cjs');
@@ -289,4 +290,19 @@ test('createCustomVoice saves a character with .wav + face image for Qwen3-TTS c
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('Tailscale agent setup prompt includes Tranklena blueprint and voice generation loading screen is wired', () => {
+  const prompt = buildTailscaleAgentPrompt();
+  assert.match(prompt, /tranklena/i);
+  assert.match(prompt, /100\.73\.136\.36/);
+  assert.match(prompt, /8796/);
+  assert.match(prompt, /\/qwen\/clone_convert/);
+  assert.match(prompt, /tailscale status/i);
+  assert.match(prompt, /8188/);
+
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(html, /id="rm-copy-agent-prompt"/);
+  assert.match(html, /id="vc-loading-overlay"/);
+  assert.match(html, /id="vc-loading-timer"/);
 });
