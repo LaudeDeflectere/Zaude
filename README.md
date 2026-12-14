@@ -2,7 +2,7 @@
 
 **Zaude** is a fast, AI-native desktop video editor built with Electron, FFmpeg, and ComfyUI/MiniMax H3. Edit on a multi-track timeline with touchpad gestures, record voiceovers with one shortcut, sync music automatically, and let AI agents direct full multi-shot stories over MCP.
 
-## Highlights (`v0.2.1`)
+## Highlights (`v0.2.2`)
 
 - **Multi-Track Timeline & Gestures:** Dynamic video & audio tracks (auto-creates `V3`/`A3` once 2 channels are used), click-to-highlight/arm channels, magnetic snap, beat grid, Dance FX, selective HSL color grading, masking/cutouts, and self-contained `.zd` project files.
 - **1-Shortcut Voice Recording & xVASynth:** Press **`Ctrl+Shift+R`** (or click **⏺ Record**) for a `3-2-1` countdown into the highlighted audio channel. Right-click any audio clip to convert its voice profile with **xVASynth** (character browser, full settings, and **microphone voice cloning**).
@@ -15,11 +15,11 @@
 
 Zaude is distributed via GitHub Releases (`LaudeDeflectere/Zaude`). If the repo is private, install the GitHub CLI (`gh`) and run `gh auth login` once first.
 
-### Windows (`v0.2.1`)
+### Windows (`v0.2.2`)
 
 Download either:
-- **Portable `.exe`:** `Zaude-0.2.1-windows-x64.exe`
-- **Installer (NSIS):** `Zaude-0.2.1-windows-x64-setup.exe`
+- **Portable `.exe`:** `Zaude-0.2.2-windows-x64.exe`
+- **Installer (NSIS):** `Zaude-0.2.2-windows-x64-setup.exe`
 
 Or paste this into PowerShell (one line):
 
@@ -29,7 +29,7 @@ New-Item -ItemType Directory -Force "$HOME\Zaude" | Out-Null; gh release downloa
 
 Windows SmartScreen may warn that the binary is unsigned — click **More info**, then **Run anyway**.
 
-### Linux (`v0.2.1`)
+### Linux (`v0.2.2`)
 
 Paste this into a terminal (one line):
 

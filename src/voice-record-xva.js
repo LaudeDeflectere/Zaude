@@ -96,6 +96,9 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
   let recordTargetTrack = 'A1';
   let recordStartPlayhead = 0;
   let countdownCancel = false;
+  let meterCtx = null;
+  let meterTimer = null;
+  let liveRecPeaks = [];
   let selectedMicId = getSavedMicId();
   let availableMics = [];
   let micLabelsUnlocked = false;
@@ -175,16 +178,51 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     return `${m}:${s}`;
   }
 
+  function stopLiveMeter() {
+    if (meterTimer) { clearInterval(meterTimer); meterTimer = null; }
+    if (meterCtx) { try { meterCtx.close(); } catch { /* ignore */ } meterCtx = null; }
+    liveRecPeaks = [];
+  }
+
+  function startLiveMeter(stream) {
+    stopLiveMeter();
+    liveRecPeaks = [];
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx || !stream) return;
+      meterCtx = new AudioCtx();
+      const src = meterCtx.createMediaStreamSource(stream);
+      const analyser = meterCtx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser); // intentionally NOT connected to destination (zero feedback!)
+      const data = new Uint8Array(analyser.fftSize);
+      meterTimer = setInterval(() => {
+        if (state !== 'recording') return;
+        analyser.getByteTimeDomainData(data);
+        let maxDev = 0;
+        for (let i = 0; i < data.length; i++) {
+          const dev = Math.abs(data[i] - 128) / 128;
+          if (dev > maxDev) maxDev = dev;
+        }
+        // Boost low mic signals slightly for clear visual feedback on the timeline
+        liveRecPeaks.push(Math.min(1, Math.pow(maxDev * 2.4, 0.72)));
+      }, 65);
+    } catch { /* non-fatal: visual waveform fallback still draws flat bar */ }
+  }
+
   function resetRecordUi() {
     state = 'idle';
     if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    stopLiveMeter();
     if (countdownEl) countdownEl.hidden = true;
     if (recBtn) {
       recBtn.classList.remove('recording');
       recBtn.textContent = '⏺ Record';
     }
     if (engine && typeof engine.pause === 'function') engine.pause();
-    if (store.get().recordingMic) store.set({ recordingMic: false });
+    if (store.get().recordingMic || store.get().liveRecording) {
+      store.set({ recordingMic: false, liveRecording: null });
+    }
     if (mediaStream) {
       mediaStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
       mediaStream = null;
@@ -204,7 +242,10 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     if (recBtn) recBtn.textContent = '⏳ Saving…';
 
     if (engine && typeof engine.pause === 'function') engine.pause();
-    if (store.get().recordingMic) store.set({ recordingMic: false });
+    stopLiveMeter();
+    if (store.get().recordingMic || store.get().liveRecording) {
+      store.set({ recordingMic: false, liveRecording: null });
+    }
     const rec = mediaRecorder;
     await new Promise((resolve) => {
       rec.onstop = resolve;
@@ -300,8 +341,13 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
     await Promise.all([prebufferPromise, new Promise((r) => setTimeout(r, 120))]);
     if (countdownCancel) return;
 
-    // Mute video track audio (keeping separate audio tracks audible) and roll the playhead smoothly!
-    store.set({ recordingMic: true });
+    // Mute video track audio (keeping separate audio tracks audible), start live waveform meter,
+    // and roll the playhead smoothly while the live clip grows on the timeline!
+    startLiveMeter(mediaStream);
+    store.set({
+      recordingMic: true,
+      liveRecording: { track: recordTargetTrack, start: recordStartPlayhead, peaks: liveRecPeaks },
+    });
     if (engine && typeof engine.seekTo === 'function') engine.seekTo(recordStartPlayhead);
 
     chunks = [];

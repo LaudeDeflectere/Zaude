@@ -6,7 +6,7 @@ const path = require('node:path');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
-const REPO = 'fanboysonyofficial-lgtm/Zaude';
+const REPO = 'LaudeDeflectere/Zaude';
 const MIN_BUILD_BYTES = 1024 * 1024;
 const USER_AGENT = 'Zaude-update-check';
 
@@ -27,11 +27,19 @@ function isNewer(latest, current) {
 }
 
 // Picks this platform's build from a release's asset list. Matches by suffix so the
-// version number in the file name does not matter.
-function pickAsset(assets, platform) {
-  const suffix = platform === 'win32' ? '-windows-x64.exe' : platform === 'linux' ? '-linux-x86_64.AppImage' : null;
-  if (!suffix || !Array.isArray(assets)) return null;
-  return assets.find((a) => a && typeof a.name === 'string' && a.name.endsWith(suffix)) || null;
+// version number in the file name does not matter. On Windows, portable installs use
+// `-windows-x64.exe` while NSIS-installed copies use `-windows-x64-setup.exe`.
+function pickAsset(assets, platform, { isPortable = true } = {}) {
+  if (!Array.isArray(assets)) return null;
+  if (platform === 'linux') {
+    return assets.find((a) => a && typeof a.name === 'string' && a.name.endsWith('-linux-x86_64.AppImage')) || null;
+  }
+  if (platform === 'win32') {
+    const setup = assets.find((a) => a && typeof a.name === 'string' && a.name.endsWith('-windows-x64-setup.exe')) || null;
+    const portable = assets.find((a) => a && typeof a.name === 'string' && a.name.endsWith('-windows-x64.exe') && !a.name.endsWith('-setup.exe')) || null;
+    return isPortable ? (portable || setup) : (setup || portable);
+  }
+  return null;
 }
 
 // The first bytes of a real build: ELF for AppImage, MZ for a Windows .exe.
@@ -71,9 +79,33 @@ function linuxScript({ pid, newFile, target, logFile }) {
   ].join('\n');
 }
 
-// PowerShell script for Windows. Same idea: wait for the app to close, replace the portable .exe,
-// start it again. Written with a UTF-8 byte order mark so Windows PowerShell reads non-ASCII paths.
-function windowsScript({ pid, newFile, target, logFile }) {
+// PowerShell script for Windows. Waits for the app to close, then either runs the NSIS setup
+// installer silently (/S) or replaces the portable .exe with retry backoff (for GPU/child process locks),
+// and starts Zaude again. Written with a UTF-8 BOM so Windows PowerShell reads non-ASCII paths.
+function windowsScript({ pid, newFile, target, logFile, isInstaller = false }) {
+  const replaceLines = isInstaller
+    ? [
+        'try {',
+        '  Start-Process -FilePath $new -ArgumentList "/S" -Wait',
+        '  Add-Content -LiteralPath $log -Value ("installed " + (Get-Date))',
+        '} catch {',
+        '  Add-Content -LiteralPath $log -Value ("installer failed: " + $_.Exception.Message)',
+        '}',
+      ]
+    : [
+        '$ok = $false',
+        'for ($i = 0; $i -lt 15 -and -not $ok; $i++) {',
+        '  try {',
+        '    Copy-Item -LiteralPath $new -Destination ($target + ".new") -Force',
+        '    Move-Item -LiteralPath ($target + ".new") -Destination $target -Force',
+        '    $ok = $true',
+        '  } catch {',
+        '    Start-Sleep -Milliseconds 400',
+        '    if ($i -eq 14) { Add-Content -LiteralPath $log -Value ("update copy failed: " + $_.Exception.Message) }',
+        '  }',
+        '}',
+        'if ($ok) { Add-Content -LiteralPath $log -Value ("updated " + (Get-Date)) }',
+      ];
   const body = [
     '$ErrorActionPreference = "Stop"',
     `$pidToWait = ${Number(pid)}`,
@@ -81,19 +113,13 @@ function windowsScript({ pid, newFile, target, logFile }) {
     `$target = ${psQuote(target)}`,
     `$log = ${psQuote(logFile)}`,
     'try { Wait-Process -Id $pidToWait -Timeout 120 -ErrorAction SilentlyContinue } catch {}',
-    'Start-Sleep -Milliseconds 500',
-    'try {',
-    '  Copy-Item -LiteralPath $new -Destination ($target + ".new") -Force',
-    '  Move-Item -LiteralPath ($target + ".new") -Destination $target -Force',
-    '  Add-Content -LiteralPath $log -Value ("updated " + (Get-Date))',
-    '} catch {',
-    '  Add-Content -LiteralPath $log -Value ("update copy failed: " + $_.Exception.Message)',
-    '}',
+    'Start-Sleep -Milliseconds 600',
+    ...replaceLines,
     'Remove-Item -LiteralPath $new -ErrorAction SilentlyContinue',
-    'Start-Process -FilePath $target',
+    'if (Test-Path -LiteralPath $target) { Start-Process -FilePath $target }',
     '',
   ].join('\r\n');
-  return '﻿' + body;
+  return '\ufeff' + body;
 }
 
 // Asks GitHub for the newest published release over HTTPS. No GitHub CLI or sign-in is needed,
@@ -154,10 +180,15 @@ async function downloadBuild({ asset, platform, dir }) {
 }
 
 // Where the running app lives on disk. AppImage sets APPIMAGE; the electron-builder portable
-// .exe sets PORTABLE_EXECUTABLE_FILE. Running from source sets neither, so updates are refused.
-function installTarget(platform, env) {
-  if (platform === 'linux') return env.APPIMAGE || null;
-  if (platform === 'win32') return env.PORTABLE_EXECUTABLE_FILE || null;
+// .exe sets PORTABLE_EXECUTABLE_FILE; an NSIS-installed Windows app has isPackaged=true + execPath.
+// Running from source sets none of these, so updates are refused.
+function installTarget(platform, env, { isPackaged = false, execPath = '' } = {}) {
+  if (platform === 'linux') return (env && env.APPIMAGE) || null;
+  if (platform === 'win32') {
+    if (env && env.PORTABLE_EXECUTABLE_FILE) return env.PORTABLE_EXECUTABLE_FILE;
+    if (isPackaged && execPath) return execPath;
+    return null;
+  }
   return null;
 }
 

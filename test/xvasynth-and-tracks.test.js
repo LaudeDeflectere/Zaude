@@ -209,9 +209,15 @@ test('ADR lip-sync recording pre-buffers video during 3-2-1, rolls playhead, mut
 
   const recSrc = fs.readFileSync(path.resolve('src/voice-record-xva.js'), 'utf8');
   assert.match(recSrc, /engine\.prebufferAt\(recordStartPlayhead/);
-  assert.match(recSrc, /store\.set\(\{\s*recordingMic:\s*true\s*\}\)/);
+  assert.match(recSrc, /recordingMic:\s*true/);
+  assert.match(recSrc, /liveRecording:\s*\{\s*track:\s*recordTargetTrack/);
   assert.match(recSrc, /engine\.play\(\)/);
-  assert.match(recSrc, /store\.set\(\{\s*recordingMic:\s*false\s*\}\)/);
+  assert.match(recSrc, /recordingMic:\s*false,\s*liveRecording:\s*null/);
+
+  const panelsSrc = fs.readFileSync(path.resolve('src/panels.js'), 'utf8');
+  assert.match(panelsSrc, /function syncLiveRecordingBlock\(s\)/);
+  assert.match(panelsSrc, /blk-live-rec/);
+  assert.match(panelsSrc, /blk-live-wave/);
 
   const mainSrc = fs.readFileSync(path.resolve('src/main.js'), 'utf8');
   assert.match(mainSrc, /initVoiceRecordAndXva\(\{\s*store,\s*actions,\s*engine\s*\}\)/);

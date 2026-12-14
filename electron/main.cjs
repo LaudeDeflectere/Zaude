@@ -2691,11 +2691,22 @@ const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 let renderRunning = false;
 let update = { busy: false, message: '', available: false, latest: null, tag: null, assetName: null, assetUrl: null, checkedAt: null, error: null };
 
+function currentInstallTarget() {
+  return updater.installTarget(process.platform, process.env, {
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+  });
+}
+
+function isWindowsPortable() {
+  return process.platform === 'win32' && Boolean(process.env.PORTABLE_EXECUTABLE_FILE);
+}
+
 function updateStatus() {
   return {
     ...update,
     current: app.getVersion(),
-    canInstall: Boolean(updater.installTarget(process.platform, process.env)),
+    canInstall: Boolean(currentInstallTarget()),
   };
 }
 
@@ -2714,7 +2725,7 @@ async function checkForUpdate() {
   if (!release.ok) {
     update = { ...update, busy: false, message: '', available: false, error: release.error, checkedAt };
   } else {
-    const asset = updater.pickAsset(release.assets, process.platform);
+    const asset = updater.pickAsset(release.assets, process.platform, { isPortable: isWindowsPortable() });
     const newer = updater.isNewer(release.version, app.getVersion());
     const error = newer && !asset ? 'A newer version exists but has no build for this system yet.' : null;
     update = {
@@ -2737,7 +2748,7 @@ async function checkForUpdate() {
 async function installUpdate(event) {
   if (update.busy) return { ok: false, error: 'Wait for the current update step to finish.' };
   if (!update.available || !update.tag || !update.assetName || !update.assetUrl) return { ok: false, error: 'No update is ready. Check for updates first.' };
-  const target = updater.installTarget(process.platform, process.env);
+  const target = currentInstallTarget();
   if (!target) return { ok: false, error: 'This copy runs from source, so it cannot replace itself. Use git pull instead.' };
   if (activeJob || renderRunning) return { ok: false, error: 'A render is running. Wait for it to finish, then update.' };
 
@@ -2768,9 +2779,13 @@ async function installUpdate(event) {
     let child;
     fs.mkdirSync(dir, { recursive: true });
     if (process.platform === 'win32') {
+      const isInstaller = /-setup\.exe$/i.test(path.basename(file));
       scriptPath = path.join(dir, 'zaude-update.ps1');
-      fs.writeFileSync(scriptPath, updater.windowsScript(args));
-      child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
+      fs.writeFileSync(scriptPath, updater.windowsScript({ ...args, isInstaller }));
+      const psBin = process.env.SystemRoot
+        ? path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        : 'powershell.exe';
+      child = spawn(psBin, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,

@@ -1710,8 +1710,66 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     updateTime(s);
   }
 
+  function syncLiveRecordingBlock(s) {
+    const rec = s.recordingMic && s.liveRecording ? s.liveRecording : null;
+    const existing = tracks.querySelector('.blk-live-rec');
+    if (!rec) {
+      if (existing) existing.remove();
+      return;
+    }
+    const row = tracks.querySelector(`.trk[data-track="${rec.track}"]`);
+    if (!row) {
+      if (existing) existing.remove();
+      return;
+    }
+    let el = existing;
+    if (!el || el.parentElement !== row) {
+      if (existing) existing.remove();
+      el = document.createElement('div');
+      el.className = 'blk audio blk-live-rec';
+      el.setAttribute('aria-label', 'Live microphone recording');
+      el.innerHTML = '<canvas class="blk-live-wave" aria-hidden="true"></canvas><span class="blk-label"></span>';
+      row.appendChild(el);
+    }
+    const durSec = Math.max(0.05, (Number(s.playhead) || 0) - (Number(rec.start) || 0));
+    const leftPx = Math.max(0, (Number(rec.start) || 0) * s.pps);
+    const widthPx = Math.max(8, durSec * s.pps);
+    el.style.left = `${leftPx}px`;
+    el.style.width = `${widthPx}px`;
+    const lbl = el.querySelector('.blk-label');
+    if (lbl) lbl.textContent = `⏺ Recording… ${durSec.toFixed(1)}s`;
+
+    const cv = el.querySelector('.blk-live-wave');
+    const peaks = Array.isArray(rec.peaks) ? rec.peaks : [];
+    if (cv) {
+      const w = Math.max(8, Math.min(4096, Math.round(widthPx)));
+      const h = Math.max(16, Math.round(el.clientHeight || 36));
+      if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+      }
+      const ctx = cv.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, w, h);
+        const mid = h / 2;
+        const barW = 3;
+        const gap = 1;
+        const step = barW + gap;
+        const count = Math.max(1, Math.floor(w / step));
+        ctx.fillStyle = 'rgba(254, 202, 202, 0.85)';
+        for (let i = 0; i < count; i++) {
+          const pIdx = peaks.length ? Math.min(peaks.length - 1, Math.floor((i / count) * peaks.length)) : 0;
+          const amp = peaks.length ? Math.max(0.08, Number(peaks[pIdx]) || 0.08) : 0.12;
+          const bh = Math.max(3, amp * (h - 6));
+          ctx.fillRect(i * step, mid - bh / 2, barW, bh);
+        }
+      }
+    }
+  }
+
   function updateTime(s) {
     playhead.style.left = s.playhead * s.pps + 'px';
+    syncLiveRecordingBlock(s);
     const undoBtn = root.querySelector('[data-act="undo"]');
     const redoBtn = root.querySelector('[data-act="redo"]');
     const pastN = Array.isArray(s.past) ? s.past.length : 0;
@@ -2884,7 +2942,7 @@ export function helpPanel() {
         <ul class="help-list">
           <li><b>🎥 3D Character Camera-Angle Gizmo</b> (Text→Video &amp; RefMod): Orbit a 3D character mannequin with 2-finger Blender-style trackpad gestures (plus pinch zoom) to insert exact camera angles (Close-up/Medium/Wide · front/3/4/side/OTS/rear · low/eye/high/top-down) straight into your prompt.</li>
           <li><b>📊 Model &amp; Settings Quality Showcase &amp; Aspect Toggle</b>: Switch generation format anytime between <b>📺 16:9</b>, <b>⬜ 1:1</b>, and <b>📱 9:16</b>. Hover over <b>Resolution</b>, <b>FPS</b>, <b>Identity</b>, or <b>Voice</b> to compare video previews, or click <b>📊 Guide</b> next to Model/LoRA to open the full showcase and render benchmarks on Tranklena RTX 3090 ($0 cloud).</li>
-          <li><b>🧪 Progressive Test &amp; Growing Memory</b>: Run fast Pass-1 low-res gates + deterministic EOF audio hard-cut / Whisper language checks + Codex/Claude judging so every mistake and fix is saved into <code>memory/rules.json</code> and automatically inherited by future shots and agents.</li>
+          <li><b>🧪 Progressive Test, Pareto Rules &amp; GPU Idle Self-Training Watchdog</b>: Rules in <code>memory/rules.json</code> are Pareto-tiered into <b>Tier 1 Core (80–90% quality)</b> and <b>Tier 2 Polish (+10–20%)</b>. When a script hits an unseen beat, <code>adaptScriptToAnime</code> emits fast <code>320p · 4-step · 24fps</code> self-test probes + vision critic scoring. Run <code>python3 scripts/gpu_idle_self_trainer.py</code> to automatically self-train on street/vehicle consistency, exterior→interior lighting carryover, TV dialogue, and combat moves whenever Tranklena's RTX 3090 is idle (immediately yielding if you touch the GPU).</li>
           <li><b>🧬 RefMod Folders, Voice Previews &amp; Creator</b>: Organize RefMods by Story/Style folder (<code>Stories/Salabin</code>, <code>Stories/Changebang</code>, <code>Styles/2D</code>, <code>Styles/Photoreal</code>, <code>Locations</code>, or custom) via <b>📁</b>, filter by category via <b>🏷️</b>, click <b>🔊</b> on any RefMod tile to hear their voice, or click <b>🧬 Create RefMod</b> to extract a new RefMod on Tranklena.</li>
           <li><b>🎨 Stylize &amp; Objects</b>: Embedded scrubbing video preview with live <b>Start/End Frame Dials</b>, per-mode guide cards + 1-click <b>🪄 Make Character Sheet (Codex)</b>, Motion Analysis &amp; Character A/B Recast, <b>📐 Outpaint Aspect (Portrait ↔ Landscape)</b>, and <b>🎥 Camera Pullback</b>.</li>
           <li><b>🏛️ Full 3D Set Builder &amp; Merged Coverage (8 Views)</b>: Load Story/Location room presets or any <code>.glb</code>, add directional colored <b>Character Stand-Ins</b> (with Front Face + Standing/Sitting toggle), click to move objects in XYZ, <b>double-click the viewport for Minecraft WASD Fly Mode</b> (<code>WASD</code> + <code>Space</code>/<code>Shift</code> + mouse look + <code>Esc</code>), run merged <b>8-View Coverage from Photo</b>, or build a zero-training <b>Location RefMod</b>.</li>
@@ -2905,7 +2963,8 @@ export function helpPanel() {
       const zaudeCinematicSystemPrompt = `SYSTEM INSTRUCTIONS FOR ZAUDE CINEMATIC MULTI-SHOT PROMPT WRITING (MiniMax-H3 Singularity v2, RefMods, Background Control & Qwen Image):
 Write strict physical action chains: Initial Posture -> Trigger -> Action -> Momentum -> Impact -> Final Pose.
 Always obey coordinate rules: screen-left/right (viewer frame), camera-left/right (lens axis), subject left/right (anatomy).
-Enforce 33% face close-ups and 67% environmental/prop shots to prevent uncanny face fatigue.
+Enforce format-specific framing ratios: ~33% face close-ups / 67% medium, wide & environmental/prop shots for long-form narrative anime (prevents uncanny face fatigue), OR 50-60% CU/MCU with 2.5-3s cuts for high-retention Shorts.
+SCENE-LOCAL LATENT & NON-LATENT CONSISTENCY: Chain continue_latent: true ONLY inside continuous same-location beats with one identical ordered RefMod slot list (off-screen cast at strength 0); ALWAYS generate FRESH on location cuts or exterior<->interior switches. Repeat verbatim concrete invariant visual tokens for recurring vehicles/props/weather (e.g. exact bus color/stripe/trim, sky/sunlight) so consistency holds EVEN WITHOUT A LATENT. Carry over exterior daylight into interior windows/doorways so going inside never abruptly turns dark. Include an explicit single-shot anti-dissolve guard ("One continuous single shot: no dissolves, no crossfades, no duplicate characters").
 For two-person dialogue, enforce the 180° axis rule with paired Over-The-Shoulder (OTS) compositions.
 DIALOGUE TIMING & LANGUAGE: one speaker per timed window; plan 2.0–2.5 words per second (never more than 3.0); start the first line 0.2–0.3 s in; finish at least 0.3–0.5 s before the shot ends (zero EOF hard-cuts — verify Pass 1 audio immediately); explicitly declare spoken language (e.g. natural German, NEVER Japanese bleed on anime prompts). Do not add the 0.917 s continuation overlap yourself (Zaude FrameContinue handles latent overlap automatically; only pass --latent when resolutions match, otherwise --seed-video).
 CONTINUITY & MOTION: NEVER place the same character twice in one shot; avoid static lingering dialogue poses (use OTS shot-reverse-shot, gestures, and subtle camera motion); render plot-critical phone/text screens as crisp legible graphic inserts held 4.5–6.0 s; extract intermediate age RefMods (e.g. age 14 & 17) for childhood-to-teen arcs.

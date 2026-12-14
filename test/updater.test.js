@@ -21,16 +21,19 @@ test('isNewer compares numerically, not as text', () => {
   assert.equal(U.isNewer('garbage', '0.1.0'), false);
 });
 
-test('pickAsset chooses this platform build by suffix', () => {
+test('REPO points to LaudeDeflectere/Zaude and pickAsset chooses portable vs NSIS setup builds on Windows', () => {
+  assert.equal(U.REPO, 'LaudeDeflectere/Zaude');
   const assets = [
-    { name: 'Zaude-0.2.0-windows-x64.exe' },
-    { name: 'Zaude-0.2.0-linux-x86_64.AppImage' },
+    { name: 'Zaude-0.2.1-windows-x64-setup.exe' },
+    { name: 'Zaude-0.2.1-windows-x64.exe' },
+    { name: 'Zaude-0.2.1-linux-x86_64.AppImage' },
     { name: 'notes.txt' },
   ];
-  assert.equal(U.pickAsset(assets, 'linux').name, 'Zaude-0.2.0-linux-x86_64.AppImage');
-  assert.equal(U.pickAsset(assets, 'win32').name, 'Zaude-0.2.0-windows-x64.exe');
+  assert.equal(U.pickAsset(assets, 'linux').name, 'Zaude-0.2.1-linux-x86_64.AppImage');
+  assert.equal(U.pickAsset(assets, 'win32', { isPortable: true }).name, 'Zaude-0.2.1-windows-x64.exe');
+  assert.equal(U.pickAsset(assets, 'win32', { isPortable: false }).name, 'Zaude-0.2.1-windows-x64-setup.exe');
   assert.equal(U.pickAsset(assets, 'darwin'), null);
-  assert.equal(U.pickAsset([{ name: 'Zaude-0.2.0-windows-x64.exe' }], 'linux'), null);
+  assert.equal(U.pickAsset([{ name: 'Zaude-0.2.1-windows-x64.exe' }], 'linux'), null);
 });
 
 test('looksLikeBuild checks the file header for each platform', () => {
@@ -41,10 +44,11 @@ test('looksLikeBuild checks the file header for each platform', () => {
   assert.equal(U.looksLikeBuild('linux', null), false);
 });
 
-test('installTarget uses the AppImage or portable exe path, and nothing when running from source', () => {
+test('installTarget uses AppImage, portable exe, or packaged Windows execPath, and nothing when running from source', () => {
   assert.equal(U.installTarget('linux', { APPIMAGE: '/home/a/Zaude.AppImage' }), '/home/a/Zaude.AppImage');
   assert.equal(U.installTarget('linux', {}), null);
   assert.equal(U.installTarget('win32', { PORTABLE_EXECUTABLE_FILE: 'C:\\Apps\\Zaude.exe' }), 'C:\\Apps\\Zaude.exe');
+  assert.equal(U.installTarget('win32', {}, { isPackaged: true, execPath: 'C:\\Program Files\\Zaude\\Zaude.exe' }), 'C:\\Program Files\\Zaude\\Zaude.exe');
   assert.equal(U.installTarget('win32', {}), null);
 });
 
@@ -74,6 +78,16 @@ test('windowsScript waits for the process, copies the exe, and restarts it, with
   assert.match(text, /\$new = 'C:\\Temp\\Zaude''s\.exe'/);
   assert.match(text, /Move-Item -LiteralPath \(\$target \+ "\.new"\) -Destination \$target -Force/);
   assert.match(text, /Start-Process -FilePath \$target/);
+
+  const setupText = U.windowsScript({
+    pid: 999,
+    newFile: 'C:\\Temp\\Zaude-0.2.2-windows-x64-setup.exe',
+    target: 'C:\\Program Files\\Zaude\\Zaude.exe',
+    logFile: 'C:\\Users\\me\\update.log',
+    isInstaller: true,
+  });
+  assert.match(setupText, /Start-Process -FilePath \$new -ArgumentList "\/S" -Wait/);
+  assert.match(setupText, /Start-Process -FilePath \$target/);
 });
 
 test('generated Linux script has valid shell syntax', { skip: !fs.existsSync('/bin/sh') }, () => {
