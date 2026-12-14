@@ -84,12 +84,12 @@ export function mergeVoiceCharacters(refmods = [], xvaChars = []) {
       id: key,
       kind: 'xva',
       name: String(c.name || c.voiceId || c.id).trim(),
-      sub: c.isClone ? 'Mic Clone' : String(c.game || 'xVASynth'),
+      sub: c.isRvc ? 'Qwen3 Voice' : (c.isClone ? 'Mic Clone' : String(c.game || 'xVASynth')),
       imageUrl: c.imageUrl || null,
       voiceUrl: c.voiceUrl || null,
       refmodFile: null,
       searchText: `${c.name || ''} ${c.game || ''} ${c.voiceId || ''}`.toLowerCase(),
-      rank: c.isClone ? 1 : 4,
+      rank: c.isRvc ? 0 : (c.isClone ? 1 : 4),
       raw: c,
     });
   }
@@ -442,9 +442,29 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
   let selectedCharId = '';
   let previewAudio = null;
   let previewCharId = null;
+  let createWavPath = '';
+  let createImgPath = '';
   let cloneRecorder = null;
   let cloneStream = null;
   let cloneChunks = [];
+
+  const createPanel = $('vc-create-panel');
+  function openCreatePanel() {
+    if (createPanel) createPanel.hidden = false;
+    $('vc-create-name')?.focus();
+  }
+  function closeCreatePanel() {
+    if (createPanel) createPanel.hidden = true;
+  }
+  function resetCreatePanel() {
+    createWavPath = '';
+    createImgPath = '';
+    if ($('vc-create-name')) $('vc-create-name').value = '';
+    if ($('vc-create-pitch')) $('vc-create-pitch').value = '0';
+    if ($('vc-create-wav-label')) $('vc-create-wav-label').textContent = 'No .wav selected';
+    if ($('vc-create-img-preview')) { $('vc-create-img-preview').hidden = true; $('vc-create-img-preview').src = ''; }
+    if ($('vc-create-img-placeholder')) $('vc-create-img-placeholder').hidden = false;
+  }
 
   function setXvaStatus(msg) { if (xvaStatus) xvaStatus.textContent = msg; }
 
@@ -566,6 +586,19 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
       });
       vcGrid.append(card);
     }
+
+    // Last square is always the empty "+ Create Character" tile
+    const addCard = document.createElement('div');
+    addCard.className = 'vc-card vc-card-add';
+    addCard.setAttribute('role', 'button');
+    addCard.tabIndex = 0;
+    addCard.title = 'Create a new character voice from a .wav file and face picture (Qwen3-TTS)';
+    addCard.innerHTML = '<span class="vc-card-add-plus">＋</span><span class="vc-card-add-text">Create Character</span>';
+    addCard.addEventListener('click', () => openCreatePanel());
+    addCard.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openCreatePanel(); }
+    });
+    vcGrid.append(addCard);
   }
 
   async function loadXvaData() {
@@ -626,7 +659,21 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
 
     try {
       let res = null;
-      if (character.kind === 'refmod') {
+      const hasRefWav = Boolean(
+        (character.kind === 'xva' && character.raw && (character.raw.audioPath || character.raw.isClone || character.raw.isRvc)) ||
+        (character.kind === 'refmod' && character.raw && character.raw.hasVoice && character.raw.voicePath)
+      );
+      if (hasRefWav && xvaApi && xvaApi.convertAudio) {
+        const qChar = character.kind === 'refmod'
+          ? { name: character.name, voiceId: character.refmodFile, audioPath: character.raw.voicePath, isClone: true, isRvc: true, pitchShift: 0 }
+          : character.raw;
+        setXvaStatus(`Converting "${activeClip.name}" to ${character.name}'s voice with Qwen3-TTS…`);
+        res = await xvaApi.convertAudio({
+          audioPath: activeClip.path,
+          character: qChar,
+          transcript,
+        });
+      } else if (character.kind === 'refmod') {
         if (!aiApi || !aiApi.voiceChangeAudio) return setXvaStatus('Character voice conversion is unavailable.');
         setXvaStatus(`Converting "${activeClip.name}" to ${character.name}'s voice…`);
         res = await aiApi.voiceChangeAudio({
@@ -636,7 +683,7 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
           transcript,
         });
       } else {
-        if (!xvaApi) return setXvaStatus('xVASynth conversion is unavailable.');
+        if (!xvaApi) return setXvaStatus('Voice conversion is unavailable.');
         await saveCurrentXvaSettings();
         setXvaStatus(`Converting "${activeClip.name}" to ${character.name} via xVASynth…`);
         res = await xvaApi.convertAudio({
@@ -686,6 +733,56 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
   $('xva-refresh-chars')?.addEventListener('click', () => { loadXvaData(); });
   $('xva-convert-replace')?.addEventListener('click', () => { runConvert(true); });
   $('xva-convert-new')?.addEventListener('click', () => { runConvert(false); });
+
+  // Create Character Voice (Qwen3-TTS: .wav + face picture)
+  $('vc-create-cancel')?.addEventListener('click', () => { closeCreatePanel(); });
+  $('vc-create-wav-btn')?.addEventListener('click', async () => {
+    if (!xvaApi || !xvaApi.pickVoiceWav) return;
+    const r = await xvaApi.pickVoiceWav();
+    if (r && r.ok && r.path) {
+      createWavPath = r.path;
+      if ($('vc-create-wav-label')) $('vc-create-wav-label').textContent = `🎵 ${r.name}`;
+      if ($('vc-create-name') && !$('vc-create-name').value.trim()) {
+        $('vc-create-name').value = r.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+      }
+    }
+  });
+  const pickFaceImg = async () => {
+    if (!xvaApi || !xvaApi.pickVoiceImage) return;
+    const r = await xvaApi.pickVoiceImage();
+    if (r && r.ok && r.path) {
+      createImgPath = r.path;
+      if ($('vc-create-img-preview') && r.url) {
+        $('vc-create-img-preview').src = r.url;
+        $('vc-create-img-preview').hidden = false;
+      }
+      if ($('vc-create-img-placeholder')) $('vc-create-img-placeholder').hidden = true;
+    }
+  };
+  $('vc-create-img-btn')?.addEventListener('click', pickFaceImg);
+  $('vc-create-img-wrap')?.addEventListener('click', pickFaceImg);
+  $('vc-create-save')?.addEventListener('click', async () => {
+    if (!xvaApi || !xvaApi.createCustomVoice) return setXvaStatus('Creating custom voices requires the desktop app.');
+    const name = ($('vc-create-name') && $('vc-create-name').value.trim()) || '';
+    const pitchShift = Number($('vc-create-pitch') && $('vc-create-pitch').value) || 0;
+    if (!name) return setXvaStatus('Enter a character name first.');
+    if (!createWavPath) return setXvaStatus('Pick a .wav voice file first.');
+    setXvaStatus(`Saving "${name}" voice profile…`);
+    const r = await xvaApi.createCustomVoice({
+      name,
+      game: 'Custom Qwen3 Voices',
+      audioPath: createWavPath,
+      imagePath: createImgPath,
+      pitchShift,
+    });
+    if (!r || !r.ok) return setXvaStatus((r && r.error) || 'Could not save character voice.');
+    resetCreatePanel();
+    closeCreatePanel();
+    await loadXvaData();
+    selectedCharId = `xva:${r.character.id}`;
+    renderCharacterGrid();
+    setXvaStatus(`✅ Created "${r.character.name}"! Hit 🔊 on their square to preview or click Convert (Qwen3-TTS).`);
+  });
   $('xva-save-settings')?.addEventListener('click', async () => {
     await saveCurrentXvaSettings();
     await loadXvaData();

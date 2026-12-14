@@ -172,6 +172,9 @@ contextBridge.exposeInMainWorld('zaudeXva', {
   testConnection: (serverUrl) => ipcRenderer.invoke('xva:testConnection', serverUrl),
   listCharacters: () => ipcRenderer.invoke('xva:listCharacters'),
   cloneFromMic: (input) => ipcRenderer.invoke('xva:cloneFromMic', input),
+  createCustomVoice: (input) => ipcRenderer.invoke('xva:createCustomVoice', input),
+  pickVoiceWav: () => ipcRenderer.invoke('xva:pickVoiceWav'),
+  pickVoiceImage: () => ipcRenderer.invoke('xva:pickVoiceImage'),
   deleteClonedVoice: (id) => ipcRenderer.invoke('xva:deleteClonedVoice', id),
   convertAudio: (input) => ipcRenderer.invoke('xva:convertAudio', input),
 });

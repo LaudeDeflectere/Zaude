@@ -265,6 +265,62 @@ function cloneVoiceFromMic({ name, game = 'Mic Clones', audioPath, outDir, confi
   return { ok: true, character: entry, settings: next };
 }
 
+function createCustomVoice({ name, game = 'Custom RVC', audioPath, imagePath = '', pitchShift = 0, outDir, configDir }) {
+  const cleanName = String(name || '').trim();
+  if (!cleanName) return { ok: false, error: 'Enter a character name first.' };
+  if (!audioPath || !fs.existsSync(audioPath)) return { ok: false, error: 'Pick a .wav voice file for this character.' };
+
+  const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'voice';
+  const stamp = Date.now().toString(36);
+  const clonesDir = path.join(outDir || path.join(os.homedir(), 'Videos', 'Zaude'), 'xvasynth_clones');
+  fs.mkdirSync(clonesDir, { recursive: true });
+
+  const normalizedWav = path.join(clonesDir, `${slug}_${stamp}.wav`);
+  // Normalize to clean studio 48kHz mono 16-bit PCM WAV (ideal for RVC & voice cloning)
+  const ff = spawnSync('ffmpeg', [
+    '-y', '-v', 'error', '-i', audioPath,
+    '-af', 'highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11',
+    '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', normalizedWav,
+  ], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  let finalAudio = (ff.status === 0 && fs.existsSync(normalizedWav)) ? normalizedWav : null;
+  if (!finalAudio) {
+    // Fallback copy if ffmpeg is unavailable
+    const ext = path.extname(audioPath) || '.wav';
+    const copied = path.join(clonesDir, `${slug}_${stamp}${ext}`);
+    fs.copyFileSync(audioPath, copied);
+    finalAudio = copied;
+  }
+
+  let finalImage = '';
+  if (imagePath && fs.existsSync(imagePath)) {
+    const imgExt = path.extname(imagePath).toLowerCase() || '.png';
+    const destImg = path.join(clonesDir, `${slug}_${stamp}_face${imgExt}`);
+    fs.copyFileSync(imagePath, destImg);
+    finalImage = destImg;
+  }
+
+  const pitch = Math.max(-12, Math.min(12, Math.round(Number(pitchShift) || 0)));
+  const cfg = loadSettings(configDir);
+  const entry = {
+    id: `rvc::${slug}_${stamp}`,
+    voiceId: slug,
+    name: cleanName,
+    game: String(game || 'Custom RVC').trim(),
+    modelType: 'RVCVoice',
+    modelPath: finalAudio,
+    audioPath: finalAudio,
+    imagePath: finalImage || null,
+    pitchShift: pitch,
+    isClone: true,
+    isRvc: true,
+    createdAt: new Date().toISOString(),
+  };
+  const next = saveSettings({
+    customCharacters: [entry, ...(cfg.customCharacters || []).filter((c) => c.name.toLowerCase() !== cleanName.toLowerCase())],
+  }, configDir);
+  return { ok: true, character: entry, settings: next };
+}
+
 function deleteClonedVoice(id, configDir) {
   const cfg = loadSettings(configDir);
   const next = saveSettings({
@@ -346,6 +402,7 @@ module.exports = {
   testConnection,
   listCharacters,
   cloneVoiceFromMic,
+  createCustomVoice,
   deleteClonedVoice,
   convertAudioProfile,
 };

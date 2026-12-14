@@ -104,6 +104,35 @@
 
       <div id="vc-char-grid" class="vc-char-grid" role="listbox" aria-label="Character voices"></div>
 
+      <div id="vc-create-panel" class="vc-create-panel" hidden>
+        <div class="vc-create-head">
+          <strong>✨ Create Character Voice (Qwen3-TTS)</strong>
+          <button type="button" id="vc-create-cancel">Cancel</button>
+        </div>
+        <div class="vc-create-body">
+          <div class="vc-create-img-wrap" id="vc-create-img-wrap" title="Click to pick a character face picture">
+            <img id="vc-create-img-preview" class="vc-card-img" hidden alt="Character face preview">
+            <div id="vc-create-img-placeholder" class="vc-create-img-placeholder">🖼️<br>Add Face</div>
+          </div>
+          <div style="display:grid;gap:8px;flex:1;min-width:0">
+            <label>Character Name
+              <input id="vc-create-name" type="text" placeholder="e.g. Dark Knight, Goddess Aurelia…" style="width:100%">
+            </label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" id="vc-create-wav-btn">🎵 Pick .wav Voice File</button>
+              <button type="button" id="vc-create-img-btn">🖼️ Pick Face Picture</button>
+              <span id="vc-create-wav-label" class="muted" style="font-size:11px">No .wav selected</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <label style="display:inline-flex;align-items:center;gap:6px">Pitch Shift (semitones)
+                <input id="vc-create-pitch" type="number" min="-12" max="12" step="1" value="0" style="width:68px">
+              </label>
+              <button type="button" id="vc-create-save" class="btn-purple">✨ Save Character</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <label>Spoken text / transcript (optional — helps speech-to-speech alignment)
         <input id="xva-transcript" type="text" placeholder="Leave blank for pure voice conversion, or type spoken line…" style="width:100%">
       </label>

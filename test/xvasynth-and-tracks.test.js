@@ -252,3 +252,41 @@ test('Change Voice purple menu button and square character face picker merge Ref
   assert.match(cssSrc, /\.vc-card\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1/);
   assert.match(cssSrc, /\.vc-play-btn\s*\{[^}]*top:\s*6px;[^}]*right:\s*6px;/);
 });
+
+test('createCustomVoice saves a character with .wav + face image for Qwen3-TTS cloning and renders the + Create Character tile', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-custom-voice-'));
+  try {
+    const wavIn = path.join(tmpDir, 'hero_sample.wav');
+    const imgIn = path.join(tmpDir, 'hero_face.png');
+    fs.writeFileSync(wavIn, Buffer.from('RIFF....WAVE'));
+    fs.writeFileSync(imgIn, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+    const res = xva.createCustomVoice({
+      name: 'Dark Knight',
+      audioPath: wavIn,
+      imagePath: imgIn,
+      pitchShift: -3,
+      outDir: path.join(tmpDir, 'out'),
+      configDir: path.join(tmpDir, 'cfg'),
+    });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.character.name, 'Dark Knight');
+    assert.equal(res.character.pitchShift, -3);
+    assert.equal(res.character.isRvc, true);
+    assert.ok(fs.existsSync(res.character.audioPath));
+    assert.ok(fs.existsSync(res.character.imagePath));
+
+    // Verify UI has the empty + Create Character last square & creator panel
+    const htmlSrc = fs.readFileSync(path.resolve('index.html'), 'utf8');
+    assert.match(htmlSrc, /id="vc-create-panel"/);
+    assert.match(htmlSrc, /id="vc-create-wav-btn"/);
+    assert.match(htmlSrc, /id="vc-create-img-btn"/);
+    const uiSrc = fs.readFileSync(path.resolve('src/voice-record-xva.js'), 'utf8');
+    assert.match(uiSrc, /vc-card-add/);
+    assert.match(uiSrc, /Create Character/);
+    const mainSrc = fs.readFileSync(path.resolve('electron/main.cjs'), 'utf8');
+    assert.match(mainSrc, /castVoice\.qwenCloneConvert/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

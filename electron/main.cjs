@@ -2641,12 +2641,65 @@ function registerAiHandlers() {
     const res = await xvasynth.listCharacters(xvasynth.loadSettings(app.getPath('userData')));
     if (res && res.ok && Array.isArray(res.characters)) {
       res.characters = res.characters.map((c) => {
-        if (c && c.audioPath && fs.existsSync(c.audioPath)) {
+        if (!c) return c;
+        const extra = {};
+        if (c.audioPath && fs.existsSync(c.audioPath)) {
           pickedMediaDirs.add(path.dirname(c.audioPath));
-          return { ...c, voiceUrl: mediaUrlFor(c.audioPath) };
+          extra.voiceUrl = mediaUrlFor(c.audioPath);
         }
-        return c;
+        if (c.imagePath && fs.existsSync(c.imagePath)) {
+          pickedMediaDirs.add(path.dirname(c.imagePath));
+          extra.imageUrl = mediaUrlFor(c.imagePath);
+        }
+        return Object.keys(extra).length ? { ...c, ...extra } : c;
       });
+    }
+    return res;
+  });
+  ipcMain.handle('xva:pickVoiceWav', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Pick Character Voice Sample (.wav)',
+      properties: ['openFile'],
+      filters: [{ name: 'Audio Files', extensions: ['wav', 'mp3', 'flac', 'ogg', 'm4a'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+    const p = res.filePaths[0];
+    pickedMediaDirs.add(path.dirname(p));
+    return { ok: true, path: p, name: path.basename(p), url: mediaUrlFor(p) };
+  });
+  ipcMain.handle('xva:pickVoiceImage', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Pick Character Face Picture',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+    const p = res.filePaths[0];
+    pickedMediaDirs.add(path.dirname(p));
+    return { ok: true, path: p, name: path.basename(p), url: mediaUrlFor(p) };
+  });
+  ipcMain.handle('xva:createCustomVoice', (_e, { name, game, audioPath, imagePath, pitchShift } = {}) => {
+    const settings = loadSettings();
+    const res = xvasynth.createCustomVoice({
+      name,
+      game,
+      audioPath,
+      imagePath,
+      pitchShift,
+      outDir: settings.outDir || defaultOutDir(),
+      configDir: app.getPath('userData'),
+    });
+    if (res && res.ok && res.character) {
+      if (res.character.audioPath) {
+        pickedMediaDirs.add(path.dirname(res.character.audioPath));
+        res.character.voiceUrl = mediaUrlFor(res.character.audioPath);
+      }
+      if (res.character.imagePath) {
+        pickedMediaDirs.add(path.dirname(res.character.imagePath));
+        res.character.imageUrl = mediaUrlFor(res.character.imagePath);
+      }
     }
     return res;
   });
@@ -2659,6 +2712,23 @@ function registerAiHandlers() {
   ipcMain.handle('xva:deleteClonedVoice', (_e, id) => xvasynth.deleteClonedVoice(id, app.getPath('userData')));
   ipcMain.handle('xva:convertAudio', async (_e, { audioPath, character, transcript } = {}) => {
     const appSettings = loadSettings();
+    // Use Qwen3-TTS zero-shot voice cloning whenever the character has a reference .wav file!
+    const refAudioPath = character && (character.audioPath || character.voicePath || (character.isClone ? character.modelPath : ''));
+    if (refAudioPath && fs.existsSync(refAudioPath)) {
+      const qRes = await castVoice.qwenCloneConvert({
+        refAudioPath,
+        sourceAudioPath: audioPath,
+        text: transcript || '',
+        characterName: character.name || 'Character',
+        pitchShift: Number(character.pitchShift) || 0,
+        outDir: path.join(appSettings.outDir || defaultOutDir(), 'voice_audio'),
+      });
+      if (!qRes || !qRes.ok) return qRes || { ok: false, error: 'Qwen3-TTS conversion failed.' };
+      pickedMediaDirs.add(path.dirname(qRes.path));
+      const info = await project.probeFile(qRes.path);
+      return { ...qRes, url: mediaUrlFor(qRes.path), dur: (info && info.duration) || qRes.dur || 0 };
+    }
+
     const xvaCfg = xvasynth.loadSettings(app.getPath('userData'));
     const res = await xvasynth.convertAudioProfile({
       audioPath,
