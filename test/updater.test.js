@@ -97,3 +97,21 @@ test('generated Linux script has valid shell syntax', { skip: !fs.existsSync('/b
   execFileSync('/bin/sh', ['-n', file]);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('dedicated Update window includes loading progress bar, error alert box, and streaming progress wiring', () => {
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.match(html, /id="update-dialog"/);
+  assert.match(html, /id="update-progress-fill"/);
+  assert.match(html, /id="update-error-box"/);
+  assert.match(html, /id="update-install-btn"/);
+  assert.match(html, /id="update-open-release"/);
+
+  const ui = fs.readFileSync(path.resolve('src/update-ui.js'), 'utf8');
+  assert.match(ui, /openUpdateWindow/);
+  assert.match(ui, /errorBox\.textContent/);
+  assert.match(ui, /progressFill\.style\.width/);
+
+  const mainSrc = fs.readFileSync(path.resolve('electron/main.cjs'), 'utf8');
+  assert.match(mainSrc, /onProgress:\s*\(\{\s*loaded,\s*total,\s*percent\s*\}\)/);
+  assert.match(mainSrc, /ipcMain\.handle\('update:openReleasePage'/);
+});

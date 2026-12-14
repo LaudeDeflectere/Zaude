@@ -2701,7 +2701,23 @@ function registerAiHandlers() {
 // without the user's OK: the Update button asks first, downloads the build, then the app restarts on it.
 const UPDATE_EVERY_MS = 6 * 60 * 60 * 1000;
 let renderRunning = false;
-let update = { busy: false, message: '', available: false, latest: null, tag: null, assetName: null, assetUrl: null, checkedAt: null, error: null };
+let update = {
+  busy: false,
+  phase: 'idle', // idle | checking | downloading | installing | restarting
+  message: '',
+  progress: null, // 0..100 or null (indeterminate)
+  loadedBytes: 0,
+  totalBytes: 0,
+  available: false,
+  latest: null,
+  tag: null,
+  assetName: null,
+  assetUrl: null,
+  assetSize: 0,
+  releaseUrl: `https://github.com/${updater.REPO}/releases/latest`,
+  checkedAt: null,
+  error: null,
+};
 
 function currentInstallTarget() {
   return updater.installTarget(process.platform, process.env, {
@@ -2730,25 +2746,29 @@ function broadcastUpdate() {
 
 async function checkForUpdate() {
   if (update.busy) return updateStatus();
-  update = { ...update, busy: true, message: 'Checking GitHub…', error: null };
+  update = { ...update, busy: true, phase: 'checking', message: 'Checking GitHub for updates…', progress: null, loadedBytes: 0, totalBytes: 0, error: null };
   broadcastUpdate();
   const release = await updater.fetchLatestRelease();
   const checkedAt = new Date().toISOString();
   if (!release.ok) {
-    update = { ...update, busy: false, message: '', available: false, error: release.error, checkedAt };
+    update = { ...update, busy: false, phase: 'idle', message: '', progress: null, available: false, error: release.error, checkedAt };
   } else {
     const asset = updater.pickAsset(release.assets, process.platform, { isPortable: isWindowsPortable() });
     const newer = updater.isNewer(release.version, app.getVersion());
-    const error = newer && !asset ? 'A newer version exists but has no build for this system yet.' : null;
+    const error = newer && !asset ? 'A newer version exists on GitHub, but no build for this OS is attached yet.' : null;
     update = {
       ...update,
       busy: false,
+      phase: 'idle',
       message: '',
+      progress: null,
       available: newer && Boolean(asset),
       latest: release.version,
       tag: release.tag,
       assetName: asset ? asset.name : null,
       assetUrl: asset ? asset.url : null,
+      assetSize: asset ? (Number(asset.size) || 0) : 0,
+      releaseUrl: `https://github.com/${updater.REPO}/releases/tag/${release.tag}`,
       error,
       checkedAt,
     };
@@ -2757,34 +2777,63 @@ async function checkForUpdate() {
   return updateStatus();
 }
 
-async function installUpdate(event) {
+async function installUpdate() {
   if (update.busy) return { ok: false, error: 'Wait for the current update step to finish.' };
-  if (!update.available || !update.tag || !update.assetName || !update.assetUrl) return { ok: false, error: 'No update is ready. Check for updates first.' };
+  if (!update.available || !update.tag || !update.assetName || !update.assetUrl) {
+    const err = 'No update is ready. Click "Check for Updates" first.';
+    update = { ...update, error: err };
+    broadcastUpdate();
+    return { ok: false, error: err };
+  }
   const target = currentInstallTarget();
-  if (!target) return { ok: false, error: 'This copy runs from source, so it cannot replace itself. Use git pull instead.' };
-  if (activeJob || renderRunning) return { ok: false, error: 'A render is running. Wait for it to finish, then update.' };
+  if (!target) {
+    const err = 'This copy is running from source code, so it cannot self-replace. Run "git pull" or download the installer from GitHub.';
+    update = { ...update, error: err };
+    broadcastUpdate();
+    return { ok: false, error: err };
+  }
+  if (activeJob || renderRunning) {
+    const err = 'A render or AI job is currently running. Wait for it to finish, then update.';
+    update = { ...update, error: err };
+    broadcastUpdate();
+    return { ok: false, error: err };
+  }
 
-  const win = BrowserWindow.fromWebContents(event.sender);
-  const choice = await dialog.showMessageBox(win, {
-    type: 'question',
-    buttons: ['Update and restart', 'Not now'],
-    defaultId: 0,
-    cancelId: 1,
-    title: 'Update Zaude',
-    message: `Zaude ${update.latest} is ready.`,
-    detail: 'Zaude downloads the new version, closes, replaces itself and starts again. Save your project first (Bin > Save project) if you have changes.',
-  });
-  if (choice.response !== 0) return { ok: true, cancelled: true };
-
-  update = { ...update, busy: true, message: `Downloading Zaude ${update.latest}…`, error: null };
+  update = {
+    ...update,
+    busy: true,
+    phase: 'downloading',
+    message: `Downloading Zaude ${update.latest}…`,
+    progress: 0,
+    loadedBytes: 0,
+    totalBytes: update.assetSize || 0,
+    error: null,
+  };
   broadcastUpdate();
   try {
     const dir = path.join(app.getPath('temp'), 'zaude-update');
     const file = await updater.downloadBuild({
-      asset: { name: update.assetName, url: update.assetUrl },
+      asset: { name: update.assetName, url: update.assetUrl, size: update.assetSize },
       platform: process.platform,
       dir,
+      onProgress: ({ loaded, total, percent }) => {
+        const mb = (n) => `${(n / (1024 * 1024)).toFixed(1)} MB`;
+        const detail = total > 0 ? `${percent}% (${mb(loaded)} / ${mb(total)})` : mb(loaded);
+        update = {
+          ...update,
+          busy: true,
+          phase: 'downloading',
+          progress: percent,
+          loadedBytes: loaded,
+          totalBytes: total,
+          message: `Downloading Zaude ${update.latest} — ${detail}`,
+        };
+        broadcastUpdate();
+      },
     });
+    update = { ...update, busy: true, phase: 'installing', progress: 100, message: 'Preparing installer & restarting Zaude…' };
+    broadcastUpdate();
+
     const logFile = path.join(app.getPath('userData'), 'update.log');
     const args = { pid: process.pid, newFile: file, target, logFile };
     let scriptPath;
@@ -2812,11 +2861,12 @@ async function installUpdate(event) {
       child.once('spawn', resolve);
     });
     child.unref();
-    update = { ...update, busy: false, message: 'Restarting…' };
-    setTimeout(() => app.quit(), 200);
+    update = { ...update, busy: true, phase: 'restarting', progress: 100, message: 'Restarting Zaude to finish update…' };
+    broadcastUpdate();
+    setTimeout(() => app.quit(), 350);
     return { ok: true };
   } catch (err) {
-    update = { ...update, busy: false, message: '', error: err.message || String(err) };
+    update = { ...update, busy: false, phase: 'idle', progress: null, message: '', error: err.message || String(err) };
     broadcastUpdate();
     return { ok: false, error: update.error };
   }
@@ -2825,7 +2875,12 @@ async function installUpdate(event) {
 function registerUpdateHandlers() {
   ipcMain.handle('update:status', () => updateStatus());
   ipcMain.handle('update:check', () => checkForUpdate());
-  ipcMain.handle('update:install', (event) => installUpdate(event));
+  ipcMain.handle('update:install', () => installUpdate());
+  ipcMain.handle('update:openReleasePage', async () => {
+    const targetUrl = update.releaseUrl || `https://github.com/${updater.REPO}/releases/latest`;
+    await shell.openExternal(targetUrl);
+    return { ok: true, url: targetUrl };
+  });
 }
 
 let touchpadWatcher = null;

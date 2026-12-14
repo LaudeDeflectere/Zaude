@@ -50,6 +50,44 @@
   <div class="record-countdown-sub" id="record-countdown-sub">Recording into Audio 1…</div>
 </div>
 
+<div id="update-dialog" class="modal" hidden>
+  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="update-dialog-title" style="max-width:460px">
+    <div class="modal-head">
+      <h2 id="update-dialog-title">⬆️ Zaude Updates</h2>
+      <button type="button" id="update-dialog-close">Close</button>
+    </div>
+    <div class="dialog-fields" style="display:grid;gap:12px">
+      <div class="upd-version-row">
+        <div>
+          <div class="muted" style="font-size:11px">Installed</div>
+          <strong id="update-current-ver">—</strong>
+        </div>
+        <div>
+          <div class="muted" style="font-size:11px">Latest on GitHub</div>
+          <strong id="update-latest-ver">—</strong>
+        </div>
+      </div>
+
+      <div id="update-status-text" role="status">Click "Check for Updates" to check GitHub for a newer build.</div>
+
+      <div id="update-progress-wrap" class="upd-progress-wrap" hidden>
+        <div class="upd-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="update-progress-fill" class="upd-progress-fill"></div>
+        </div>
+        <div id="update-progress-label" class="muted" style="font-size:11px;margin-top:4px">0%</div>
+      </div>
+
+      <div id="update-error-box" class="upd-error-box" role="alert" hidden></div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" id="update-install-btn" class="primary" hidden>⬇️ Download &amp; Install</button>
+        <button type="button" id="update-check-btn">↻ Check for Updates</button>
+        <button type="button" id="update-open-release">🌐 Open Release Page</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="xvasynth-dialog" class="modal" hidden>
   <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="xva-title" style="max-width:640px">
     <div class="modal-head">

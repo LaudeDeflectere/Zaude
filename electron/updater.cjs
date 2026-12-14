@@ -153,8 +153,9 @@ async function fetchLatestRelease(repo = REPO) {
   return { ok: true, tag: data.tag_name, version, assets };
 }
 
-// Downloads the platform build into dir and checks that it is a real program of the right size.
-async function downloadBuild({ asset, platform, dir }) {
+// Downloads the platform build into dir, reports live byte progress via onProgress,
+// and checks that it is a real program of the right size.
+async function downloadBuild({ asset, platform, dir, onProgress = null }) {
   if (!asset || !asset.url) throw new Error('This release has no download link for this system.');
   await fs.promises.mkdir(dir, { recursive: true });
   const file = path.join(dir, asset.name);
@@ -164,18 +165,37 @@ async function downloadBuild({ asset, platform, dir }) {
       headers: { 'User-Agent': USER_AGENT },
       signal: AbortSignal.timeout(30 * 60 * 1000),
     });
-  } catch {
-    throw new Error('Could not download the update. Check the internet connection.');
+  } catch (err) {
+    throw new Error(`Could not download the update (${err && err.message ? err.message : 'network error'}). Check your internet connection.`);
   }
   if (!res.ok || !res.body) throw new Error(`The download failed (GitHub answered ${res.status}).`);
-  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(file));
+  const headerTotal = Number(res.headers && res.headers.get ? res.headers.get('content-length') : 0) || 0;
+  const total = headerTotal || Number(asset.size) || 0;
+  let loaded = 0;
+  let lastEmit = 0;
+  const emit = (force = false) => {
+    if (typeof onProgress !== 'function') return;
+    const now = Date.now();
+    if (!force && now - lastEmit < 120) return;
+    lastEmit = now;
+    const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 100)) : null;
+    onProgress({ loaded, total, percent });
+  };
+  emit(true);
+  const src = Readable.fromWeb(res.body);
+  src.on('data', (chunk) => {
+    loaded += chunk.length;
+    emit(false);
+  });
+  await pipeline(src, fs.createWriteStream(file));
+  emit(true);
   const stat = await fs.promises.stat(file);
   if (stat.size < MIN_BUILD_BYTES) throw new Error('The downloaded file is too small to be Zaude.');
   const fh = await fs.promises.open(file, 'r');
   const head = Buffer.alloc(4);
   await fh.read(head, 0, 4, 0);
   await fh.close();
-  if (!looksLikeBuild(platform, head)) throw new Error('The downloaded file is not a program for this system.');
+  if (!looksLikeBuild(platform, head)) throw new Error('The downloaded file is not a valid executable for this system.');
   return file;
 }
 

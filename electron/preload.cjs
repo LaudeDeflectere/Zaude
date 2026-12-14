@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('zaudeUpdate', {
   status: () => ipcRenderer.invoke('update:status'),
   check: () => ipcRenderer.invoke('update:check'),
   install: () => ipcRenderer.invoke('update:install'),
+  openReleasePage: () => ipcRenderer.invoke('update:openReleasePage'),
   onStatus: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('update:status', listener);
