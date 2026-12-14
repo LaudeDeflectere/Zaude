@@ -121,19 +121,20 @@ def detect_active_span(clean, room, lag, min_corr=0.09, sustain_sec=2.0):
     return round(act_start, 3), round(act_end, 3), early_end
 
 
-def match(video, music, start_sec=0.0, duration_sec=None):
+def match(video, music, start_sec=0.0, duration_sec=None, sample_sec=None):
     import numpy as np
     from scipy import signal
-    max_room = min(float(duration_sec), 300.0) if (duration_sec and float(duration_sec) > 0) else 180.0
+    max_room = min(float(duration_sec), 3600.0) if (duration_sec and float(duration_sec) > 0) else 600.0
     room = features(pcm(video, max_room, start_sec=start_sec))
     clean = features(pcm(music, 600.0, start_sec=0.0))
     min_frames = int(6 * RATE / HOP)
     if room.shape[1] < min_frames or clean.shape[1] < min_frames:
         return {"ok": False, "error": "Need at least 6 seconds of recorded music and clean audio."}
 
+    fps = RATE / HOP
     # Full overlap yields a stable match; allow the music to begin later in the video
     # or for the video clip to be longer than the clean track.
-    min_overlap = min(int(8 * RATE / HOP), room.shape[1] // 2, clean.shape[1] // 2)
+    min_overlap = min(int(8 * fps), room.shape[1] // 2, clean.shape[1] // 2)
     score = None
     ones_b = np.ones(room.shape[1], dtype=np.float64)
     ones_a = np.ones(clean.shape[1], dtype=np.float64)
@@ -154,10 +155,22 @@ def match(video, music, start_sec=0.0, duration_sec=None):
     # Penalize tiny edge overlaps where a short coincidence can beat a full-song match
     ov_weight = np.clip(overlap / max(max_ov * 0.35, float(min_overlap)), 0.0, 1.0)
     raw_score = score / room.shape[0]
-    weighted = np.where(overlap >= min_overlap, raw_score * (0.45 + 0.55 * ov_weight), -1.0)
+    valid = overlap >= min_overlap
+    # If Shazam identified the song at sample_sec (relative to clip start), require the
+    # aligned song's overlap in room coordinates to cover sample_sec (within ±15s).
+    if sample_sec is not None and np.isfinite(float(sample_sec)) and float(sample_sec) >= 0:
+        s_frame = float(sample_sec) * fps
+        r0_arr = np.maximum(0, -lags)
+        r1_arr = r0_arr + overlap
+        margin = 15.0 * fps
+        near_sample = (r0_arr <= s_frame + margin) & (r1_arr >= s_frame - margin)
+        if np.any(valid & near_sample):
+            valid = valid & near_sample
+    weighted = np.where(valid, raw_score * (0.45 + 0.55 * ov_weight), -1.0)
     best = int(np.argmax(weighted))
     confidence = float(raw_score[best])
-    if not np.isfinite(confidence) or confidence < 0.14:
+    eff_score = float(weighted[best])
+    if not np.isfinite(confidence) or confidence < 0.14 or eff_score < 0.125:
         return {
             "ok": False,
             "error": "Could not align confidently. Place the downloaded track manually and adjust it by ear.",
@@ -165,6 +178,14 @@ def match(video, music, start_sec=0.0, duration_sec=None):
         }
     best_lag = int(lags[best])
     act_start, act_end, early_end = detect_active_span(clean, room, best_lag)
+    if sample_sec is not None and np.isfinite(float(sample_sec)) and float(sample_sec) >= 0:
+        s_sec = float(sample_sec)
+        if s_sec < act_start - 20.0 or s_sec > act_end + 20.0:
+            return {
+                "ok": False,
+                "error": "Aligned audio did not match the section where the song was identified (likely a different cover or version).",
+                "score": round(confidence, 3),
+            }
     return {
         "ok": True,
         "offsetSec": round(float(best_lag * HOP / RATE), 3),
@@ -179,7 +200,8 @@ if __name__ == "__main__":
     try:
         start_arg = float(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] != "" else 0.0
         dur_arg = float(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != "" else None
-        print(json.dumps(match(sys.argv[1], sys.argv[2], start_sec=start_arg, duration_sec=dur_arg)))
+        sample_arg = float(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] != "" else None
+        print(json.dumps(match(sys.argv[1], sys.argv[2], start_sec=start_arg, duration_sec=dur_arg, sample_sec=sample_arg)))
     except ImportError:
         print(json.dumps({"ok": False, "error": "Alignment needs numpy and scipy. Install the optional Music Sync Python dependencies."}))
     except Exception as exc:

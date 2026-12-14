@@ -97,13 +97,17 @@ export function initMusicSync({ store, actions }) {
     if (links.childNodes.length) card.append(links);
   }
 
-  async function alignAndPlaceFile(file, { quiet = false, roomVolumePct = null } = {}) {
+  async function alignAndPlaceFile(file, { quiet = false, roomVolumePct = null, sampleSec = null } = {}) {
     const clip = videoClip();
     if (!clip) { setStatus('Select a video clip on the timeline first.'); return false; }
     downloaded = file;
     $('music-sync-manual').hidden = false;
     setStatus(`Comparing ${file.name} with the room recording…`);
-    const match = await api.align(clip.path, file.path, { startSec: clip.srcIn || 0, durationSec: clip.dur });
+    const alignOpts = { startSec: clip.srcIn || 0, durationSec: clip.dur };
+    if (sampleSec != null && Number.isFinite(Number(sampleSec)) && Number(sampleSec) >= 0) {
+      alignOpts.sampleSec = Number(sampleSec);
+    }
+    const match = await api.align(clip.path, file.path, alignOpts);
     if (!match?.ok) {
       if (!quiet) setStatus(`${match?.error || 'Automatic alignment failed.'} The track is loaded; you can place it manually below.`);
       return false;
@@ -121,13 +125,13 @@ export function initMusicSync({ store, actions }) {
     return true;
   }
 
-  async function syncUrl(url, { quiet = false, roomVolumePct = null } = {}) {
+  async function syncUrl(url, { quiet = false, roomVolumePct = null, sampleSec = null } = {}) {
     const clip = videoClip();
     if (!clip) { setStatus('Select a video clip on the timeline first.'); return false; }
     setStatus('Downloading clean audio with yt-dlp…');
     const file = await api.download(url);
     if (!file?.ok) { if (!quiet) setStatus(file?.error || 'Download failed.'); return false; }
-    return alignAndPlaceFile(file, { quiet, roomVolumePct });
+    return alignAndPlaceFile(file, { quiet, roomVolumePct, sampleSec });
   }
 
   function showCandidates(candidates) {
@@ -261,12 +265,21 @@ export function initMusicSync({ store, actions }) {
     try {
       setBtn('⏳ Shazam…');
       setStatus('Shazam is listening to the clearest music sections of the selected video…');
-      const song = await api.recognize(clip.path, { startSec: clip.srcIn || 0, durationSec: clip.dur });
+      const s = store.get();
+      const phRel = Number(s.playhead) - Number(clip.start || 0);
+      const recOpts = { startSec: clip.srcIn || 0, durationSec: clip.dur };
+      if (Number.isFinite(phRel) && phRel >= 3 && phRel < Number(clip.dur) - 4) {
+        recOpts.focusSec = phRel;
+      }
+      const song = await api.recognize(clip.path, recOpts);
       if (!song?.ok) {
         if (oneClickBtn) { refresh(); dialog.hidden = false; }
         return setStatus(song?.error || 'No song identified.');
       }
       lastRecognized = song;
+      const sampleRelSec = Number.isFinite(Number(song.sampleStart))
+        ? Math.max(0, Number(song.sampleStart) - (Number(clip.srcIn) || 0))
+        : null;
       $('music-sync-match').textContent = `Identified (${song.provider || 'shazam'}): ${song.artist} — ${song.title}`;
       renderMatchCard(song);
 
@@ -297,11 +310,11 @@ export function initMusicSync({ store, actions }) {
         return setStatus(found?.error || 'No matching YouTube audio found. Paste a link or import a local audio file.');
       }
       showCandidates(found.results);
-      // Try the leading candidates; the audio correlation rejects a wrong remix or recording.
-      for (const candidate of found.results.slice(0, 3)) {
+      // Try up to 5 candidates; overlap-weighted + sample-anchored alignment rejects wrong covers/remixes.
+      for (const candidate of found.results.slice(0, 5)) {
         setBtn('⏳ Syncing…');
         setStatus(`Trying ${candidate.title}…`);
-        if (await syncUrl(candidate.url, { quiet: true, roomVolumePct })) {
+        if (await syncUrl(candidate.url, { quiet: true, roomVolumePct, sampleSec: sampleRelSec })) {
           setBtn('✓ Synced 10%');
           if (oneClickBtn) setTimeout(() => { oneClickBtn.textContent = origLabel; }, 2500);
           return;

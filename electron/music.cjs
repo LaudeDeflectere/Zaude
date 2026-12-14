@@ -234,13 +234,15 @@ async function search(query) {
 async function recognize(videoPath, python, opts = {}) {
   if (!fs.existsSync(videoPath)) return { ok: false, error: 'Video file is missing.' };
   const args = [scriptPath('music-recognize.py'), videoPath];
-  if (Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0) {
-    args.push(String(Number(opts.startSec)));
-    if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
-      args.push(String(Number(opts.durationSec)));
+  const hasStart = Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0;
+  const hasDur = Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0;
+  const hasFocus = opts?.focusSec != null && Number.isFinite(Number(opts.focusSec)) && Number(opts.focusSec) >= 0;
+  if (hasStart || hasDur || hasFocus) {
+    args.push(hasStart ? String(Number(opts.startSec)) : '0');
+    if (hasDur || hasFocus) {
+      args.push(hasDur ? String(Number(opts.durationSec)) : '');
+      if (hasFocus) args.push(String(Number(opts.focusSec)));
     }
-  } else if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
-    args.push('0', String(Number(opts.durationSec)));
   }
   const result = await run(python, args, { timeout: 90000 });
   if (!result.ok) return result;
@@ -251,13 +253,15 @@ async function recognize(videoPath, python, opts = {}) {
 async function align(videoPath, audioPath, python, opts = {}) {
   if (!fs.existsSync(videoPath) || !fs.existsSync(audioPath)) return { ok: false, error: 'Video or music file is missing.' };
   const args = [scriptPath('music-align.py'), videoPath, audioPath];
-  if (Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0) {
-    args.push(String(Number(opts.startSec)));
-    if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
-      args.push(String(Number(opts.durationSec)));
+  const hasStart = Number.isFinite(Number(opts?.startSec)) && Number(opts.startSec) > 0;
+  const hasDur = Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0;
+  const hasSample = opts?.sampleSec != null && Number.isFinite(Number(opts.sampleSec)) && Number(opts.sampleSec) >= 0;
+  if (hasStart || hasDur || hasSample) {
+    args.push(hasStart ? String(Number(opts.startSec)) : '0');
+    if (hasDur || hasSample) {
+      args.push(hasDur ? String(Number(opts.durationSec)) : '');
+      if (hasSample) args.push(String(Number(opts.sampleSec)));
     }
-  } else if (Number.isFinite(Number(opts?.durationSec)) && Number(opts.durationSec) > 0) {
-    args.push('0', String(Number(opts.durationSec)));
   }
   const result = await run(python, args, { timeout: 120000 });
   if (!result.ok) return result;

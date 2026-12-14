@@ -479,7 +479,7 @@ export function createActions(store, engine) {
       volume: 1, muted: false, hasAudio: true, musicFor: videoId,
       ...(earlyEnd ? { fadeOut: 0.35 } : {}),
     };
-    const clips = s.clips.filter((c) => c.musicFor !== videoId).map((c) =>
+    const clips = s.clips.filter((c) => !(c.musicFor === videoId && c.start < start + dur && T.clipEnd(c) > start)).map((c) =>
       c.id === videoId ? { ...c, volume: Math.max(0, Math.min(1, Number(roomVolume))) } : c);
     commit([...clips, clip], `♫ Synced ${clip.name} with ${video.name}${earlyEnd ? ' (trimmed early ending)' : ''}; room audio at ${Math.round(roomVolume * 100)}%`);
     store.set({ tracks, selected: clip.id, selectedIds: [clip.id] });

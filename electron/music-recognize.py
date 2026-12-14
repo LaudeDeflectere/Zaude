@@ -64,7 +64,7 @@ def choose_windows(video, duration, max_windows=5, window_sec=12.0, start_offset
     # Fast single-pass RMS energy profile at 8kHz mono to prefer audible music over silence/intro
     try:
         import numpy as np
-        scan_dur = min(duration, 240.0)
+        scan_dur = min(duration, 1800.0)
         proc = subprocess.run(
             [
                 "ffmpeg", "-v", "error", "-ss", f"{base:.2f}", "-i", video,
@@ -261,7 +261,7 @@ async def _recognize_audd(sample_path, start):
     return parse_audd_result(payload, start)
 
 
-async def identify(video, start_sec=0.0, duration_sec=None):
+async def identify(video, start_sec=0.0, duration_sec=None, focus_sec=None):
     try:
         from shazamio import Shazam
     except ImportError:
@@ -281,12 +281,18 @@ async def identify(video, start_sec=0.0, duration_sec=None):
     else:
         eff_duration = None
     windows = choose_windows(video, eff_duration, max_windows=5, window_sec=12.0, start_offset=base)
+    if focus_sec is not None and float(focus_sec) >= 0:
+        f_abs = round(base + float(focus_sec), 2)
+        if eff_duration is None or float(focus_sec) < max(0.0, eff_duration - 4.0):
+            windows = [f_abs] + [w for w in windows if abs(w - f_abs) >= 6.0][:4]
 
     with tempfile.TemporaryDirectory(prefix="zaude-recognize-") as temp:
         async with Shazam() as shazam:
             # Pass 1: Direct high-fidelity 44.1kHz Shazam fingerprinting across loudest windows
             extracted = []
             for idx, start in enumerate(windows):
+                if idx > 0:
+                    await asyncio.sleep(0.6)
                 sample = os.path.join(temp, f"raw_{idx}.wav")
                 if not extract_window(video, start, sample, window_sec=12.0, clean=False):
                     continue
@@ -303,6 +309,7 @@ async def identify(video, start_sec=0.0, duration_sec=None):
 
             # Pass 2: Room-noise filtered pass on the top 3 windows (helps phone/room recordings)
             for idx, (start, _raw) in enumerate(extracted[:3]):
+                await asyncio.sleep(0.6)
                 cleaned = os.path.join(temp, f"clean_{idx}.wav")
                 if not extract_window(video, start, cleaned, window_sec=12.0, clean=True):
                     continue
@@ -333,6 +340,7 @@ if __name__ == "__main__":
     try:
         start_arg = float(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "" else 0.0
         dur_arg = float(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] != "" else None
-        print(json.dumps(asyncio.run(identify(sys.argv[1], start_sec=start_arg, duration_sec=dur_arg))))
+        focus_arg = float(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] != "" else None
+        print(json.dumps(asyncio.run(identify(sys.argv[1], start_sec=start_arg, duration_sec=dur_arg, focus_sec=focus_arg))))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
