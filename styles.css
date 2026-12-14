@@ -3205,14 +3205,24 @@ button.btn-purple:hover:not(:disabled) {
 }
 .vc-char-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-auto-rows: 124px;
+  align-content: start;
   gap: 10px;
-  max-height: 290px;
+  max-height: 46vh;
+  min-height: 144px;
   overflow-y: auto;
-  padding: 4px;
+  overflow-x: hidden;
+  padding: 8px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .vc-card {
   position: relative;
+  width: 100%;
+  height: 124px;
+  min-height: 124px;
   aspect-ratio: 1 / 1;
   border-radius: 10px;
   overflow: hidden;
