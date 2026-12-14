@@ -112,12 +112,29 @@ export function createActions(store, engine) {
     store.set({ log: message });
   }
 
-  function commit(clips, message) {
+  // Locked clips can't be changed by any edit: revert what an edit did to them and say so.
+  function guardLocks(prevClips, nextClips, message) {
+    const { clips, blocked } = T.protectLocked(prevClips, nextClips);
+    if (!blocked.length) return { clips, message, noop: false };
+    const names = blocked.slice(0, 2).map((c) => c.name).join(', ') + (blocked.length > 2 ? ` +${blocked.length - 2}` : '');
+    const note = `🔒 ${blocked.length} locked clip${blocked.length === 1 ? '' : 's'} kept in place (${names}) — unlock with L`;
+    const noop = clips.length === prevClips.length && clips.every((c, i) => c === prevClips[i] || JSON.stringify(c) === JSON.stringify(prevClips[i]));
+    return { clips, message: noop ? note : `${message || ''}${message ? ' · ' : ''}${note}`, noop };
+  }
+
+  function commit(nextClips, message) {
     flushGesture();
     const s = get();
+    if (!Array.isArray(nextClips)) return;
+    const g = guardLocks(s.clips, nextClips, message);
+    if (g.noop) return log(g.message);
+    const clips = g.clips;
+    message = g.message;
+    const tracks = T.ensureSpareTracks(s.tracks, clips);
     store.set({
       clips,
-      past: [...s.past, T.clone(s.clips)].slice(-50),
+      tracks,
+      past: T.pushHistory(s.past, T.clone(s.clips)),
       future: [],
       log: message || s.log,
     });
@@ -125,11 +142,16 @@ export function createActions(store, engine) {
   }
 
   // Live changes (dragging a value) become one undo step: the first change in a gesture records the snapshot.
-  function liveChange(key, clips, message) {
+  function liveChange(key, nextClips, message) {
     const s = get();
+    if (!Array.isArray(nextClips)) return;
+    const g = guardLocks(s.clips, nextClips, message);
+    if (g.noop) return log(g.message);
+    const clips = g.clips;
+    message = g.message;
     let past = s.past;
     if (!gesture || gesture.key !== key) {
-      past = [...s.past, T.clone(s.clips)].slice(-50);
+      past = T.pushHistory(s.past, T.clone(s.clips));
       gesture = { key, timer: null };
     }
     clearTimeout(gesture.timer);
@@ -141,6 +163,7 @@ export function createActions(store, engine) {
     commit(clips, message);
   }
 
+  let gestureMove = null;
   // Trackpad gestures on the selected clip: length (Ctrl), move (Shift), slip (Alt).
   function trackpadGesture(mode, dxPx) {
     const s = get();
@@ -156,7 +179,22 @@ export function createActions(store, engine) {
       msg = clip.name + " length " + after.dur.toFixed(2) + " s";
     } else if (mode === "move") {
       const ids = s.selectedIds && s.selectedIds.length > 1 ? s.selectedIds : [clip.id];
-      next = ids.length > 1 ? T.moveClips(s.clips, ids, amount) : T.moveClip(s.clips, clip.id, amount);
+      // Track the un-snapped position across the gesture so a magnetic snap never traps the clip.
+      const key = ids.join(',');
+      const now = performance.now();
+      if (!gestureMove || gestureMove.key !== key || now - gestureMove.at > 600) gestureMove = { key, raw: clip.start };
+      gestureMove.at = now;
+      gestureMove.raw = Math.max(0, gestureMove.raw + amount);
+      const pps = s.pps || 100;
+      const thresh = SNAP_PX / pps;
+      if (ids.length > 1) {
+        next = T.moveClips(s.clips, ids, gestureMove.raw - clip.start);
+        if (next && s.snap) next = T.closeGroupGaps(next, ids, thresh);
+      } else {
+        const others = s.clips.filter((x) => x.id !== clip.id);
+        const target = s.snap ? T.snapClipStart(others, clip.track, gestureMove.raw, clip.dur, thresh) : gestureMove.raw;
+        next = T.moveClip(s.clips, clip.id, target - clip.start);
+      }
       const after = T.findClip(next, clip.id);
       msg = ids.length > 1
         ? `Moved ${ids.length} clips (first at ${after.start.toFixed(2)} s)`
@@ -197,7 +235,7 @@ export function createActions(store, engine) {
     if (!s.past.length) return log('Nothing to undo');
     const prev = s.past[s.past.length - 1];
     const nextPast = s.past.slice(0, -1);
-    const nextFuture = [...s.future, T.clone(s.clips)].slice(-50);
+    const nextFuture = T.pushHistory(s.future, T.clone(s.clips));
     store.set({ clips: prev, past: nextPast, future: nextFuture, log: `Undid (${nextPast.length} undo · ${nextFuture.length} redo)` });
     scheduleSave();
   }
@@ -208,7 +246,7 @@ export function createActions(store, engine) {
     if (!s.future.length) return log('Nothing to redo');
     const next = s.future[s.future.length - 1];
     const nextFuture = s.future.slice(0, -1);
-    const nextPast = [...s.past, T.clone(s.clips)].slice(-50);
+    const nextPast = T.pushHistory(s.past, T.clone(s.clips));
     store.set({ clips: next, future: nextFuture, past: nextPast, log: `Redid (${nextPast.length} undo · ${nextFuture.length} redo)` });
     scheduleSave();
   }
@@ -242,6 +280,46 @@ export function createActions(store, engine) {
       }
     }
     return cancelled;
+  }
+
+  // ---------- select forward & clip locks ----------
+
+  // Selects the anchor clip and everything that starts at or after it (all tracks, or its own track
+  // with sameTrack), so a whole tail of the edit can be dragged or nudged as one block.
+  function selectForward(sameTrack = false) {
+    const s = get();
+    const anchor = s.selected ? T.findClip(s.clips, s.selected) : null;
+    const { ids, locked } = T.selectForward(s.clips, anchor || s.playhead, { sameTrack: sameTrack && Boolean(anchor) });
+    if (!ids.length) return log(locked.length ? `Only locked clips to the right (${locked.length})` : 'Nothing to the right');
+    const first = anchor && ids.includes(anchor.id) ? anchor.id : ids[0];
+    const where = sameTrack && anchor ? `on ${anchor.track}` : 'on all tracks';
+    const lockNote = locked.length ? ` · ${locked.length} locked clip${locked.length === 1 ? '' : 's'} left out` : '';
+    store.set({ selected: first, selectedIds: ids, log: `Selected ${ids.length} clips from ${T.timecode(anchor ? anchor.start : s.playhead)} ${where} — drag one or Alt+←/→ to move them together${lockNote}` });
+  }
+
+  // L: lock / unlock the selection. Locked clips can't be moved, trimmed, split, deleted or edited.
+  function toggleLock() {
+    const s = get();
+    const ids = (s.selectedIds && s.selectedIds.length ? s.selectedIds : (s.selected ? [s.selected] : []))
+      .filter((id) => T.findClip(s.clips, id));
+    if (!ids.length) return needSelection('Select the clips to lock first.');
+    const { lock, clips, ids: allIds } = T.toggleLock(s.clips, ids);
+    flushGesture();
+    store.set({ clips, past: T.pushHistory(s.past, T.clone(s.clips)), future: [], log: `${lock ? '🔒 Locked' : '🔓 Unlocked'} ${allIds.length} clip${allIds.length === 1 ? '' : 's'}${allIds.length > ids.length ? ' (including linked audio/video)' : ''}` });
+    scheduleSave();
+  }
+
+  // Alt+←/→: move the selected clips together by one frame (or one second with Shift).
+  function nudgeSelection(deltaSec) {
+    const s = get();
+    const ids = (s.selectedIds && s.selectedIds.length ? s.selectedIds : (s.selected ? [s.selected] : []))
+      .filter((id) => T.findClip(s.clips, id));
+    if (!ids.length) return needSelection();
+    const next = T.moveClips(s.clips, ids, deltaSec);
+    if (!next) return log('Selected clips are locked');
+    const moved = next.find((c, i) => c.start !== s.clips[i].start);
+    if (!moved) return log('No room to move — another clip or the timeline start is in the way');
+    liveChange('nudge:' + ids.join(','), next, `Moved ${ids.length} clip${ids.length === 1 ? '' : 's'} by ${(moved.start - T.findClip(s.clips, moved.id).start).toFixed(3)} s`);
   }
 
   function deleteSelected() {
@@ -318,17 +396,20 @@ export function createActions(store, engine) {
     }
   }
 
-  function insertAudioClip({ path: filePath, url, name, dur }) {
+  function insertAudioClip({ path: filePath, url, name, dur, track: requestedTrack = null, start: requestedStart = null, replaceClipId = null }) {
     const s = get();
     const duration = Math.max(0.5, Number(dur) || 4);
-    const startAt = Math.max(0, Number(s.playhead) || 0);
+    const replacing = replaceClipId ? T.findClip(s.clips, replaceClipId) : null;
+    const startAt = requestedStart != null ? Math.max(0, Number(requestedStart)) : (replacing ? replacing.start : Math.max(0, Number(s.playhead) || 0));
     const audioTracks = T.ensureTracksForClips(s.tracks, s.clips).filter((t) => t.kind === 'audio');
-    let targetTrack = audioTracks[0] ? audioTracks[0].id : 'A1';
-    for (const tr of audioTracks) {
-      const conflict = s.clips.some((c) => c.track === tr.id && c.start < startAt + duration && T.clipEnd(c) > startAt);
-      if (!conflict) { targetTrack = tr.id; break; }
+    let targetTrack = requestedTrack || (replacing ? replacing.track : null) || s.armedAudioTrack || (audioTracks[0] ? audioTracks[0].id : 'A1');
+    if (!requestedTrack && !replacing && !s.armedAudioTrack) {
+      for (const tr of audioTracks) {
+        const conflict = s.clips.some((c) => c.track === tr.id && c.start < startAt + duration && T.clipEnd(c) > startAt);
+        if (!conflict) { targetTrack = tr.id; break; }
+      }
     }
-    const id = 'c' + Math.random().toString(36).slice(2, 9);
+    const id = replacing ? replacing.id : ('c' + Math.random().toString(36).slice(2, 9));
     const newClip = {
       id,
       kind: 'audio',
@@ -341,11 +422,16 @@ export function createActions(store, engine) {
       srcIn: 0,
       srcDur: duration,
       speed: 1,
-      volume: 100,
+      volume: replacing ? (replacing.volume ?? 1) : 1,
       muted: false,
       hasAudio: true,
     };
-    commit([...s.clips, newClip], `🎙️ Added "${newClip.name}" (${duration.toFixed(2)}s) to ${targetTrack}`);
+    const nextClips = replacing
+      ? s.clips.map((c) => (c.id === replacing.id ? newClip : c))
+      : [...s.clips, newClip];
+    commit(nextClips, replacing
+      ? `🎭 Replaced "${replacing.name}" with "${newClip.name}" on ${targetTrack}`
+      : `🎙️ Added "${newClip.name}" (${duration.toFixed(2)}s) to ${targetTrack}`);
     store.set({ selected: id, selectedIds: [id] });
     return newClip;
   }
@@ -706,6 +792,18 @@ export function createActions(store, engine) {
     scheduleSave();
   }
 
+  function armTrack(trackId) {
+    const s = get();
+    const list = T.ensureTracksForClips(s.tracks, s.clips);
+    const t = list.find((x) => x.id === trackId);
+    if (!t) return;
+    if (t.kind === 'audio') {
+      store.set({ armedAudioTrack: t.id, log: `🎙️ Highlighted ${t.label} for recording & audio` });
+    } else {
+      store.set({ armedVideoTrack: t.id, log: `🎬 Highlighted ${t.label} for video` });
+    }
+  }
+
   function toggleSnap() {
     const snap = !get().snap;
     store.set({ snap, log: 'Magnetic snap ' + (snap ? 'on' : 'off') });
@@ -804,7 +902,7 @@ export function createActions(store, engine) {
     const s = get();
     const next = T.setClipFade(s.clips, id, edge, durSec);
     if (live) {
-      store.set({ clips: next });
+      store.set({ clips: T.protectLocked(s.clips, next).clips });
     } else {
       const label = edge === 'in' ? 'Fade In' : 'Fade Out';
       commit(next, `${label} ${Math.max(0, Number(durSec) || 0).toFixed(2)}s`);
@@ -867,12 +965,97 @@ export function createActions(store, engine) {
     store.set({ binSelected: path });
   }
 
-  function addBinItem(path) {
+  // Adds a bin file at the playhead without pushing existing clips: the free compatible track at the
+  // playhead is used, otherwise the first gap after the playhead that fits on the main track.
+  function addBinItem(pathOrFile, at = null) {
     const s = get();
-    const file = s.media.find((m) => m.path === path);
+    const path = pathOrFile && typeof pathOrFile === 'object' ? pathOrFile.path : pathOrFile;
+    let file = s.media.find((m) => m.path === path);
+    if (!file && pathOrFile && typeof pathOrFile === 'object' && pathOrFile.path) {
+      file = { ...pathOrFile, name: pathOrFile.name || String(pathOrFile.path).split(/[\\/]/).pop() };
+      store.set({ media: [...(s.media || []), file] });
+    }
     if (!file) return log('Select a file in the bin first.');
-    const track = file.kind === 'audio' ? 'A1' : 'V1';
-    commit(T.insertFile(s.clips, track, s.playhead, file), 'Added ' + file.name + ' at ' + T.timecode(s.playhead));
+    const kind = file.kind || T.kindOfName(file.name);
+    const track = (at && at.track) || (kind === 'audio' ? 'A1' : 'V1');
+    const time = at && Number.isFinite(at.time) ? at.time : s.playhead;
+    const placed = T.placeFile(get().clips, s.tracks, track, time, file);
+    const moved = Math.abs(placed.clip.start - time) > 1e-6;
+    commit(placed.clips, `Added ${file.name} on ${placed.clip.track} at ${T.timecode(placed.clip.start)}${moved ? ' (next free space)' : ''}`);
+    store.set({ selected: placed.clip.id, selectedIds: [placed.clip.id] });
+    verifyAudioFlags();
+    return placed.clip;
+  }
+
+  // Files dropped from the file manager: probe them, add them to the Bin and, when dropped on the
+  // timeline, place them one after another from the drop point (never pushing existing clips).
+  async function importDroppedFiles(paths, at = null) {
+    const api = projectApi();
+    if (!api || !api.importPaths) return log('Drag and drop needs the desktop app.');
+    const list = (paths || []).filter(Boolean);
+    if (!list.length) return log('Nothing to import — drop video, audio or image files.');
+    log(`Importing ${list.length} file${list.length === 1 ? '' : 's'}…`);
+    const res = await api.importPaths(list);
+    const media = (res && res.media) || [];
+    const skipped = (res && res.skipped) || [];
+    if (!media.length) return log(`Could not import ${skipped.join(', ') || 'those files'} — only video, audio and images are supported.`);
+    const s = get();
+    const known = new Set((s.media || []).map((m) => m.path));
+    const fresh = media.filter((m) => !known.has(m.path));
+    store.set({ media: [...(s.media || []).map((m) => media.find((x) => x.path === m.path) || m), ...fresh] });
+    let placedCount = 0;
+    if (at) {
+      let time = Number.isFinite(at.time) ? at.time : get().playhead;
+      for (const m of media) {
+        const isAudio = m.kind === 'audio';
+        const dropTrack = at.track && T.isTrackCompatible({ kind: m.kind }, at.track) ? at.track : (isAudio ? 'A1' : 'V1');
+        const clip = addBinItem(m.path, { track: dropTrack, time });
+        if (clip) { placedCount += 1; time = T.clipEnd(clip); }
+      }
+    }
+    scheduleSave();
+    const skippedMsg = skipped.length ? ` · skipped ${skipped.length} unsupported` : '';
+    log(at
+      ? `Dropped ${placedCount} file${placedCount === 1 ? '' : 's'} onto the timeline${skippedMsg}`
+      : `Added ${media.length} file${media.length === 1 ? '' : 's'} to the Bin${skippedMsg}`);
+  }
+
+  // A video clip only gets an audio lane (waveform, fades, "Separate audio") when its file really
+  // has an audio stream. Clips whose flag is unknown or was set by a guess are checked with ffprobe once.
+  const audioProbeCache = new Map();
+  let audioVerifyBusy = false;
+  async function verifyAudioFlags() {
+    const api = projectApi();
+    if (!api || !api.probe || audioVerifyBusy) return;
+    audioVerifyBusy = true;
+    try {
+      const todo = new Set();
+      for (const c of get().clips) {
+        if (c.kind === 'video' && c.path && !c.generating && !audioProbeCache.has(c.path)) todo.add(c.path);
+      }
+      for (const p of todo) {
+        const info = await api.probe(p).catch(() => null);
+        audioProbeCache.set(p, info ? Boolean(info.hasAudio) : null);
+      }
+      const s = get();
+      let changed = false;
+      const clips = s.clips.map((c) => {
+        if (c.kind !== 'video' || !c.path) return c;
+        const real = audioProbeCache.get(c.path);
+        if (typeof real !== 'boolean' || c.hasAudio === real) return c;
+        changed = true;
+        return { ...c, hasAudio: real };
+      });
+      const mediaList = (s.media || []).map((m) => {
+        const real = audioProbeCache.get(m.path);
+        if (m.kind !== 'video' || typeof real !== 'boolean' || m.hasAudio === real) return m;
+        changed = true;
+        return { ...m, hasAudio: real };
+      });
+      if (changed) { store.set({ clips, media: mediaList }); scheduleSave(); }
+    } finally {
+      audioVerifyBusy = false;
+    }
   }
 
   function scheduleSave() {
@@ -907,6 +1090,7 @@ export function createActions(store, engine) {
     if (!api || !api.saveZd) return log('Saving .zd projects needs the desktop app.');
     const s = get();
     log('Saving .zd project (bundling media)…');
+    const stopProgress = zdProgressReporter(api, 'Saving project');
     const res = await api.saveZd({
       filePath: saveAs ? null : s.zdFilePath,
       saveAs,
@@ -918,6 +1102,9 @@ export function createActions(store, engine) {
       beats: s.beats,
       media: s.media,
       set3d: s.set3d,
+    }).finally(() => {
+      stopProgress();
+      if (engine && engine.setLoading) engine.setLoading(null);
     });
     if (res.cancelled) return log('Save cancelled');
     if (!res.ok) return log('Could not save .zd: ' + res.error);
@@ -931,15 +1118,28 @@ export function createActions(store, engine) {
     return res;
   }
 
-  async function openZd() {
+  // Shows "<label> 42% · 150 / 354 MB" with a progress bar while a .zd is unpacked or written.
+  function zdProgressReporter(api, label) {
+    if (!api || !api.onZdProgress || !engine || !engine.setLoading) return () => {};
+    return api.onZdProgress((p) => {
+      if (!p || !p.totalBytes) return engine.setLoading(`${label}…`);
+      const mb = (b) => Math.round(b / (1024 * 1024));
+      const frac = p.bytes / p.totalBytes;
+      engine.setLoading(`${label} ${Math.round(frac * 100)}% · ${mb(p.bytes)} / ${mb(p.totalBytes)} MB`, frac);
+    });
+  }
+
+  async function openZd(filePath = null) {
     const api = projectApi();
     if (!api || !api.openZd) return log('Opening .zd projects needs the desktop app.');
     log('Opening .zd project…');
     if (engine && engine.setLoading) engine.setLoading('Opening .zd project…');
+    const stopProgress = zdProgressReporter(api, 'Opening project');
     let res;
     try {
-      res = await api.openZd();
+      res = await api.openZd(typeof filePath === 'string' ? filePath : undefined);
     } finally {
+      stopProgress();
       if (engine && engine.setLoading) engine.setLoading(null);
     }
     if (res.cancelled) return log('Open cancelled');
@@ -1315,6 +1515,42 @@ export function createActions(store, engine) {
     commit(next, `Room acoustics → ${roomPreset || 'updated'}`);
   }
 
+  // Voice Space: per-clip environment / distance / direction / facing (see electron/voice-space.cjs).
+  function setClipVoiceSpace(clipId, patch = {}, label = null) {
+    const s = get();
+    const next = s.clips.map((c) => {
+      if (c.id !== clipId) return c;
+      const cur = c.voiceSpace || { enabled: false };
+      return { ...c, voiceSpace: { ...cur, ...patch } };
+    });
+    commit(next, label || `Voice Space → ${Object.keys(patch).join(', ')}`);
+  }
+
+  function clearClipVoiceSpace(clipId) {
+    const s = get();
+    const next = s.clips.map((c) => {
+      if (c.id !== clipId) return c;
+      const { voiceSpace, ...rest } = c;
+      return rest;
+    });
+    commit(next, 'Voice Space reset');
+  }
+
+  // scope: 'all' = every audio-carrying clip, 'track' = same track as the source clip
+  function applyVoiceSpaceToAll(sourceClipId, scope = 'track', keys = null) {
+    const s = get();
+    const src = s.clips.find((c) => c.id === sourceClipId);
+    if (!src || !src.voiceSpace) return;
+    const pick = keys ? Object.fromEntries(keys.map((k) => [k, src.voiceSpace[k]])) : { ...src.voiceSpace };
+    const next = s.clips.map((c) => {
+      const media = c.kind === 'audio' || (c.kind === 'video' && c.hasAudio !== false);
+      if (!media || c.id === src.id) return c;
+      if (scope === 'track' && c.track !== src.track) return c;
+      return { ...c, voiceSpace: { ...(c.voiceSpace || {}), ...pick } };
+    });
+    commit(next, `Voice Space applied to ${scope === 'track' ? `track ${src.track}` : 'all clips'}`);
+  }
+
   function applyRoomAcousticsToAll(roomPreset, roomIntensity = 1.0) {
     const s = get();
     const next = s.clips.map((c) => (c.kind === 'video' || c.kind === 'audio'
@@ -1353,12 +1589,13 @@ export function createActions(store, engine) {
   }
 
   return {
-    undo, redo, split, trim, deleteSelected, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, placeSyncedMusic, addDanceEffect, clearDanceEffects, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, setMaskShape, toggleMaskInvert, resetMask, applyCutoutMask, restoreUnmasked, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
-    setProp, bumpVolume, select, selectMany, toggleSelect, seekTo, stepBy, togglePlay, zoomIn, zoomOut, fit, setZoom, toggleSnap, snapTime, addTrack,
+    undo, redo, split, trim, deleteSelected, selectForward, toggleLock, nudgeSelection, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, placeSyncedMusic, addDanceEffect, clearDanceEffects, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, setMaskShape, toggleMaskInvert, resetMask, applyCutoutMask, restoreUnmasked, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
+    setProp, bumpVolume, select, selectMany, toggleSelect, seekTo, stepBy, togglePlay, zoomIn, zoomOut, fit, setZoom, toggleSnap, snapTime, addTrack, armTrack,
     detectBeats, setBeatGrid, addBeatMarker, moveBeatMarker, removeBeatMarker, clearBeats,
     setClipFade, upsertVolumeKeyframe, removeVolumeKeyframe, clearVolumeKeyframes,
     setClipRoomAcoustics, applyRoomAcousticsToAll, addRoomToneBed,
-    setPage, importFolder, selectBin, addBinItem, saveProject, saveZd, openZd, scheduleSave, generationEvent, runTool, exportProject, exportRender,
+    setClipVoiceSpace, clearClipVoiceSpace, applyVoiceSpaceToAll,
+    setPage, importFolder, selectBin, addBinItem, importDroppedFiles, verifyAudioFlags, saveProject, saveZd, openZd, scheduleSave, generationEvent, runTool, exportProject, exportRender,
     openExport, closeExport, toggleExport, setExportCfg, applyExportPreset,
     selectedClip, log, commitClips, gesture: trackpadGesture, liveClips,
   };

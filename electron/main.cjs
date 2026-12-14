@@ -30,6 +30,7 @@ const tipsStore = require('./tips.cjs');
 const promptAdvancer = require('./prompt-advancer.cjs');
 const scriptParser = require('./script-parser.cjs');
 const roomAcoustics = require('./room-acoustics.cjs');
+const voiceSpace = require('./voice-space.cjs');
 const lipsync = require('./lipsync.cjs');
 const videoAnalyzer = require('./video-analyzer.cjs');
 const videoOutpaint = require('./video-outpaint.cjs');
@@ -45,10 +46,13 @@ const storyArchitect = require('./story-architect.cjs');
 const agentFeedback = require('./agent-feedback.cjs');
 const { createGpuSpooler } = require('./gpu-spooler.cjs');
 const layeredMemory = require('./layered-memory.cjs');
+const xvasynth = require('./xvasynth.cjs');
 const audioTts = require('./audio-tts.cjs');
+const castVoice = require('./cast-voice.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
-const { appendGenerationRecord } = require('./generation-log.cjs');
+const krea2 = require('./krea2.cjs');
+const { createGenerationRecorder } = require('./generation-log.cjs');
 const { prepareDialogueShot, startDialogueRender } = require('./dialogue-render.cjs');
 const dialogueTranscriber = require('./dialogue-transcriber.cjs');
 const { renderLightingReference } = require('./lighting-reference.cjs');
@@ -173,7 +177,7 @@ async function handleApiRequest(req, res) {
       if (body.storyPath && fs.existsSync(body.storyPath)) {
         storyObj = JSON.parse(fs.readFileSync(body.storyPath, 'utf8'));
       }
-      const resCompile = storyArchitect.compileDetailedStory(storyObj, { outputPath: body.outputPath || '' });
+      const resCompile = await storyArchitect.compileStory(storyObj, { outputPath: body.outputPath || '' });
       return sendJson(resCompile.ok ? 200 : 400, resCompile);
     }
     if (req.method === 'POST' && pathname === '/api/story/queue') {
@@ -514,6 +518,7 @@ function loadSettings() {
     python: saved.python || (process.platform === 'win32' ? 'python' : 'python3'),
     outDir: saved.outDir || defaultOutDir(),
     projectFolders: Array.isArray(saved.projectFolders) ? saved.projectFolders : [],
+    importedMediaDirs: Array.isArray(saved.importedMediaDirs) ? saved.importedMediaDirs.filter((d) => typeof d === 'string') : [],
     modalEndpoint: String(saved.modalEndpoint || '').trim(),
     modalGpu: String(saved.modalGpu || 'auto').trim() || 'auto',
     modalToken: String(saved.modalToken || '').trim(),
@@ -544,9 +549,20 @@ function mediaRoots() {
     previewRoot(),
     ...pickedMediaDirs,
     ...projectFolders(),
+    ...(s.importedMediaDirs || []),
     ...zdSessionDirs,
+    krea2.defaultOutDir(),
+    ...krea2PickedDirs,
+    voiceSpaceCacheDir(),
   ];
 }
+
+// Processed Voice Space copies the timeline plays (see voice-space-proxy.cjs).
+const voiceSpaceCacheDir = () => path.join(app.getPath('userData'), 'voice-space-cache');
+let voiceSpaceProxies = null;
+
+// Folders of images the user picked as Krea 2 init/style references (so the panel can preview them).
+const krea2PickedDirs = [];
 
 function projectFolders() {
   return loadSettings().projectFolders || [];
@@ -589,9 +605,7 @@ function registerAiHandlers() {
     }
     return music.align(videoPath, audioPath, musicPython(), opts);
   });
-  const recordGeneration = (data) => appendGenerationRecord(
-    path.join(app.getPath('userData'), 'generation-history.jsonl'), data,
-  ).catch(() => console.warn('Zaude could not write its generation history.'));
+  const recordGeneration = createGenerationRecorder(path.join(app.getPath('userData'), 'generation-history.jsonl'));
 
   function beginGenerationRecord(jobId, request) {
     const started = Date.now();
@@ -1409,6 +1423,7 @@ function registerAiHandlers() {
       return { ok: false, error: e.message || 'Could not read script file.' };
     }
   });
+  ipcMain.handle('ai:previewAdaptiveStory', (_e, story) => storyArchitect.compileStory(story, {autoSave:false}));
   ipcMain.handle('ai:parseScript', (_e, rawText) => scriptParser.parseMultiShotScript(rawText));
   ipcMain.handle('ai:script:buildAgentPrompt', (_e, input) => ({
     ok: true,
@@ -1417,6 +1432,40 @@ function registerAiHandlers() {
 
   // ---------- Pillar 1: Room Acoustics Presets & Continuous Room-Tone Bed ----------
   ipcMain.handle('audio:listRoomPresets', () => ({ ok: true, presets: roomAcoustics.listRoomPresets() }));
+  // ---------- Voice Space: environment / distance / direction / facing for dry studio voice ----------
+  ipcMain.handle('audio:listVoiceSpace', () => ({
+    ok: true, environments: voiceSpace.listEnvironments(), fx: voiceSpace.listVoiceFx(), defaults: voiceSpace.DEFAULTS,
+  }));
+  ipcMain.handle('audio:previewVoiceSpace', async (_e, input = {}) => {
+    const src = String(input.path || '');
+    if (!src || !fs.existsSync(src)) return { ok: false, error: 'Clip media not found.' };
+    const settings = loadSettings();
+    const dir = path.join(settings.outDir || defaultOutDir(), 'voice-space-preview');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(dir)) { // keep the preview folder small
+      const fp = path.join(dir, f);
+      try { if (Date.now() - fs.statSync(fp).mtimeMs > 10 * 60 * 1000) fs.unlinkSync(fp); } catch (_) { /* ignore */ }
+    }
+    const out = path.join(dir, `vs_${input.bypass ? 'orig' : 'proc'}_${Date.now()}.wav`);
+    const startSec = Math.max(0, Number(input.srcIn) || 0);
+    const durationSec = Math.max(0.5, Math.min(12, Number(input.dur) || 8));
+    const params = input.bypass ? { env: 'dry', micClean: false, fx: 'none', distance: 1 } : (input.params || {});
+    const res = await voiceSpace.renderVoiceSpace({ input: src, output: out, params, startSec, durationSec });
+    if (res.ok && media.isAllowedMedia(out, mediaRoots())) {
+      res.url = `http://127.0.0.1:${serverPort}/media/${media.encodeMediaPath(out)}`;
+    }
+    return res;
+  });
+  // Timeline playback of a clip with Voice Space on: render (or reuse) a processed copy of exactly
+  // the clip's source range with the export's own graph, and hand back a playable URL.
+  ipcMain.handle('audio:voiceSpaceProxy', async (_e, input = {}) => {
+    const filePath = String(input.path || '');
+    if (!filePath || !media.isAllowedMedia(filePath, mediaRoots())) return { ok: false, error: 'Not an allowed media file.' };
+    if (!voiceSpaceProxies) voiceSpaceProxies = require('./voice-space-proxy.cjs').createProxyCache(voiceSpaceCacheDir());
+    const res = await voiceSpaceProxies.get({ filePath, srcIn: Number(input.srcIn) || 0, dur: Number(input.dur) || 0, params: input.params || {} });
+    if (res.ok) res.url = `http://127.0.0.1:${serverPort}/media/${media.encodeMediaPath(res.path)}`;
+    return res;
+  });
   ipcMain.handle('audio:generateRoomToneBed', async (_e, input = {}) => {
     const settings = loadSettings();
     const outDir = path.join(settings.outDir || defaultOutDir(), 'room-tone');
@@ -1576,6 +1625,18 @@ function registerAiHandlers() {
     pickedMediaDirs.add(path.dirname(res.output));
     const dur = await lipsync.probeDuration(res.output);
     return { ...res, name: path.basename(res.output), url: mediaUrlFor(res.output), dur };
+  });
+
+  // Qwen3 character voices (Episode 1 cast) on the Tranklena voice server.
+  ipcMain.handle('voice:qwenCast', () => castVoice.qwenCast());
+  ipcMain.handle('voice:qwenSpeak', async (_e, input = {}) => {
+    const res = await castVoice.qwenSpeak(input || {});
+    if (!res || !res.ok) return res;
+    const takes = res.takes.map((t) => {
+      pickedMediaDirs.add(path.dirname(t.local));
+      return { ...t, url: mediaUrlFor(t.local), name: path.basename(t.local) };
+    });
+    return { ...res, takes };
   });
 
   // Audio-First Studio: cadence-controlled TTS with auto-duration (no manual seconds!) at 360p · 6fps · 4 steps -> 48 kHz WAV
@@ -1805,7 +1866,7 @@ function registerAiHandlers() {
       endpointUrl: settings.modalEndpoint,
       token: settings.modalToken,
     });
-    const freshUsage = modalRunner.getModalUsage();
+    const freshUsage = await modalRunner.getModalUsage({ fresh: true });
     return { ...res, cancelledJobs, usage: freshUsage };
   });
 
@@ -1967,6 +2028,8 @@ function registerAiHandlers() {
   });
 
   ipcMain.handle('ai:local:info', () => localRunner.detectLocalSetup());
+
+  ipcMain.handle('ai:tranklena:check', () => require('./tranklena-check.cjs').checkConnection());
 
   ipcMain.handle('ai:mannimmate:doctor', async (_e, dirOverride) => {
     const settings = loadSettings();
@@ -2263,6 +2326,48 @@ function registerAiHandlers() {
     return project.saveProject(folder, data, projectFolders());
   });
 
+  // Files dragged in from the file manager: remember their folders (so they still play after a
+  // restart) and probe each one. Returns { ok, media: [{ path, name, kind, duration, hasVideo, hasAudio, width, height }], skipped }.
+  ipcMain.handle('project:importPaths', async (_e, paths) => {
+    const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, 200);
+    const IMAGE_RE = /\.(png|jpe?g|webp)$/i;
+    const out = [];
+    const skipped = [];
+    const dirs = new Set();
+    for (const p of list) {
+      let st = null;
+      try { st = fs.statSync(p); } catch { st = null; }
+      const kind = project.kindOf(p) || (IMAGE_RE.test(p) ? 'image' : null);
+      if (!st || !st.isFile() || !kind) { skipped.push(path.basename(p)); continue; }
+      const info = kind === 'image' ? null : await project.probeFile(p);
+      dirs.add(path.dirname(p));
+      out.push({
+        path: p,
+        name: path.basename(p),
+        kind,
+        duration: kind === 'image' ? 5 : (info ? info.duration : null),
+        hasVideo: kind === 'audio' ? false : (info ? info.hasVideo : true),
+        hasAudio: kind === 'image' ? false : (info ? info.hasAudio : kind === 'audio'),
+        width: info ? info.width : null,
+        height: info ? info.height : null,
+      });
+    }
+    if (dirs.size) {
+      for (const d of dirs) pickedMediaDirs.add(d);
+      const current = loadSettings();
+      const merged = [...new Set([...(current.importedMediaDirs || []), ...dirs])].slice(-200);
+      saveSettings({ ...current, importedMediaDirs: merged });
+    }
+    return { ok: true, media: out, skipped };
+  });
+
+  // Read-only stream check for files the editor can already play: { hasAudio, hasVideo, duration } or null.
+  ipcMain.handle('project:probe', async (_e, filePath) => {
+    if (typeof filePath !== 'string' || !media.isAllowedMedia(filePath, mediaRoots())) return null;
+    const info = await project.probeFile(filePath);
+    return info ? { hasAudio: info.hasAudio, hasVideo: info.hasVideo, duration: info.duration } : null;
+  });
+
   ipcMain.handle('project:waveform', async (_e, filePath) => {
     if (typeof filePath !== 'string' || !media.isAllowedMedia(filePath, mediaRoots())) {
       return { ok: false, error: 'Not an allowed media file.' };
@@ -2308,6 +2413,7 @@ function registerAiHandlers() {
       if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
       targetPath = res.filePath.toLowerCase().endsWith('.zd') ? res.filePath : res.filePath + '.zd';
     }
+    const sendProgress = (p) => { if (!event.sender.isDestroyed()) event.sender.send('zd:progress', p); };
     return zdFormat.writeZdFile(targetPath, {
       name: input.name || path.basename(targetPath, '.zd'),
       format: input.format,
@@ -2315,7 +2421,7 @@ function registerAiHandlers() {
       clips: input.clips,
       media: input.media,
       set3d: input.set3d,
-    });
+    }, sendProgress);
   });
 
   ipcMain.handle('project:openZd', async (event, maybePath) => {
@@ -2331,7 +2437,9 @@ function registerAiHandlers() {
       targetPath = res.filePaths[0];
     }
     const extractRoot = path.join(app.getPath('userData'), 'zd-sessions');
-    const opened = await zdFormat.readZdFile(targetPath, extractRoot);
+    const sendProgress = (p) => { if (!event.sender.isDestroyed()) event.sender.send('zd:progress', p); };
+    sendProgress({ phase: 'open', done: 0, total: 0, bytes: 0, totalBytes: 0, file: path.basename(targetPath) });
+    const opened = await zdFormat.readZdFile(targetPath, extractRoot, sendProgress);
     if (opened.ok && opened.sessionDir) {
       zdSessionDirs.add(opened.sessionDir);
     }
@@ -2456,8 +2564,99 @@ function registerAiHandlers() {
     return { ok: true, path: res.filePaths[0] };
   });
 
+  // ---------- Krea 2 image generation (tranklena ComfyUI via krea2_cli.py) ----------
+  const krea2Jobs = new Map();
+  const krea2OutDir = () => path.join(loadSettings().outDir, 'images', 'krea2');
+  const withUrls = (res) => {
+    if (res && Array.isArray(res.files)) res.items = res.files.map((f) => ({ path: f, name: path.basename(f), url: mediaUrlFor(f) }));
+    return res;
+  };
+  ipcMain.handle('krea2:info', () => krea2.info());
+  ipcMain.handle('krea2:doctor', () => krea2.doctor());
+  ipcMain.handle('krea2:status', () => krea2.status());
+  ipcMain.handle('krea2:enhance', (_e, input) => krea2.enhance(input || {}));
+  ipcMain.handle('krea2:history', async (_e, n) => {
+    const res = await krea2.history(n || 30);
+    if (res && Array.isArray(res.history)) {
+      for (const h of res.history) {
+        for (const r of h.results || []) r.items = (r.files || []).filter((f) => fs.existsSync(f)).map((f) => ({ path: f, name: path.basename(f), url: mediaUrlFor(f) }));
+      }
+    }
+    return res;
+  });
+  ipcMain.handle('krea2:pickImage', async () => {
+    const res = await dialog.showOpenDialog({
+      title: 'Choose an image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }],
+    });
+    if (res.canceled || !res.filePaths || !res.filePaths.length) return { ok: false, canceled: true };
+    const p = res.filePaths[0];
+    const dir = path.dirname(p);
+    if (!krea2PickedDirs.includes(dir)) krea2PickedDirs.push(dir);
+    return { ok: true, path: p, name: path.basename(p), url: mediaUrlFor(p) };
+  });
+  ipcMain.handle('krea2:generate', async (event, input) => {
+    const sender = event.sender;
+    const jobId = `k2-${Date.now().toString(36)}`;
+    const options = { ...(input || {}), outDir: (input && input.outDir) || krea2OutDir() };
+    const job = krea2.generate(options, {
+      onProgress: (p) => { if (!sender.isDestroyed()) sender.send('krea2:progress', { jobId, ...p }); },
+    });
+    krea2Jobs.set(jobId, job);
+    if (!sender.isDestroyed()) sender.send('krea2:progress', { jobId, message: 'Starting…' });
+    try {
+      const res = withUrls(await job.promise);
+      return { ...res, jobId };
+    } finally {
+      krea2Jobs.delete(jobId);
+    }
+  });
+  ipcMain.handle('krea2:cancel', () => {
+    for (const job of krea2Jobs.values()) job.cancel();
+    return { ok: true, cancelled: krea2Jobs.size };
+  });
+
   // ---------- AI subject cutout / masking ----------
   ipcMain.handle('mask:info', () => maskTool.getMaskCapabilities());
+
+  // ---------- xVASynth Voice Profile & Mic Voice Cloning ----------
+  ipcMain.handle('xva:getSettings', () => ({ ok: true, settings: xvasynth.loadSettings(app.getPath('userData')) }));
+  ipcMain.handle('xva:saveSettings', (_e, patch) => ({ ok: true, settings: xvasynth.saveSettings(patch || {}, app.getPath('userData')) }));
+  ipcMain.handle('xva:pickInstallDir', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const res = await dialog.showOpenDialog(win, { title: 'Select xVASynth Folder (or models folder)', properties: ['openDirectory'] });
+    if (res.canceled || !res.filePaths?.length) return { ok: false, canceled: true };
+    const settings = xvasynth.saveSettings({ installDir: res.filePaths[0] }, app.getPath('userData'));
+    return { ok: true, path: res.filePaths[0], settings };
+  });
+  ipcMain.handle('xva:testConnection', (_e, serverUrl) => {
+    const cfg = xvasynth.loadSettings(app.getPath('userData'));
+    return xvasynth.testConnection(serverUrl || cfg.serverUrl);
+  });
+  ipcMain.handle('xva:listCharacters', () => xvasynth.listCharacters(xvasynth.loadSettings(app.getPath('userData'))));
+  ipcMain.handle('xva:cloneFromMic', (_e, { name, game, audioPath } = {}) => {
+    const settings = loadSettings();
+    const res = xvasynth.cloneVoiceFromMic({ name, game, audioPath, outDir: settings.outDir || defaultOutDir(), configDir: app.getPath('userData') });
+    if (res && res.ok && res.character?.audioPath) pickedMediaDirs.add(path.dirname(res.character.audioPath));
+    return res;
+  });
+  ipcMain.handle('xva:deleteClonedVoice', (_e, id) => xvasynth.deleteClonedVoice(id, app.getPath('userData')));
+  ipcMain.handle('xva:convertAudio', async (_e, { audioPath, character, transcript } = {}) => {
+    const appSettings = loadSettings();
+    const xvaCfg = xvasynth.loadSettings(app.getPath('userData'));
+    const res = await xvasynth.convertAudioProfile({
+      audioPath,
+      character,
+      transcript,
+      settings: xvaCfg,
+      outDir: appSettings.outDir || defaultOutDir(),
+    });
+    if (!res || !res.ok) return res;
+    pickedMediaDirs.add(path.dirname(res.path));
+    const info = await project.probeFile(res.path);
+    return { ...res, url: mediaUrlFor(res.path), dur: info?.duration || 0 };
+  });
 
   ipcMain.handle('mask:cutout', async (event, input) => {
     if (!input || !input.inputPath) return { ok: false, error: 'No clip file provided.' };

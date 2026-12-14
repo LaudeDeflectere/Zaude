@@ -1,5 +1,5 @@
 // Exposes a small, fixed API to the editor page. The page cannot reach Node or the file system directly.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('zaudeRemote', {
   list: () => ipcRenderer.invoke('remote:list'),
@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('zaudeRemote', {
 
 contextBridge.exposeInMainWorld('zaudeProject', {
   pickFolder: () => ipcRenderer.invoke('project:pickFolder'),
+  // Absolute path of a File from a drag-and-drop (File.path was removed in Electron 32).
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
+  importPaths: (paths) => ipcRenderer.invoke('project:importPaths', paths),
+  probe: (filePath) => ipcRenderer.invoke('project:probe', filePath),
   scan: (folder) => ipcRenderer.invoke('project:scan', folder),
   load: (folder) => ipcRenderer.invoke('project:load', folder),
   save: (folder, data) => ipcRenderer.invoke('project:save', folder, data),
@@ -18,6 +22,11 @@ contextBridge.exposeInMainWorld('zaudeProject', {
   detectBeats: (filePath, opts) => ipcRenderer.invoke('project:detectBeats', filePath, opts),
   saveZd: (input) => ipcRenderer.invoke('project:saveZd', input),
   openZd: (filePath) => ipcRenderer.invoke('project:openZd', filePath),
+  onZdProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('zd:progress', listener);
+    return () => ipcRenderer.removeListener('zd:progress', listener);
+  },
 });
 
 contextBridge.exposeInMainWorld('zaudeRender', {
@@ -36,6 +45,22 @@ contextBridge.exposeInMainWorld('zaudeMask', {
     const listener = (_event, p) => callback(p);
     ipcRenderer.on('mask:progress', listener);
     return () => ipcRenderer.removeListener('mask:progress', listener);
+  },
+});
+
+contextBridge.exposeInMainWorld('zaudeKrea2', {
+  info: () => ipcRenderer.invoke('krea2:info'),
+  doctor: () => ipcRenderer.invoke('krea2:doctor'),
+  status: () => ipcRenderer.invoke('krea2:status'),
+  enhance: (input) => ipcRenderer.invoke('krea2:enhance', input),
+  history: (n) => ipcRenderer.invoke('krea2:history', n),
+  pickImage: () => ipcRenderer.invoke('krea2:pickImage'),
+  generate: (input) => ipcRenderer.invoke('krea2:generate', input),
+  cancel: () => ipcRenderer.invoke('krea2:cancel'),
+  onProgress: (callback) => {
+    const listener = (_event, p) => callback(p);
+    ipcRenderer.on('krea2:progress', listener);
+    return () => ipcRenderer.removeListener('krea2:progress', listener);
   },
 });
 
@@ -58,11 +83,13 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   mannimmateOptions: (dir) => ipcRenderer.invoke('ai:mannimmate:options', dir),
   localInfo: () => ipcRenderer.invoke('ai:local:info'),
   mannimmateDoctor: (dir) => ipcRenderer.invoke('ai:mannimmate:doctor', dir),
+  tranklenaCheck: () => ipcRenderer.invoke('ai:tranklena:check'),
   mannimmateStart: (input) => ipcRenderer.invoke('ai:mannimmate:start', input),
   upscaleClips: (input) => ipcRenderer.invoke('ai:upscaleClips', input),
   upscaleCapabilities: () => ipcRenderer.invoke('ai:upscaleCapabilities'),
   mannimmatePickFile: (kind) => ipcRenderer.invoke('ai:mannimmate:pickFile', kind),
   pickScript: () => ipcRenderer.invoke('ai:pickScript'),
+  previewAdaptiveStory: (story) => ipcRenderer.invoke('ai:previewAdaptiveStory', story),
   parseScript: (rawText) => ipcRenderer.invoke('ai:parseScript', rawText),
   buildMultiShotPrompt: (input) => ipcRenderer.invoke('ai:script:buildAgentPrompt', input),
   saveSetSnapshot: (input) => ipcRenderer.invoke('ai:saveSetSnapshot', input),
@@ -73,6 +100,8 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   lipSyncClip: (input) => ipcRenderer.invoke('ai:lipSyncClip', input),
   generateVoiceAudio: (input) => ipcRenderer.invoke('ai:audio:generateVoice', input),
   estimateVoiceCadence: (text) => ipcRenderer.invoke('ai:audio:estimateCadence', text),
+  qwenCast: () => ipcRenderer.invoke('voice:qwenCast'),
+  qwenSpeak: (input) => ipcRenderer.invoke('voice:qwenSpeak', input),
   voiceChangeAudio: (input) => ipcRenderer.invoke('ai:audio:voiceChange', input),
   saveAudioRecording: (input) => ipcRenderer.invoke('ai:audio:saveRecording', input),
   analyzeVideoMotion: (input) => ipcRenderer.invoke('ai:recast:analyze', input),
@@ -134,8 +163,22 @@ contextBridge.exposeInMainWorld('zaudeAdvisor', {
   },
 });
 
+contextBridge.exposeInMainWorld('zaudeXva', {
+  getSettings: () => ipcRenderer.invoke('xva:getSettings'),
+  saveSettings: (patch) => ipcRenderer.invoke('xva:saveSettings', patch),
+  pickInstallDir: () => ipcRenderer.invoke('xva:pickInstallDir'),
+  testConnection: (serverUrl) => ipcRenderer.invoke('xva:testConnection', serverUrl),
+  listCharacters: () => ipcRenderer.invoke('xva:listCharacters'),
+  cloneFromMic: (input) => ipcRenderer.invoke('xva:cloneFromMic', input),
+  deleteClonedVoice: (id) => ipcRenderer.invoke('xva:deleteClonedVoice', id),
+  convertAudio: (input) => ipcRenderer.invoke('xva:convertAudio', input),
+});
+
 contextBridge.exposeInMainWorld('zaudeAudio', {
   listRoomPresets: () => ipcRenderer.invoke('audio:listRoomPresets'),
+  listVoiceSpace: () => ipcRenderer.invoke('audio:listVoiceSpace'),
+  previewVoiceSpace: (input) => ipcRenderer.invoke('audio:previewVoiceSpace', input),
+  voiceSpaceProxy: (input) => ipcRenderer.invoke('audio:voiceSpaceProxy', input),
   generateRoomToneBed: (input) => ipcRenderer.invoke('audio:generateRoomToneBed', input),
 });
 
@@ -240,3 +283,6 @@ contextBridge.exposeInMainWorld('zaudeCombat', {
     return () => ipcRenderer.removeListener('combat:event', listener);
   },
 });
+
+// QA seam for automated UI checks (only when launched with ZAUDE_QA=1)
+contextBridge.exposeInMainWorld('zaudeQA', { enabled: process.env.ZAUDE_QA === '1' });

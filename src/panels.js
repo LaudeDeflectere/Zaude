@@ -1,11 +1,13 @@
 // The content of each window type. Every panel builds its DOM once, updates from the store,
 // and uses delegated listeners so it can be moved or rebuilt without losing state.
+import { allPresets, presetPatch, saveUserPreset, deleteUserPreset } from './voice-space-presets.js';
 import * as T from './timeline.js';
 import { TOOLS, PAGES, EXPORT_PRESETS, ASPECT_RATIOS, RES_TIERS, exportDimensions } from './actions.js';
 import { timelineThumbStages } from './thumbs.js';
 import { drawWaveform } from './waveform.js';
 import { hexToRgb, rgbToHsl, hslToRgb, rgbToHex, normalizeHex, getHslBands, isBandActive, MAX_HSL_BANDS } from './color.js';
 import { buildAgentStateSnapshot, executeAgentTool } from './agent-bridge.js';
+import { imageGenPanel } from './imagegen-ui.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const TRACKS = [
@@ -20,6 +22,129 @@ function el(html) {
 }
 
 // ---------- Bin ----------
+
+// ---------------------------------------------------------------- Voice Space (Inspector)
+const VS_ENVS = [
+  ['dry', '🎙️ Dry (no room)'], ['studio', '🎧 Studio / Voice Booth'], ['small_room', '🛏️ Small Room / Bedroom'],
+  ['office', '🖨️ Office'], ['car', '🚗 Car Interior'], ['tavern', '🍺 Tavern / Guild Hall (wood)'],
+  ['corridor', '🏰 Stone Dungeon Corridor'], ['cave', '🪨 Cave'], ['throne_hall', '👑 Throne Hall / Castle'],
+  ['cathedral', '⛪ Cathedral / Temple'], ['heaven', '☁️ Heaven / Ethereal Void'], ['town_street', '🏘️ Town Street (outdoor)'],
+  ['forest', '🌲 Forest (outdoor)'], ['open_field', '🌾 Open Field (outdoor)'],
+];
+const VS_FX = [
+  ['none', 'None'], ['phone', 'Phone call'], ['radio', 'Walkie-talkie / Radio'], ['helmet', 'Helmet / Mask'],
+  ['megaphone', 'Megaphone / PA'], ['inner_voice', 'Inner voice / Thought'], ['monster', 'Monster (pitch down)'],
+];
+const VS_DEF = { enabled: false, env: 'small_room', distance: 1.5, azimuth: 0, facing: 0, size: 1, bright: null,
+  reverbDb: 0, width: 0.8, occlusion: 0, micClean: true, micDistanceCm: 15, fx: 'none', gainDb: 0 };
+// top-down pad: listener (camera) in the middle, 0° = straight ahead (up). Log radius so 0.2..40 m fits.
+const VS_PAD = { w: 240, h: 170, cx: 120, cy: 85, r: 76, refD: 20, maxD: 40 };
+const vsRadius = (d) => VS_PAD.r * Math.log(1 + d) / Math.log(1 + VS_PAD.refD);
+const vsDist = (r) => Math.exp((r / VS_PAD.r) * Math.log(1 + VS_PAD.refD)) - 1;
+const vsXY = (dist, azDeg) => { const r = vsRadius(dist), a = (azDeg * Math.PI) / 180; return [VS_PAD.cx + r * Math.sin(a), VS_PAD.cy - r * Math.cos(a)]; };
+const vsArrow = (x, y, azDeg, facing) => {
+  const a = (azDeg * Math.PI) / 180;
+  const fa = a + Math.PI - (facing * Math.PI) / 180 * (azDeg < 0 ? -1 : 1); // where the speaker faces
+  return [x + 20 * Math.sin(fa), y - 20 * Math.cos(fa)];
+};
+const vsFmt = {
+  distance: (v) => `${Number(v).toFixed(1)} m`,
+  azimuth: (v) => (Math.abs(v) < 2 ? 'front' : Math.abs(v) > 178 ? 'behind' : `${Math.abs(Math.round(v))}° ${v < 0 ? 'left' : 'right'}${Math.abs(v) > 90 ? ' (behind)' : ''}`),
+  facing: (v) => (v < 20 ? 'toward camera' : v > 160 ? 'turned away' : `${Math.round(v)}° away`),
+  size: (v) => `${Math.round(v * 100)}%`, bright: (v) => (v == null ? 'auto' : `${Math.round(v * 100)}%`),
+  reverbDb: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(0)} dB`, width: (v) => `${Math.round(v * 100)}%`,
+  occlusion: (v) => (v < 0.05 ? 'clear' : v > 0.85 ? 'behind wall' : `${Math.round(v * 100)}%`),
+  gainDb: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(1)} dB`, micDistanceCm: (v) => `${Math.round(v)} cm`,
+};
+function vsSlider(key, label, v, min, max, step, title = '') {
+  const val = v == null ? (key === 'bright' ? 0.5 : 0) : v;
+  return `<label class="exp-lbl" title="${title}"><span style="display:flex;justify-content:space-between;gap:6px">${label} <span class="muted" data-vs-out="${key}">${vsFmt[key] ? vsFmt[key](v) : v}</span></span>
+    <input type="range" min="${min}" max="${max}" step="${step}" value="${val}" data-vs-field="${key}"></label>`;
+}
+function voiceSpaceHtml(c) {
+  const v = { ...VS_DEF, ...(c.voiceSpace || {}) };
+  const [x, y] = vsXY(v.distance, v.azimuth);
+  const [fx, fy] = vsArrow(x, y, v.azimuth, v.facing);
+  const rings = [1, 3, 10, 20].map((d, i) => `<circle cx="${VS_PAD.cx}" cy="${VS_PAD.cy}" r="${vsRadius(d).toFixed(1)}" class="vs-ring"/><text x="${(VS_PAD.cx + vsRadius(d) + 2).toFixed(1)}" y="${i % 2 ? VS_PAD.cy - 3 : VS_PAD.cy + 9}" class="vs-ringlbl">${d}m</text>`).join('');
+  const presets = allPresets();
+  const cur = v.preset && presets[v.preset] ? v.preset : '';
+  const dis = v.enabled ? '' : ' style="opacity:.55"';
+  return `
+    <div class="lbl">🎧 Voice Space <span class="muted">(applied on export)</span></div>
+    <div class="insp-row">
+      <label class="exp-lbl" style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" data-vs-field="enabled" ${v.enabled ? 'checked' : ''}> Enable for this clip</label>
+      <label class="exp-lbl" style="flex-direction:row;gap:6px;align-items:center" title="Cleanup for a large-diaphragm condenser at close distance: rumble cut, proximity-effect de-boom, de-ess, gentle compression"><input type="checkbox" data-vs-field="micClean" ${v.micClean ? 'checked' : ''}> Studio mic cleanup</label>
+    </div>
+    <div${dis}>
+    <div class="exp-two-col">
+      <label class="exp-lbl">Environment
+        <select data-vs-field="env">${VS_ENVS.map(([id, l]) => `<option value="${id}" ${v.env === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      </label>
+      <label class="exp-lbl">Voice FX
+        <select data-vs-field="fx">${VS_FX.map(([id, l]) => `<option value="${id}" ${v.fx === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      </label>
+    </div>
+    <div class="insp-row" style="align-items:flex-end;gap:6px;flex-wrap:wrap">
+      <label class="exp-lbl" style="flex:1;min-width:150px">Preset
+        <select data-vs-preset="1"><option value="" ${cur ? '' : 'selected'}>Custom</option>${Object.entries(presets).map(([id, pr]) => `<option value="${id}" ${cur === id ? 'selected' : ''}>${esc(pr.label)}</option>`).join('')}</select>
+      </label>
+      ${cur.startsWith('user_') ? `<button data-act="vs-preset-del" data-preset="${cur}" title="Delete this saved preset">✕</button>` : ''}
+      <input type="text" data-vs-preset-name="1" placeholder="Name…" style="width:90px">
+      <button data-act="vs-preset-save" title="Save the current room, position and FX as a preset">💾 Save preset</button>
+    </div>
+    <svg class="vs-pad" data-vs-pad="1" viewBox="0 0 ${VS_PAD.w} ${VS_PAD.h}" width="100%" style="cursor:crosshair;display:block;margin:6px 0;touch-action:none"
+      role="img" aria-label="Drag the dot to place the speaker around the listener">
+      <defs><marker id="vsArrow" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#f5a623"/></marker>
+        <clipPath id="vsClip"><rect x="0" y="0" width="${VS_PAD.w}" height="${VS_PAD.h}" rx="8"/></clipPath></defs>
+      <rect x="0" y="0" width="${VS_PAD.w}" height="${VS_PAD.h}" rx="8" class="vs-bg"/>
+      <g clip-path="url(#vsClip)">${rings}
+        <line x1="${VS_PAD.cx}" y1="0" x2="${VS_PAD.cx}" y2="${VS_PAD.h}" class="vs-axis"/>
+        <line x1="0" y1="${VS_PAD.cy}" x2="${VS_PAD.w}" y2="${VS_PAD.cy}" class="vs-axis"/></g>
+      <text x="6" y="12" class="vs-ringlbl">▲ FRONT</text><text x="6" y="${VS_PAD.h - 5}" class="vs-ringlbl">▼ BEHIND</text>
+      <text x="5" y="${VS_PAD.cy - 4}" class="vs-ringlbl">L</text><text x="${VS_PAD.w - 11}" y="${VS_PAD.cy - 4}" class="vs-ringlbl">R</text>
+      <circle cx="${VS_PAD.cx}" cy="${VS_PAD.cy}" r="7" class="vs-cam"/>
+      <polygon points="${VS_PAD.cx - 4},${VS_PAD.cy - 6} ${VS_PAD.cx + 4},${VS_PAD.cy - 6} ${VS_PAD.cx},${VS_PAD.cy - 12}" class="vs-cam"/>
+      <line data-vs-arrow="1" x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${fx.toFixed(1)}" y2="${fy.toFixed(1)}" class="vs-face" marker-end="url(#vsArrow)"/>
+      <circle data-vs-dot="1" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" class="vs-dot"/>
+    </svg>
+    <div class="insp-row" style="gap:6px">
+      <button data-act="vs-side" data-side="left" title="Put the speaker on the left at the same distance">◀ Left</button>
+      <button data-act="vs-side" data-side="front" title="Straight ahead">● Front</button>
+      <button data-act="vs-side" data-side="right" title="Put the speaker on the right at the same distance">Right ▶</button>
+      <button data-act="vs-side" data-side="flip" title="Mirror left ↔ right">⇄ Flip</button>
+    </div>
+    <p class="muted hint" style="margin:0 0 6px">Grey dot = you (camera/listener, nose points to FRONT). Drag the orange dot anywhere around it; rings are metres, the arrow shows where the speaker faces.</p>
+    <div class="exp-two-col vs-grid">
+      ${vsSlider('distance', 'Distance', v.distance, 0.2, 40, 0.1, 'Metres from the listener: quieter, duller and roomier when far')}
+      ${vsSlider('azimuth', 'Direction', v.azimuth, -180, 180, 1, '0 = front, -90 = left, +90 = right, ±180 = behind')}
+      ${vsSlider('facing', 'Facing', v.facing, 0, 180, 5, 'Speaker turned away from camera = duller, more room')}
+      ${vsSlider('occlusion', 'Occlusion', v.occlusion, 0, 1, 0.05, 'Behind a door / wall / curtain')}
+      ${vsSlider('size', 'Room size', v.size, 0.4, 2.5, 0.05, 'Scales decay time and reflection spacing')}
+      ${vsSlider('bright', 'Surfaces', v.bright, 0, 1, 0.05, 'Dark (wood, cloth) ↔ bright (stone, tile)')}
+      ${vsSlider('reverbDb', 'Room level', v.reverbDb, -24, 12, 1, 'Trim the reverb amount')}
+      ${vsSlider('width', 'Room width', v.width, 0, 1, 0.05, 'Stereo spread of the reverb')}
+      ${vsSlider('gainDb', 'Output gain', v.gainDb, -24, 24, 0.5)}
+      ${vsSlider('micDistanceCm', 'Mic distance', v.micDistanceCm, 3, 60, 1, 'How far you were from the mic (controls proximity-effect cleanup)')}
+    </div>
+    </div>
+    <div class="insp-row">
+      <button data-act="vs-preview" title="Render up to 8 s of this clip through Voice Space and play it">▶ Preview</button>
+      <button data-act="vs-preview-orig" title="Play the same section untouched (A/B)">▶ Original</button>
+      <button data-act="vs-stop" title="Stop preview">■ Stop</button>
+      <button data-act="vs-apply-track" title="Copy these settings to every clip on this track">Apply to track</button>
+      <button data-act="vs-apply-env" title="Copy only environment settings (room, size, surfaces, level) to all clips">Room → all clips</button>
+      <button data-act="vs-reset">Reset</button>
+    </div>`;
+}
+let vsAudio = null;
+async function vsPreview(clip, bypass) {
+  const api = window.zaudeAudio;
+  if (!api || !api.previewVoiceSpace) return;
+  if (vsAudio) { vsAudio.pause(); vsAudio = null; }
+  const res = await api.previewVoiceSpace({ path: clip.path, srcIn: clip.srcIn || 0, dur: Math.min(8, clip.dur || 8), params: clip.voiceSpace || {}, bypass });
+  if (!res || !res.ok) { console.warn('Voice Space preview failed', res && res.error); return; }
+  if (res.url) { vsAudio = new Audio(res.url); vsAudio.play(); }
+}
 
 export function binPanel({ store, actions, engine, thumbs }) {
   const root = el(`<div class="panel bin">
@@ -203,6 +328,18 @@ export function binPanel({ store, actions, engine, thumbs }) {
           const thumb = card && card.querySelector('.bin-thumb');
           if (thumb) thumb.style.backgroundImage = `url('${url}')`;
         });
+      }
+    }
+    // Still images (e.g. Krea 2 generations) use the image itself as the poster.
+    if (engine && engine.getMediaUrl) {
+      for (const m of s.media) {
+        if (m.kind !== 'image') continue;
+        Promise.resolve(engine.getMediaUrl(m.path)).then((url) => {
+          if (!url || lastMediaRef !== s.media) return;
+          const card = Array.from(grid.querySelectorAll('.bin-card')).find((el_) => el_.dataset.bin === m.path);
+          const thumb = card && card.querySelector('.bin-thumb');
+          if (thumb) { thumb.style.backgroundImage = `url('${url}')`; thumb.style.backgroundSize = 'cover'; thumb.style.backgroundPosition = 'center'; }
+        }).catch(() => {});
       }
     }
   }
@@ -657,13 +794,15 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       </div>
     </div>
     <div class="tl-bar">
-      <button data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶</button>
-      <button data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y)">↷</button>
+      <button data-act="undo" aria-label="Undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button data-act="redo" aria-label="Redo" title="Redo (Ctrl+Y or Ctrl+Shift+Z)">↷ Redo</button>
       <span class="sep"></span>
       <button data-act="split" title="Split at playhead (S)">✂ Split</button>
       <button data-act="trim" title="Trim end to playhead">Trim</button>
       <button data-act="delete" title="Delete (Delete key)">Delete</button>
       <button data-act="duplicate" title="Duplicate">Duplicate</button>
+      <button data-act="select-forward" title="Select this clip and everything to its right on all tracks (A) · Shift+click or Shift+A: this track only · then drag, or Alt+←/→ to move them together">⇥ Select →</button>
+      <button data-act="lock" title="Lock / unlock the selected clips so they can't be moved, trimmed, split or deleted (L)">🔒 Lock</button>
       <button data-act="snap" class="snap-btn" title="Magnetic snap (clips & beats)">Snap</button>
       <button data-act="add-video-track" title="Add a new Video track row">+V</button>
       <button data-act="add-audio-track" title="Add a new Audio track row">+A</button>
@@ -705,6 +844,12 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     }
   });
 
+  labelsEl.addEventListener('click', (e) => {
+    const lbl = e.target.closest('.tlbl[data-arm-track]');
+    if (!lbl) return;
+    actions.armTrack(lbl.dataset.armTrack);
+  });
+
   root.addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]');
     if (act) {
@@ -719,6 +864,8 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       if (a === 'trim') return actions.trim();
       if (a === 'delete') return actions.deleteSelected();
       if (a === 'duplicate') return actions.duplicate();
+      if (a === 'select-forward') return actions.selectForward(Boolean(e && e.shiftKey));
+      if (a === 'lock') return actions.toggleLock();
       if (a === 'add-video-track') return actions.addTrack('video');
       if (a === 'add-audio-track') return actions.addTrack('audio');
       if (a === 'detect-beats') return actions.detectBeats();
@@ -856,14 +1003,17 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     const fastUpLabel = upCaps.hasSpan ? '⚡ Fast 2× Upscale · SPAN' : '⚡ Fast 2× Upscale · RealESRGAN';
     const upSuffix = upscaleTargets.length > 1 ? ` (${upscaleTargets.length} clips)` : '';
     const isMedia = isVideo || clip.kind === 'audio';
-    const canSeparate = isVideo && clip.hasAudio !== false && !clip.muted;
-    const sepReason = !isVideo ? '' : clip.hasAudio === false ? ' (no audio)' : clip.muted ? ' (already separated / muted)' : '';
+    const isAudioWithPath = clip.kind === 'audio' && Boolean(clip.path);
+    const canSeparate = isVideo && clip.hasAudio === true && !clip.muted;
+    const sepReason = !isVideo ? '' : clip.hasAudio !== true ? ' (no audio)' : clip.muted ? ' (already separated / muted)' : '';
 
     ctxMenu = document.createElement('div');
     ctxMenu.className = 'menu clip-ctx-menu';
     ctxMenu.setAttribute('role', 'menu');
     ctxMenu.innerHTML = `
       <div class="menu-title">${esc(selVideoClips.length >= 2 ? `${selVideoClips.length} video clips selected` : clip.name)}</div>
+      ${isAudioWithPath ? '<button role="menuitem" data-ctx="xvasynth-voice" class="menu-ai">🎭 xVASynth: Change Voice Profile…</button>' : ''}
+      ${isAudioWithPath ? '<div class="menu-sep"></div>' : ''}
       ${canFrameToFrame ? '<button role="menuitem" data-ctx="frame-to-frame" class="menu-ai">✨ FrameToFrame</button>' : ''}
       ${canFrameContinue ? `<button role="menuitem" data-ctx="frame-continue" class="menu-ai">✨ FrameContinue${clip.latent ? ' (latent)' : ''}</button>` : ''}
       ${(isVideo && clip.path) ? '<button role="menuitem" data-ctx="stylize-clip" class="menu-ai">🎨 Stylize / Edit Clip</button>' : ''}
@@ -875,6 +1025,9 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       ${(canFrameToFrame || canFrameContinue || canUpscale) ? '<div class="menu-sep"></div>' : ''}
       ${isVideo ? `<button role="menuitem" data-ctx="separate" ${canSeparate ? '' : 'disabled'}>Separate Audio Track${sepReason}</button>` : ''}
       ${isMedia ? `<button role="menuitem" data-ctx="mute">${clip.muted ? 'Unmute audio' : 'Mute audio'}</button>` : ''}
+      <button role="menuitem" data-ctx="select-forward">⇥ Select this &amp; everything to the right</button>
+      <button role="menuitem" data-ctx="select-forward-track">⇥ …on this track only</button>
+      <button role="menuitem" data-ctx="lock">${clip.locked ? '🔓 Unlock clip' : '🔒 Lock clip'}</button>
       <button role="menuitem" data-ctx="split">Split at playhead</button>
       <button role="menuitem" data-ctx="duplicate">Duplicate</button>
       <div class="menu-sep"></div>
@@ -892,6 +1045,10 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       if (!btn || btn.disabled) return;
       const act = btn.dataset.ctx;
       closeCtxMenu();
+      if (act === 'xvasynth-voice' && clip.kind === 'audio' && clip.path) {
+        if (window.__zaudeOpenXvaSynth) window.__zaudeOpenXvaSynth(clip);
+        return;
+      }
       if ((act === 'upscale-refmod' || act === 'upscale-esrgan' || act === 'upscale-seedvr2') && upscaleTargets.length) {
         const method = act === 'upscale-esrgan' ? 'esrgan-2x' : (act === 'upscale-seedvr2' ? 'seedvr2-1080p' : 'refmod-refine');
         const quality = act === 'upscale-seedvr2' ? '1080' : '640';
@@ -1033,6 +1190,14 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
         const cur = T.findClip(s.clips, clipId);
         if (cur) actions.commitClips(T.setFlag(s.clips, cur.id, 'muted', !cur.muted), (cur.muted ? 'Unmuted ' : 'Muted ') + cur.name);
       } else if (act === 'split') actions.split();
+      else if (act === 'select-forward') actions.selectForward(false);
+      else if (act === 'select-forward-track') actions.selectForward(true);
+      else if (act === 'lock') {
+        const s = store.get();
+        // Lock the whole selection when the clicked clip is part of it, else just that clip.
+        if (!(s.selectedIds || []).includes(clipId)) store.set({ selected: clipId, selectedIds: [clipId] });
+        actions.toggleLock();
+      }
       else if (act === 'duplicate') actions.duplicate();
       else if (act === 'ripple') actions.ripple();
       else if (act === 'delete') actions.deleteSelected();
@@ -1176,6 +1341,7 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     const y0 = e.clientY;
     const initClip = T.findClip(store.get().clips, clipId);
     const start0 = initClip ? initClip.start : 0;
+    const end0 = initClip ? T.clipEnd(initClip) : 0;
     const track0 = initClip ? initClip.track : 'V1';
     let lastX = x0;
     let moved = false;
@@ -1210,9 +1376,19 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       if (!clip) return;
       const dt = dx / s.pps;
       if (isTrim) {
+        // Trim from the un-snapped pointer position, then snap the moving edge to nearby clip edges
+        // (same track first) so a trimmed clip meets its neighbour exactly, with no 1-frame gap.
+        const totalTrim = (ev.clientX - x0) / s.pps;
+        const trimOthers = s.clips.filter((x) => x.id !== clipId);
+        const trimThresh = 12 / s.pps;
+        const snapEdge = (t) => {
+          if (!s.snap) return t;
+          const same = T.snapTime(trimOthers.filter((x) => x.track === clip.track), t, true, trimThresh);
+          return same !== t ? same : T.snapTime(trimOthers, t, true, trimThresh);
+        };
         const next = trimSide === 'left'
-          ? T.adjustStart(s.clips, clipId, dt)
-          : T.adjustEnd(s.clips, clipId, dt);
+          ? T.adjustStart(s.clips, clipId, snapEdge(start0 + totalTrim) - clip.start)
+          : T.adjustEnd(s.clips, clipId, snapEdge(end0 + totalTrim) - T.clipEnd(clip));
         if (next) {
           const after = T.findClip(next, clipId);
           actions.liveClips(
@@ -1241,15 +1417,11 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
           : [];
         const snapThresh = 16 / s.pps; // generous 16px magnetic snap so clips kiss flush with 0.000s gap
 
+        // Same-track neighbours win over other tracks' edges, so releasing near the previous/next
+        // clip always closes the gap completely.
         const snapFlush = (candidateStart, dur) => {
           if (!s.snap) return Math.max(0, candidateStart);
-          const sStart = T.snapTime(others, candidateStart, true, snapThresh, beatPts);
-          const sEnd = T.snapTime(others, candidateStart + dur, true, snapThresh, beatPts);
-          const dStart = Math.abs(sStart - candidateStart);
-          const dEnd = Math.abs(sEnd - (candidateStart + dur));
-          if (dStart <= dEnd && dStart <= snapThresh) return Math.max(0, sStart);
-          if (dEnd <= snapThresh) return Math.max(0, sEnd - dur);
-          return Math.max(0, candidateStart);
+          return T.snapClipStart(others, targetTrack, candidateStart, dur, snapThresh, beatPts);
         };
 
         // Check if we should enter floating "in the air" hover mode
@@ -1268,7 +1440,9 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
               actions.liveClips('drag-move:' + clipId, next, `${clip.name} on ${after.track} at ${after.start.toFixed(2)} s`);
             }
           } else {
-            const next = T.moveClips(s.clips, ids, dt);
+            // Move the group to where the pointer says (not by per-event deltas), then close small gaps.
+            let next = T.moveClips(s.clips, ids, rawStart - clip.start);
+            if (next && s.snap) next = T.closeGroupGaps(next, ids, snapThresh);
             if (next) {
               const after = T.findClip(next, clipId);
               actions.liveClips('drag-move:' + ids.join(','), next, `Moved ${ids.length} clips (first at ${after.start.toFixed(2)} s)`);
@@ -1359,8 +1533,9 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     const b = s.beats || T.defaultBeats();
     const beatsKey = `${b.enabled}:${b.snap}:${b.bpm}:${b.offset}:${b.beatsPerBar}:${b.subdivisions}:` +
       (Array.isArray(b.markers) ? b.markers.map((m) => `${m.id}@${m.time}`).join(',') : '');
-    const timelineKey = `${s.pps}|${s.snap}|${selKey}|${tracksKey}|${beatsKey}|` + s.clips.map((c) =>
-      `${c.id}:${c.track}:${c.start}:${c.dur}:${c.srcIn}:${c.speed}:${c.volume}:${c.muted}:${c.fadeIn || 0}:${c.fadeOut || 0}:${(c.volumeKeyframes || []).map((k) => `${k.t}=${k.value}`).join(',')}:${c.transition}:${c.generating}:${c.upscaling ? 1 : 0}:${c.progress}:${c.queuePos || 0}:${c.etaSec || 0}:${c.step || 0}:${c.previewUrl || ''}:${c.name}:${c.path}`
+    const armedKey = `${s.armedAudioTrack || 'A1'}:${s.armedVideoTrack || 'V1'}`;
+    const timelineKey = `${s.pps}|${s.snap}|${armedKey}|${selKey}|${tracksKey}|${beatsKey}|` + s.clips.map((c) =>
+      `${c.id}:${c.track}:${c.start}:${c.dur}:${c.srcIn}:${c.speed}:${c.volume}:${c.muted}:${c.fadeIn || 0}:${c.fadeOut || 0}:${(c.volumeKeyframes || []).map((k) => `${k.t}=${k.value}`).join(',')}:${c.transition}:${c.generating}:${c.upscaling ? 1 : 0}:${c.progress}:${c.queuePos || 0}:${c.etaSec || 0}:${c.step || 0}:${c.previewUrl || ''}:${c.name}:${c.path}:${c.hasAudio}:${c.locked ? 1 : 0}`
     ).join(';');
     if (timelineKey === lastTimelineKey) {
       updateTime(s);
@@ -1370,7 +1545,12 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
 
     labelsEl.style.setProperty('--track-count', String(trackList.length));
     tracks.style.setProperty('--track-count', String(trackList.length));
-    labelsEl.innerHTML = trackList.map((t) => `<div class="tlbl">${esc(t.label)}</div>`).join('');
+    const armedAudio = s.armedAudioTrack || 'A1';
+    const armedVideo = s.armedVideoTrack || 'V1';
+    labelsEl.innerHTML = trackList.map((t) => {
+      const isArmed = (t.kind === 'audio' && t.id === armedAudio) || (t.kind === 'video' && t.id === armedVideo);
+      return `<div class="tlbl${isArmed ? ' armed' : ''}" data-arm-track="${esc(t.id)}" title="Click to highlight/arm ${esc(t.label)}">${isArmed ? '<span class="arm-dot" aria-hidden="true">●</span> ' : ''}${esc(t.label)}</div>`;
+    }).join('');
 
     const end = T.projectEnd(s.clips);
     const pxWidth = Math.max(scroller.clientWidth - 86, end * s.pps);
@@ -1468,7 +1648,7 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
           strip = `<span class="blk-strip" aria-hidden="true">${tiles}</span>`;
         }
 
-        const hasInternalAudio = c.kind === 'video' && c.path && !c.generating && c.hasAudio !== false && !c.muted;
+        const hasInternalAudio = c.kind === 'video' && c.path && !c.generating && c.hasAudio === true && !c.muted;
         const isAudioMedia = c.kind === 'audio' && c.path && !c.generating;
         let waveHtml = '';
         if ((hasInternalAudio || isAudioMedia) && waveforms) {
@@ -1482,17 +1662,25 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
           : '';
 
         const isAiClip = Boolean(c.isAi || c.generating || c.latent || /Videos[\\/]Zaude|mannimmate|zaude_lipsync|voice_audio/i.test(c.path || ''));
-        return `<div class="blk ${kind}${sel}${isAiClip ? ' ai-clip' : ''}${strip ? ' has-strip' : ''}${hasInternalAudio ? ' has-wave' : ''}" role="button" tabindex="0" data-clip="${esc(c.id)}"
+        return `<div class="blk ${kind}${sel}${c.locked ? ' locked' : ''}${isAiClip ? ' ai-clip' : ''}${strip ? ' has-strip' : ''}${hasInternalAudio ? ' has-wave' : ''}" role="button" tabindex="0" data-clip="${esc(c.id)}"
             aria-label="${esc(c.name)}" style="left:${c.start * s.pps}px;width:${Math.max(8, c.dur * s.pps)}px">
-            ${strip}${genPreview}${waveHtml}${fill}${dissolve}${fadeHandles}${genMeta}<span class="blk-handle left" data-trim="left" title="Drag left edge to trim or restore start"></span><span class="blk-label">${esc(c.name + speed + vol)}</span><span class="blk-handle right" data-trim="right" title="Drag right edge to trim length"></span></div>`;
+            ${strip}${genPreview}${waveHtml}${fill}${dissolve}${fadeHandles}${genMeta}<span class="blk-handle left" data-trim="left" title="Drag left edge to trim or restore start"></span><span class="blk-label">${c.locked ? '🔒 ' : ''}${esc(c.name + speed + vol)}</span><span class="blk-handle right" data-trim="right" title="Drag right edge to trim length"></span></div>`;
       }).join('');
       return `<div class="trk" data-track="${tr.id}">${blocks}</div>`;
     }).join('');
 
+    // One DOM scan per redraw; per-clip querySelectorAll().find() was O(clips^2).
+    const blockById = new Map();
+    for (const b of tracks.querySelectorAll('.blk[data-clip]')) blockById.set(b.dataset.clip, b);
+    const blockFor = (id) => {
+      const b = blockById.get(id);
+      return b && b.isConnected ? b : null;
+    };
+
     for (const item of pendingThumbs) {
       thumbs.request(item.path, item.srcTime).then((url) => {
         if (!url) return;
-        const blk = Array.from(tracks.querySelectorAll('.blk[data-clip]')).find((b) => b.dataset.clip === item.clipId);
+        const blk = blockFor(item.clipId);
         const tile = blk && blk.querySelector(`.blk-frame[data-frame="${item.idx}"]`);
         if (tile) tile.style.backgroundImage = `url('${url}')`;
       });
@@ -1501,13 +1689,13 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
     for (const c of waveClips) {
       const cached = waveforms.getCached(c.path);
       if (cached) {
-        const blk = Array.from(tracks.querySelectorAll('.blk[data-clip]')).find((b) => b.dataset.clip === c.id);
+        const blk = blockFor(c.id);
         const canvasEl = blk && blk.querySelector('.blk-wave');
         if (canvasEl && cached.peaks.length) drawWaveform(canvasEl, cached, c, b);
       } else {
         waveforms.request(c.path).then((data) => {
           if (!data || !data.peaks.length) return;
-          const blk = Array.from(tracks.querySelectorAll('.blk[data-clip]')).find((b) => b.dataset.clip === c.id);
+          const blk = blockFor(c.id);
           const canvasEl = blk && blk.querySelector('.blk-wave');
           const liveState = store.get();
           const liveClip = T.findClip(liveState.clips, c.id);
@@ -1823,6 +2011,39 @@ export function inspectorPanel({ store, actions }) {
       const t = Number(act.dataset.kfTime);
       if (clip && Number.isFinite(t)) actions.seekTo(clip.start + t);
     }
+    if (act.dataset.act && act.dataset.act.startsWith('vs-')) {
+      const s = store.get();
+      const clip = T.findClip(s.clips, s.selected);
+      if (clip) {
+        if (act.dataset.act === 'vs-preview') vsPreview(clip, false);
+        if (act.dataset.act === 'vs-preview-orig') vsPreview(clip, true);
+        if (act.dataset.act === 'vs-stop' && vsAudio) { vsAudio.pause(); vsAudio = null; }
+        if (act.dataset.act === 'vs-apply-track') actions.applyVoiceSpaceToAll(clip.id, 'track');
+        if (act.dataset.act === 'vs-apply-env') actions.applyVoiceSpaceToAll(clip.id, 'all', ['enabled', 'env', 'size', 'bright', 'reverbDb', 'width', 'micClean', 'micDistanceCm']);
+        if (act.dataset.act === 'vs-reset') actions.clearClipVoiceSpace(clip.id);
+        if (act.dataset.act === 'vs-side') {
+          const v = clip.voiceSpace || {};
+          const az = Number(v.azimuth) || 0;
+          const side = act.dataset.side;
+          const mag = Math.abs(az) < 5 ? 60 : Math.abs(az);
+          const next = side === 'front' ? 0 : side === 'flip' ? -az : side === 'left' ? -mag : mag;
+          actions.setClipVoiceSpace(clip.id, { enabled: true, azimuth: next, preset: null }, `Voice Space → ${side}`);
+        }
+        if (act.dataset.act === 'vs-preset-save') {
+          const inp = root.querySelector('[data-vs-preset-name]');
+          const name = inp && inp.value.trim();
+          if (!name) { if (inp) { inp.focus(); inp.placeholder = 'Type a name'; } }
+          else {
+            const id = saveUserPreset(name, clip.voiceSpace || {});
+            if (id) actions.setClipVoiceSpace(clip.id, { preset: id }, `Saved Voice Space preset "${name}"`);
+          }
+        }
+        if (act.dataset.act === 'vs-preset-del') {
+          deleteUserPreset(act.dataset.preset);
+          actions.setClipVoiceSpace(clip.id, { preset: null }, 'Deleted Voice Space preset');
+        }
+      }
+    }
     if (act.dataset.act === 'room-apply-all') {
       const s = store.get();
       const clip = T.findClip(s.clips, s.selected);
@@ -1844,6 +2065,58 @@ export function inspectorPanel({ store, actions }) {
     if (act.dataset.act === 'delete') actions.deleteSelected();
   });
 
+  root.addEventListener('input', (e) => {
+    const f = e.target.closest('input[type="range"][data-vs-field]');
+    if (!f) return;
+    const out = root.querySelector(`[data-vs-out="${f.dataset.vsField}"]`);
+    const fmt = vsFmt[f.dataset.vsField];
+    if (out) out.textContent = fmt ? fmt(Number(f.value)) : f.value;
+  });
+  // Voice Space pad: drag the speaker dot around the listener; commit once on release.
+  let vsDrag = null;
+  const vsPadPos = (pad, e) => {
+    const rect = pad.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * VS_PAD.w - VS_PAD.cx;
+    const y = VS_PAD.cy - ((e.clientY - rect.top) / rect.height) * VS_PAD.h;
+    const az = Math.round((Math.atan2(x, y) * 180) / Math.PI);
+    const distance = Math.round(Math.max(0.2, Math.min(VS_PAD.maxD, vsDist(Math.hypot(x, y)))) * 10) / 10;
+    return { azimuth: az, distance };
+  };
+  const vsPadShow = (pad, pos, facing) => {
+    const [x, y] = vsXY(pos.distance, pos.azimuth);
+    const [fx, fy] = vsArrow(x, y, pos.azimuth, facing);
+    const dot = pad.querySelector('[data-vs-dot]'), ar = pad.querySelector('[data-vs-arrow]');
+    if (dot) { dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1)); }
+    if (ar) { ar.setAttribute('x1', x.toFixed(1)); ar.setAttribute('y1', y.toFixed(1)); ar.setAttribute('x2', fx.toFixed(1)); ar.setAttribute('y2', fy.toFixed(1)); }
+    for (const k of ['distance', 'azimuth']) {
+      const out = root.querySelector(`[data-vs-out="${k}"]`); if (out) out.textContent = vsFmt[k](pos[k]);
+      const inp = root.querySelector(`input[type="range"][data-vs-field="${k}"]`); if (inp) inp.value = pos[k];
+    }
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const pad = e.target.closest('[data-vs-pad]');
+    if (!pad || e.button !== 0) return;
+    const s = store.get();
+    const clip = T.findClip(s.clips, s.selected);
+    if (!clip) return;
+    e.preventDefault();
+    pad.setPointerCapture(e.pointerId);
+    const facing = (clip.voiceSpace && clip.voiceSpace.facing) || 0;
+    vsDrag = { pad, clipId: clip.id, facing, pos: vsPadPos(pad, e) };
+    vsPadShow(pad, vsDrag.pos, facing);
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (!vsDrag) return;
+    vsDrag.pos = vsPadPos(vsDrag.pad, e);
+    vsPadShow(vsDrag.pad, vsDrag.pos, vsDrag.facing);
+  });
+  const vsDragEnd = () => {
+    if (!vsDrag) return;
+    const d = vsDrag; vsDrag = null;
+    actions.setClipVoiceSpace(d.clipId, { enabled: true, azimuth: d.pos.azimuth, distance: d.pos.distance, preset: null }, 'Voice Space position');
+  };
+  root.addEventListener('pointerup', vsDragEnd);
+  root.addEventListener('pointercancel', vsDragEnd);
   root.addEventListener('change', (e) => {
     const twInput = e.target.closest('[data-timewarp-range],[data-timewarp-num]');
     if (twInput) {
@@ -1856,6 +2129,31 @@ export function inspectorPanel({ store, actions }) {
       const s = store.get();
       const clip = T.findClip(s.clips, s.selected);
       if (clip) actions.setClipFade(clip.id, fadeInput.dataset.fadeInput, Number(fadeInput.value) || 0, false);
+      return;
+    }
+    const vsPre = e.target.closest('[data-vs-preset]');
+    if (vsPre) {
+      const s = store.get();
+      const clip = T.findClip(s.clips, s.selected);
+      if (!clip) return;
+      const patch = vsPre.value ? presetPatch(vsPre.value) : { preset: null };
+      if (patch) actions.setClipVoiceSpace(clip.id, patch, vsPre.value ? `Voice Space preset ${vsPre.value}` : 'Voice Space custom');
+      return;
+    }
+    const vsField = e.target.closest('[data-vs-field]');
+    if (vsField) {
+      const s = store.get();
+      const clip = T.findClip(s.clips, s.selected);
+      if (!clip) return;
+      const key = vsField.dataset.vsField;
+      let val;
+      if (vsField.type === 'checkbox') val = vsField.checked;
+      else if (vsField.tagName === 'SELECT') val = vsField.value;
+      else val = Number(vsField.value);
+      const patch = { [key]: val };
+      if (key !== 'enabled' && !(clip.voiceSpace && clip.voiceSpace.enabled)) patch.enabled = true; // touching a control turns it on
+      if (!['enabled', 'micClean', 'micDistanceCm'].includes(key)) patch.preset = null; // edited -> Custom
+      actions.setClipVoiceSpace(clip.id, patch);
       return;
     }
     const roomSel = e.target.closest('[data-room-preset]');
@@ -2077,6 +2375,7 @@ export function inspectorPanel({ store, actions }) {
       c.muted, c.flipH, c.flipV, c.fill, activeTr, tab, s.eyedropper, multiCount,
       c.fadeIn || 0, c.fadeOut || 0, kfKey,
       c.roomPreset || 'none', c.roomIntensity != null ? c.roomIntensity : 1,
+      c.voiceSpace ? JSON.stringify(c.voiceSpace) : '',
       bands.map((b) => b.id).join(','), active ? active.id : '',
     ].join('|');
 
@@ -2228,6 +2527,7 @@ export function inspectorPanel({ store, actions }) {
       bodyHtml = `
         ${timeWarpHtml}
         ${isMedia ? scrubField('volume') : ''}
+        ${isMedia ? voiceSpaceHtml(c) : ''}
         ${audioEnvHtml}
         ${isVideo ? scrubField('opacity') : ''}
         ${isVideo ? scrubField('blur') : ''}
@@ -2246,7 +2546,7 @@ export function inspectorPanel({ store, actions }) {
         ${scrubField('panX')}
         ${scrubField('panY')}` : ''}
         ${isMedia ? `<div class="insp-row"><button data-act="mute">${c.muted ? 'Unmute' : 'Mute'}</button>
-          ${isVideo && c.hasAudio !== false && !c.muted ? '<button data-act="detach">Separate Audio Track</button>' : ''}</div>` : ''}
+          ${isVideo && c.hasAudio === true && !c.muted ? '<button data-act="detach">Separate Audio Track</button>' : ''}</div>` : ''}
         <div class="insp-row"><button data-act="delete">Delete clip</button></div>`;
     }
 
@@ -2522,6 +2822,8 @@ export function helpPanel() {
     <div class="tabs help-tabs" role="tablist">
       <button class="on" data-help-tab="guide">📖 Guide</button>
       <button data-help-tab="ai">🤖 AI &amp; Prompts</button>
+      <button data-help-tab="imagegen">🎨 Image Gen</button>
+      <button data-help-tab="voice">🎙️ Voice (TTS)</button>
       <button data-help-tab="combat">🥊 Combat &amp; Memory</button>
       <button data-help-tab="perf">⚡ Performance</button>
       <button data-help-tab="folders">📂 Folders</button>
@@ -2588,6 +2890,12 @@ export function helpPanel() {
           <li><b>🏛️ Full 3D Set Builder &amp; Merged Coverage (8 Views)</b>: Load Story/Location room presets or any <code>.glb</code>, add directional colored <b>Character Stand-Ins</b> (with Front Face + Standing/Sitting toggle), click to move objects in XYZ, <b>double-click the viewport for Minecraft WASD Fly Mode</b> (<code>WASD</code> + <code>Space</code>/<code>Shift</code> + mouse look + <code>Esc</code>), run merged <b>8-View Coverage from Photo</b>, or build a zero-training <b>Location RefMod</b>.</li>
           <li><b>📜 Multi-Shot Headless Scripting API (<code>.md</code> / <code>.txt</code>)</b>: Pick your numbered RefMod cast &amp; environment to auto-generate a 124-frame continuation &amp; dialogue-safe Agent Prompt, paste/upload scripts controlling models, LoRAs, RefMods, locks, outfit overrides, outpainting, and local files — or export any timeline via <b>📄 Export AI Script (.txt)</b>.</li>
           <li><b>🎙️ Audio Studio</b>: Voice Changer, Cadence-Controlled TTS (auto-duration + Agent Prompt), Character Voice Previews, LatentSync 1.6 Lip-Sync, and Convolution Room Acoustics.</li>
+          <li><b>🏛️ Acoustic Engine (physically based, Xeon CPU)</b>: for finished scenes where you know where everyone stands. Describe the main character (the ears), each speaking character (position, head direction, voice file, whisper…shout) and the place (furnished room, closet, office, stone hall, cave, tavern, corridor, car, forest, open field, street, or your own size and materials), plus doors/walls between rooms and obstacles. It computes distance (1/r), travel time, air absorption, which way the talker faces, early reflections from every wall, the room's reverb time from its materials, binaural direction (left/right, behind, above) and sound through closed doors. Characters can walk and the listener can turn the head (keyframes). Agents: <code>zaude_acoustic_render</code>. Voice Space stays the quick per-clip tool; the engine is the precise one.</li>
+<li><b>🎧 Voice Space</b> (Inspector → Audio, any clip with sound): turns a dry studio recording into a voice that sits in the scene. <b>Presets</b>: 📞 Telephone, 🌲 Forest, 🚪 Office (behind door); tweak anything, type a name and <b>💾 Save preset</b> to keep your own (⭐). The <b>map</b> is top-down: the grey dot in the middle is the listener/camera (nose = front); <b>drag the orange dot anywhere around it</b>, in front, beside or behind (behind sounds duller). Rings are metres. <b>◀ Left / ● Front / Right ▶ / ⇄ Flip</b> move the speaker at the same distance; the <b>Distance</b> and <b>Direction</b> sliders do the same thing precisely. <b>Environment</b> picks the room; <b>Facing</b> turns them away, <b>Occlusion</b> puts them behind a door, <b>Room size / Surfaces / Room level / Width</b> shape the reverb (rooms are tuned so the voice stays clearly in front of the reverb; raise <i>Room level</i> if you want more). <b>Voice FX</b>: phone, radio, helmet, megaphone, inner voice, monster. <b>Studio mic cleanup</b> is tuned for a condenser at ~15 cm. <b>▶ Preview / ▶ Original</b> A/B 8 s; <b>Apply to track</b> copies everything, <b>Room → all clips</b> only the room. Record dry. Agents: <code>zaude_set_voice_space</code> (with <code>preset</code>).</li>
+          <li><b>🗣️ Cloned Cast Voices (Tranklena Voice Server)</b>: Drop short voice clips (any language) into <code>E:\\AI-Workspace\\zaude-voice\\refs</code>; each character voice is a weighted <b>mix of reference clips</b> (male clips → male cast, female → female) plus pitch / formant / EQ colour, defined as variants A/B/C in <code>cast_clone.yaml</code>. No training needed — Qwen3-TTS clones from the clip. Every line is rendered as several takes, Whisper-checked for the exact words, and the best take is used as the <b>locked dialogue track</b> of the RefMod shot (the model animates to it, the audio stays sample-exact). To fix a line, just regenerate it. Agents: <code>zaude_cast_voices</code>, <code>zaude_voice_line</code>.</li>
+          <li><b>🔗 Chain latents only for continuous shots</b>: a saved <code>.h3latent</code> lets the next shot <b>continue</b> the same framing/action with the same characters, room and lighting. Do <b>not</b> chain across hard cuts to a new angle: the continuation bleeds the previous picture into the new one (ghosted, doubled or superimposed faces). In a 103-shot test, chained cuts scored 4.85 vs 5.92 for fresh shots. Keep the same RefMod slot list inside a chain (off-screen characters at strength 0). Continuations take ~2.4× longer than fresh shots on the RTX 3090.</li>
+          <li><b>🧭 All-fresh renders drift — check before you trust a wave</b> (Remaster review, 154 shots): with chaining off (<code>run_wave.py</code> sets <code>ZAUDE_NO_CHAIN=1</code> by default) every shot is a new generation, and viewers notice: 41 of 154 shots needed a full re-render because strangers replaced the cast in a shot, the crowned goblin chief became a generic goblin, a dark empty crystal came back bright blue, and desk/counter layouts changed between cuts. Fresh shots also <b>still ghost</b>: the model inserts its own internal dissolves (a giant see-through face over the scene, a character melting into a page). Before telling anyone latents were used, read <code>render_log.jsonl</code> → <code>mode</code> (<code>generate</code> = fresh) and <code>renders/&lt;id&gt;_spec.json</code> → <code>continue_latent</code>. Fix: group shots that are one continuous action in one place into a chain with one ordered RefMod slot list, render the first shot fresh and continue the rest from its latent; pilot <b>one</b> chain and check it frame by frame before re-rendering the others. Every render saves its latent, so any existing good shot can anchor a chain. In prompts, state the exact head-count (<code>Only these N people appear</code>) and the state of story props (<code>the crystal is dark, cloudy and cracked, NOT glowing</code>).</li>
+          <li><b>🔍 Ghosting QC needs every frame, not a contact sheet</b>: a 4-frames-per-shot review found 1 ghosted shot; scanning every drawing (12 fps) for sharpness dips against the shot's own best frame, then looking at the flagged frames, found 5. Dark night/dungeon shots trip the metric without ghosting — always confirm by eye. When you sample original-episode shots for comparison, seek to the timeline clip's <code>srcIn</code>, not 0, or you compare against the wrong scene. Tools: <code>Remaster_20min/14_production_reports/consistency_review/ghost_scan.py</code> and <code>build_review_pack.py</code>.</li>
         </ul>
       </div>`;
       return;
@@ -2796,6 +3104,98 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
       return;
     }
 
+    if (tab === 'imagegen') {
+      body.innerHTML = `<div class="help-section help-manual">
+        <div class="help-hero">
+          <h3>🎨 Image Gen — making pictures with Krea 2</h3>
+          <p class="muted">Type what you want to see, press <b>Generate</b>, and a finished picture appears a few seconds later. The picture is made on <b>tranklena</b> (the RTX 3090 PC) with <b>Krea 2</b>, a 12-billion-parameter image model from Krea AI, and lands in your <b>Media Bin</b> ready to drop on the timeline.</p>
+        </div>
+
+        <h4>1. Your first picture (30 seconds)</h4>
+        <ol class="help-list">
+          <li>Click <b>Image Gen</b> in the top bar (purple button). The panel opens next to the Viewer.</li>
+          <li>Describe the picture in the big box, in plain English — e.g. <i>“an old fisherman mending a net on a wooden dock at golden hour, photo”</i>. Longer, more detailed descriptions give better pictures.</li>
+          <li>Pick a <b>Shape</b> (Square, Wide 16:9 for video, Tall 9:16 for phone…).</li>
+          <li>Press <b>Generate</b>. The status line shows what is happening; when it says <i>Done</i> the picture is shown under <b>Latest</b> and is already in the Bin.</li>
+          <li>Under the picture: <b>＋ Timeline</b> puts it at the playhead (5 s still), <b>Bin</b> only adds it to the Bin, <b>📂</b> shows the file in its folder.</li>
+        </ol>
+
+        <h4>2. The simple controls</h4>
+        <ul class="help-list">
+          <li><b>Quality</b> — <i>Standard</i> (short side 1024 px) is the sweet spot. <i>High</i> (~2.25 MP, e.g. 2048×1152) is sharper and a bit slower. <i>Max</i> (2048×2048) takes about a minute. <i>Draft</i> is quickest.</li>
+          <li><b>Images</b> — how many pictures to make in one go (each gets the next seed).</li>
+          <li><b>Style chips</b> — Krea's official looks: Ink wash, Stippling, Kids drawing, Neon drip, Rainy window, Retro anime, Watercolor, Sunset blur, Vintage tarot. Click to turn on (you can combine two). The style's magic words are added to your prompt automatically.</li>
+          <li><b>✨ Enhance my prompt first</b> — Krea's own prompt writer turns a short idea (<i>“cabin in the snow”</i>) into a rich description before drawing. Adds ~10 s. <b>✨ Rewrite prompt</b> only shows the rewritten text so you can edit it and press <b>Use as prompt</b>.</li>
+        </ul>
+
+        <h4>3. More options (click “More options”)</h4>
+        <table class="help-table">
+          <thead><tr><th>Option</th><th>What it does</th><th>When to use</th></tr></thead>
+          <tbody>
+            <tr><td><b>Model</b></td><td><b>Turbo</b> (default): 8 steps, best looking, 1024–2048 px. <b>Raw</b>: the unfinished base model, 52 steps, max 1024 px, more varied but rougher. <b>Raw + Turbo LoRA</b>: Raw at Turbo speed.</td><td>Stay on Turbo unless you are testing a LoRA trained on Raw.</td></tr>
+            <tr><td><b>Seed</b></td><td>The random number behind a picture. Same prompt + same seed + same settings = same picture.</td><td>Note the seed of a picture you like (shown under it) to make small prompt changes around it.</td></tr>
+            <tr><td><b>Style strength</b></td><td>How strongly the style chips apply (1.0 = normal, 0.5 = subtle).</td><td>Lower it when a style overpowers the subject.</td></tr>
+            <tr><td><b>Starting image</b> + <b>Change amount</b></td><td>“Image-to-image”: Krea redraws your picture following the prompt. Change amount 0.3 = small touch-up, 0.6 = restyle, 0.9 = almost new picture.</td><td>Turn a photo into a painting, fix the mood of a frame, restyle a screenshot from the timeline.</td></tr>
+            <tr><td><b>Style references</b> (up to 3)</td><td>Show Krea pictures whose <i>look</i> (colours, brushwork, medium) it should copy, while the prompt decides <i>what</i> is shown.</td><td>Keep a whole series of images in one consistent style. Tip: under any result, <b>Ref</b> uses it as a reference and <b>Init</b> as a starting image.</td></tr>
+            <tr><td><b>Steps / CFG / Shift μ / Sampler / Scheduler</b></td><td>Expert sampling controls. Empty = the right defaults for the chosen model (Turbo 8 steps, CFG 1).</td><td>Leave empty unless you know why you change them. Krea suggests μ 1.15 for Turbo.</td></tr>
+            <tr><td><b>Upscale</b></td><td>Doubles (RealESRGAN 2×) the finished picture.</td><td>When you need a bigger file than 2048 px.</td></tr>
+            <tr><td><b>Avoid</b> (negative prompt)</td><td>Things you do not want. Only works with the <b>Raw</b> model (Turbo ignores it by design).</td><td>Raw experiments.</td></tr>
+            <tr><td><b>Skip GPU lease</b></td><td>Saves ~7–10 s by not booking the shared GPU first.</td><td>Only when you are sure no video render is running on tranklena.</td></tr>
+          </tbody>
+        </table>
+
+        <h4>4. How long does it take? (measured on tranklena)</h4>
+        <table class="help-table">
+          <thead><tr><th>Job</th><th>Size</th><th>Render time</th></tr></thead>
+          <tbody>
+            <tr><td>Turbo, Standard</td><td>1024×1024</td><td>~10 s (first picture after a while: ~20 s while the model loads)</td></tr>
+            <tr><td>Turbo, Standard wide/tall</td><td>1824×1024</td><td>~15 s</td></tr>
+            <tr><td>Turbo, High</td><td>2048×1152</td><td>~20 s</td></tr>
+            <tr><td>Turbo, Max</td><td>2048×2048</td><td>~75 s</td></tr>
+            <tr><td>+ style chip</td><td>1024×1024</td><td>~15 s</td></tr>
+            <tr><td>+ enhance prompt</td><td>—</td><td>+8–15 s</td></tr>
+            <tr><td>Image-to-image</td><td>1024×1024</td><td>~15 s</td></tr>
+            <tr><td>Style reference</td><td>1024×1024</td><td>~33 s</td></tr>
+            <tr><td>Upscale 2×</td><td>→ 2048×2048</td><td>~17 s</td></tr>
+            <tr><td>Raw (52 steps)</td><td>1024×1024</td><td>~2.5 min (Raw + Turbo LoRA: ~15 s)</td></tr>
+          </tbody>
+        </table>
+        <p class="muted">Add ~7–10 s per click for booking the shared GPU. If a video render is running on tranklena, Image Gen waits politely (up to 15 min) and the status line says so.</p>
+
+        <h4>5. Tips for good pictures</h4>
+        <ul class="help-list">
+          <li>Write it like a photo caption or a painting description: <b>subject → action → place → light → medium</b>. <i>“A red tram crossing a rainy Lisbon street at night, neon reflections on wet cobblestones, cinematic photo”</i>.</li>
+          <li>Name the medium you want (“photo of”, “oil painting”, “3D render”, “ink sketch”) — Krea follows it closely.</li>
+          <li>Turbo gives <b>similar pictures for the same prompt</b> even with new seeds — that is how the fast model is built. For real variety, change the wording, use ✨ Enhance (it writes a different description each time), or try Raw.</li>
+          <li>Writing letters/words into the picture is unreliable (signs come out garbled). Add text in the editor instead.</li>
+          <li>Stay inside the model's size range: Turbo 1024–2048 px per side, Raw up to 1024 px. Outside it the status shows a warning.</li>
+        </ul>
+
+        <h4>6. Something went wrong?</h4>
+        <ul class="help-list">
+          <li>Click <b>Check</b> in the panel header. Every line should show ✓: <i>backend</i> (tranklena reachable), <i>nodes</i>, <i>models</i>, <i>queue</i>, <i>gpu broker</i>.</li>
+          <li><b>“ComfyUI not reachable”</b> — the tunnel to tranklena is down: in a terminal run <code>systemctl --user restart tranklena-comfyui-tunnel</code>, and make sure tranklena is on and in Tailscale.</li>
+          <li><b>“waiting for GPU”</b> — another render holds the GPU; it continues automatically when the GPU frees up. <b>Cancel</b> stops only your own picture.</li>
+          <li><b>“GPU use is paused”</b> — someone switched the GPU stop on in the AI-Workspace controls on tranklena.</li>
+          <li><b>“Refused by the Krea 2 license safety filter”</b> — the Krea 2 licence requires a content filter; prompts mixing minors with sexual content are always blocked.</li>
+        </ul>
+
+        <h4>7. Same thing from a terminal or an AI agent</h4>
+        <pre class="help-code">krea2 gen "a fox walking in the snow" --aspect 16:9
+krea2 gen "a lighthouse at dusk" --style softwatercolor --count 4
+krea2 gen "a cat astronaut" --enhance
+krea2 gen "same scene as an oil painting" --init photo.png --denoise 0.6
+krea2 gen "a yeti reading a book" --style-ref look.png
+krea2 doctor | styles | models | history | rerun 3 --seed 7
+krea2 --help</pre>
+        <p class="muted">Pictures from the terminal go to <code>~/Pictures/krea2/&lt;date&gt;/</code> (each with a <code>.json</code> recipe beside it). AI agents use the MCP tools <code>zaude_krea2_generate</code>, <code>zaude_krea2_enhance</code>, <code>zaude_krea2_info</code> and <code>zaude_import_media</code>; their pictures land in the Bin of the open Zaude window.</p>
+
+        <h4>8. Licence</h4>
+        <p class="muted">Krea 2 Raw/Turbo are open weights under the <b>Krea 2 Community License</b>: free for individuals and small teams; organisations with more than 50 seats need an enterprise licence from Krea. Krea does not claim the pictures you make, but you are responsible for how you use them.</p>
+      </div>`;
+      return;
+    }
+
     if (tab === 'perf') {
       body.innerHTML = `<div class="help-section help-manual">
         <h4>⚡ Expected Performance: Tranklena vs. Modal Cloud vs. Rizzar</h4>
@@ -2889,6 +3289,102 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
           <li><b>Ctrl+Z / Ctrl+Y</b>: Undo / Redo · <b>+ / −</b>: Zoom timeline</li>
           <li><b>Ctrl+S / Ctrl+O</b>: Save / Open self-contained <code>.zd</code> project archive (bundles all video &amp; audio)</li>
           <li><b>Double-click any Inspector slider</b>: Reset to default</li>
+        </ul>
+      </div>`;
+      return;
+    }
+
+    if (tab === 'voice') {
+      const cmdBasic = 'vv "Any line of dialogue."';
+      const cmdNamed = 'vv -o line_01.wav -v anna "We should not be here."';
+      const cmdSmall = 'vv -m 7m -o draft.wav "Scratch take for timing."';
+      const cmdHiRes = 'vv -c 48k -o master.wav "Final take at 48 kHz."';
+      const cmdStdin = 'echo "Piped line of dialogue." | vv -';
+      const cmdClone = 'vv -r refs/karlsten_ref.wav -o line_02.wav "Come with me, quickly."';
+      const cmdStream = 'vv --stream -o long_take.wav "A longer narration that streams while it renders."';
+      const cmdPresets = 'vv --list-voices';
+      const cmdSsh = 'ssh laude@xeon.local \'~/velvetvoice/vv -o /tmp/line.wav "Direct on the Xeon."\'';
+      const cmdLogin = 'ssh laude@xeon.local \'~/velvetvoice/login.sh\'';
+      const presetList = 'alba · anna · azelma · bill_boerst · caro_davy · charles · cosette · daan · eponine · estelle · eve · fantine · george · giovanni · jane · javert · jean · juergen · lola · marius · mary · michael · paul · peter_yearsley · rafael · stuart_bell · vera';
+
+      body.innerHTML = `<div class="help-section help-manual">
+        <div class="help-hero">
+          <h3>🎙️ VelvetVoice — Local Text-to-Speech (CLI)</h3>
+          <p class="muted">VelvetVoice is a 1-step flow-matching TTS model (18M / 7M) installed on the <b>Xeon</b>. Type a line on this machine, get a ready-to-import <b>WAV</b> back. It runs fully offline on the Xeon's CPU at roughly <b>5.7× realtime</b> in under 1 GB of RAM, so nothing heavy touches the laptop while you edit.</p>
+        </div>
+
+        <h4>1. What this is (and is not)</h4>
+        <ul class="help-list">
+          <li><b>VelvetVoice</b> = plain speech synthesis: text in, a clean mono WAV out. Best for dialogue lines, temp voice-overs, narration scratch tracks, and quick auditions of a scene's timing.</li>
+          <li><b>Not the Audio Studio TTS</b>: the in-app <i>Cadence-Controlled TTS</i> goes through the generation pipeline to build timed clips with cadence tags (<code>[fast]</code>, <code>[pause 0.4s]</code>). Use VelvetVoice when you just need the audio file itself.</li>
+          <li><b>No automatic lip-sync</b>: after dropping the WAV under a shot, use <b>right-click → 🗣️ Lip-Sync Clip</b> (LatentSync 1.6 / MuseTalk) if the mouth must match.</li>
+          <li><b>Two voices families</b>: 27 built-in presets, plus <b>voice cloning</b> from any 3+ second reference clip of your own.</li>
+        </ul>
+
+        <h4>2. Basic CLI usage (run in any terminal here)</h4>
+        <pre class="help-code">${esc(cmdBasic)}</pre>
+        <button type="button" data-copy="${esc(cmdBasic)}">Copy</button>
+        <ul class="help-list">
+          <li>No <code>-o</code> given → writes <code>./vv-YYYYMMDD-HHMMSS.wav</code> in the current folder (drop it straight into your project folder before running the line).</li>
+          <li>The only thing printed on success is the <b>absolute path</b> of the new WAV — safe to use in shell loops.</li>
+          <li>Rendering happens on the Xeon over SSH; expect <b>~5–8 s</b> for a short line including transfer.</li>
+        </ul>
+
+        <h4>3. Pick a voice + output file</h4>
+        <pre class="help-code">${esc(cmdNamed)}</pre>
+        <button type="button" data-copy="${esc(cmdNamed)}">Copy</button>
+        <pre class="help-code">${esc(cmdPresets)}</pre>
+        <button type="button" data-copy="${esc(cmdPresets)}">Copy</button>
+        <ul class="help-list">
+          <li>Presets: ${esc(presetList)}</li>
+          <li>Default voice is <code>alba</code>; set <code>VV_VOICE</code> / <code>VV_MODEL</code> in your environment to change the defaults.</li>
+        </ul>
+
+        <h4>4. Speed, quality and duration knobs</h4>
+        <pre class="help-code">${esc(cmdSmall)}
+${esc(cmdHiRes)}
+${esc(cmdStream)}</pre>
+        <button type="button" data-copy="${esc(cmdSmall + '\n' + cmdHiRes + '\n' + cmdStream)}">Copy all three</button>
+        <ul class="help-list">
+          <li><code>-m 7m</code>: smaller/faster model — perfect for scratch takes you will re-render later with the default <code>18m</code>.</li>
+          <li><code>-c 24k | 48k | small</code>: output codec quality (24 kHz mono is the default and matches most video dialogue).</li>
+          <li><code>--stream</code>: writes the WAV incrementally — one text, one <code>.wav</code> output. Handy for long narration.</li>
+          <li>Text can also come from stdin: <code>${esc(cmdStdin)}</code> — use it to pipe scripted lines straight from a file or another tool.</li>
+        </ul>
+
+        <h4>5. Voice cloning (your own voice, or a character test)</h4>
+        <pre class="help-code">${esc(cmdClone)}</pre>
+        <button type="button" data-copy="${esc(cmdClone)}">Copy</button>
+        <ul class="help-list">
+          <li>The reference clip is uploaded to the Xeon for the render and deleted right after; you get the cloned line back locally.</li>
+          <li>Use at least <b>3 seconds</b> of clean, single-speaker speech with no music or room echo.</li>
+          <li>Cloning weights are gated on Hugging Face. Access is already configured (account <b>WitzPrinz</b>). If a clone run ever reports it cannot download the weights, re-authenticate:<br><code>${esc(cmdLogin)}</code></li>
+        </ul>
+
+        <h4>6. Batching / running directly on the Xeon</h4>
+        <pre class="help-code">${esc(cmdSsh)}</pre>
+        <button type="button" data-copy="${esc(cmdSsh)}">Copy</button>
+        <ul class="help-list">
+          <li>The laptop command is a thin wrapper around <code>~/velvetvoice/vv</code> on <code>xeon.local</code> — call that directly for batch renders that should not pay the transfer cost per line.</li>
+          <li>Outputs land in <code>~/velvetvoice/out/</code> on the Xeon when you skip <code>-o</code> there.</li>
+          <li>Full engine notes: <code>~/velvetvoice/README.md</code> on the Xeon (model versions, measured speed, reinstall steps).</li>
+        </ul>
+
+        <h4>7. Edit-friendly workflow</h4>
+        <ul class="help-list">
+          <li><b>Timing pass first</b>: render every line with <code>-m 7m</code> into the project folder, lay them on the timeline, and fix scene rhythm before spending time on quality.</li>
+          <li><b>Final pass</b>: re-render only the lines you kept with the default <code>18m</code> model (<code>-c 48k</code> if the export needs it) and swap the clips in place.</li>
+          <li><b>One file per line</b> named after the shot (<code>sh012_line01.wav</code>) keeps re-takes obvious and keeps the media bin readable.</li>
+          <li><b>Character consistency</b>: store one reference clip per character in <code>refs/</code> and clone from it for every line of that character.</li>
+        </ul>
+
+        <h4>8. Troubleshooting</h4>
+        <ul class="help-list">
+          <li><b>"vv: no text given"</b>: pass the line as an argument or pipe it in; an empty argument list is rejected on purpose.</li>
+          <li><b>"vv: remote render produced no audio"</b>: the Xeon did not answer or the render failed — check it with <code>xeon-status</code>, then retry.</li>
+          <li><b>Cloning refuses to download weights</b>: the Hugging Face token expired — run the login helper above.</li>
+          <li><b>"post-quantum key exchange" SSH chatter</b>: harmless sshd notice from the Xeon; the wrapper hides it.</li>
+          <li><b>Very short or clipped line</b>: VelvetVoice speaks what it is given — add punctuation so it ends a sentence, and keep numbers/symbols spelled out when in doubt.</li>
         </ul>
       </div>`;
       return;
@@ -3321,5 +3817,6 @@ export const PANEL_BUILDERS = {
   aichat: aiChatPanel,
   help: helpPanel,
   masking: maskingPanel,
+  imagegen: imageGenPanel,
   remote: remotePanel,
 };

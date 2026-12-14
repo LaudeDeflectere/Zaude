@@ -1,0 +1,380 @@
+// Top-bar Microphone Record (Ctrl+Shift+R with 3-2-1 countdown into highlighted audio channel)
+// + xVASynth Voice Profile Conversion & Mic Voice Cloning dialog.
+const $ = (id) => document.getElementById(id);
+
+function playCountdownBeep(finalBeep = false) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = finalBeep ? 880 : 520;
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (finalBeep ? 0.22 : 0.12));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + (finalBeep ? 0.24 : 0.14));
+    setTimeout(() => { try { ctx.close(); } catch { /* ignore */ } }, 350);
+  } catch { /* non-fatal */ }
+}
+
+export function initVoiceRecordAndXva({ store, actions }) {
+  const recBtn = $('record-top');
+  const countdownEl = $('record-countdown');
+  const countdownNum = $('record-countdown-num');
+  const countdownSub = $('record-countdown-sub');
+
+  let state = 'idle'; // idle | countdown | recording
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let chunks = [];
+  let recTimer = null;
+  let recStartMs = 0;
+  let recordTargetTrack = 'A1';
+  let recordStartPlayhead = 0;
+  let countdownCancel = false;
+
+  function fmtElapsed(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const m = Math.floor(sec / 60);
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function resetRecordUi() {
+    state = 'idle';
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    if (countdownEl) countdownEl.hidden = true;
+    if (recBtn) {
+      recBtn.classList.remove('recording');
+      recBtn.textContent = '⏺ Record';
+    }
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
+      mediaStream = null;
+    }
+    mediaRecorder = null;
+    chunks = [];
+  }
+
+  async function stopAndSaveRecording() {
+    if (state === 'countdown') {
+      countdownCancel = true;
+      resetRecordUi();
+      actions.log('Recording cancelled.');
+      return;
+    }
+    if (state !== 'recording' || !mediaRecorder) return;
+    if (recBtn) recBtn.textContent = '⏳ Saving…';
+
+    const rec = mediaRecorder;
+    await new Promise((resolve) => {
+      rec.onstop = resolve;
+      try { rec.stop(); } catch { resolve(); }
+    });
+
+    const elapsedSec = Math.max(0.5, (Date.now() - recStartMs) / 1000);
+    const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+    const targetTrack = recordTargetTrack;
+    const startAt = recordStartPlayhead;
+    resetRecordUi();
+
+    try {
+      const buf = await blob.arrayBuffer();
+      const bytes = Array.from(new Uint8Array(buf));
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(11, 19);
+      const name = `mic_${targetTrack}_${stamp}`;
+      if (window.zaudeAI && window.zaudeAI.saveMicRecording) {
+        const saved = await window.zaudeAI.saveMicRecording({ bytes, name });
+        if (!saved || !saved.ok) {
+          actions.log(`Recording save failed: ${(saved && saved.error) || 'unknown error'}`);
+          return;
+        }
+        actions.insertAudioClip({
+          path: saved.path,
+          url: saved.url,
+          name: saved.name || `${name}.wav`,
+          dur: saved.dur || elapsedSec,
+          track: targetTrack,
+          start: startAt,
+        });
+      } else {
+        // Browser preview fallback
+        const url = URL.createObjectURL(blob);
+        actions.insertAudioClip({ path: null, url, name: `${name}.webm`, dur: elapsedSec, track: targetTrack, start: startAt });
+      }
+    } catch (err) {
+      actions.log(`Recording failed: ${err.message || err}`);
+    }
+  }
+
+  async function startCountdownAndRecord() {
+    if (state === 'recording' || state === 'countdown') {
+      return stopAndSaveRecording();
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return actions.log('Microphone capture is unavailable in this environment.');
+    }
+
+    const s = store.get();
+    recordTargetTrack = s.armedAudioTrack || 'A1';
+    recordStartPlayhead = Math.max(0, Number(s.playhead) || 0);
+    countdownCancel = false;
+
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      return actions.log(`Microphone permission denied: ${err.message || err}`);
+    }
+
+    state = 'countdown';
+    if (recBtn) {
+      recBtn.classList.add('recording');
+      recBtn.textContent = '⏹ Cancel';
+    }
+    if (countdownSub) countdownSub.textContent = `Recording into ${recordTargetTrack}…`;
+    if (countdownEl) countdownEl.hidden = false;
+
+    for (const n of [3, 2, 1]) {
+      if (countdownCancel) return;
+      if (countdownNum) countdownNum.textContent = String(n);
+      playCountdownBeep(false);
+      await new Promise((r) => setTimeout(r, 850));
+    }
+    if (countdownCancel) return;
+    if (countdownEl) countdownEl.hidden = true;
+    playCountdownBeep(true);
+
+    chunks = [];
+    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
+    mediaRecorder = new MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
+    mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+    mediaRecorder.start(250);
+
+    state = 'recording';
+    recStartMs = Date.now();
+    if (recBtn) recBtn.textContent = '⏹ Stop 0:00';
+    recTimer = setInterval(() => {
+      if (recBtn && state === 'recording') {
+        recBtn.textContent = `⏹ Stop ${fmtElapsed(Date.now() - recStartMs)}`;
+      }
+    }, 250);
+    actions.log(`🎙️ Recording into ${recordTargetTrack} — press Ctrl+Shift+R or Stop to finish.`);
+  }
+
+  if (recBtn) recBtn.addEventListener('click', () => { startCountdownAndRecord(); });
+
+  // Global shortcut: Ctrl+Shift+R (Cmd+Shift+R on macOS)
+  window.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod || !e.shiftKey || e.key.toLowerCase() !== 'r') return;
+    if (e.target && e.target.matches && e.target.matches('input, textarea, select')) return;
+    e.preventDefault();
+    if (!e.repeat) startCountdownAndRecord();
+  });
+
+  // ---------- xVASynth Dialog & Mic Voice Cloning ----------
+  const xvaApi = window.zaudeXva || null;
+  const xvaDialog = $('xvasynth-dialog');
+  const xvaSelect = $('xva-char-select');
+  const xvaSearch = $('xva-char-search');
+  const xvaStatus = $('xva-status');
+  const xvaCloneStatus = $('xva-clone-status');
+
+  let activeClip = null;
+  let allCharacters = [];
+  let cloneRecorder = null;
+  let cloneStream = null;
+  let cloneChunks = [];
+
+  function setXvaStatus(msg) { if (xvaStatus) xvaStatus.textContent = msg; }
+
+  function renderCharacterOptions() {
+    if (!xvaSelect) return;
+    const q = (xvaSearch ? xvaSearch.value : '').trim().toLowerCase();
+    const filtered = allCharacters.filter((c) => !q || `${c.name} ${c.game} ${c.voiceId}`.toLowerCase().includes(q));
+    xvaSelect.replaceChildren();
+    if (!filtered.length) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = allCharacters.length ? 'No matching characters' : 'No xVASynth characters found — check Settings or Clone from Mic below';
+      xvaSelect.append(opt);
+      return;
+    }
+    for (const c of filtered) {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = `${c.isClone ? '🎙️ ' : ''}${c.name} (${c.game})`;
+      xvaSelect.append(opt);
+    }
+  }
+
+  async function loadXvaData() {
+    if (!xvaApi) {
+      setXvaStatus('xVASynth integration is available in the desktop app.');
+      return;
+    }
+    const sRes = await xvaApi.getSettings();
+    if (sRes && sRes.ok && sRes.settings) {
+      const cfg = sRes.settings;
+      if ($('xva-server-url')) $('xva-server-url').value = cfg.serverUrl || 'http://127.0.0.1:8008';
+      if ($('xva-install-dir')) $('xva-install-dir').value = cfg.installDir || '';
+      if ($('xva-pace')) $('xva-pace').value = cfg.pace ?? 1.0;
+      if ($('xva-pitch')) $('xva-pitch').value = cfg.pitch ?? 0;
+      if ($('xva-energy')) $('xva-energy').value = cfg.energy ?? 1.0;
+      if ($('xva-lang')) $('xva-lang').value = cfg.baseLang || 'en';
+      if ($('xva-device')) $('xva-device').value = cfg.device || 'cuda';
+      if ($('xva-use-sr')) $('xva-use-sr').checked = Boolean(cfg.useSR);
+      if ($('xva-use-cleanup')) $('xva-use-cleanup').checked = Boolean(cfg.useCleanup);
+    }
+    const cRes = await xvaApi.listCharacters();
+    if (cRes && cRes.ok) {
+      allCharacters = cRes.characters || [];
+      renderCharacterOptions();
+      setXvaStatus(`Loaded ${allCharacters.length} character(s). xVASynth server: ${cRes.serverOnline ? '🟢 Online' : '⚪ Offline (configure URL or start xVASynth)'}.`);
+    }
+  }
+
+  async function saveCurrentXvaSettings() {
+    if (!xvaApi) return;
+    await xvaApi.saveSettings({
+      serverUrl: ($('xva-server-url') && $('xva-server-url').value.trim()) || 'http://127.0.0.1:8008',
+      installDir: ($('xva-install-dir') && $('xva-install-dir').value.trim()) || '',
+      pace: Number($('xva-pace') && $('xva-pace').value) || 1.0,
+      pitch: Number($('xva-pitch') && $('xva-pitch').value) || 0,
+      energy: Number($('xva-energy') && $('xva-energy').value) || 1.0,
+      baseLang: ($('xva-lang') && $('xva-lang').value) || 'en',
+      device: ($('xva-device') && $('xva-device').value) || 'cuda',
+      useSR: Boolean($('xva-use-sr') && $('xva-use-sr').checked),
+      useCleanup: Boolean($('xva-use-cleanup') && $('xva-use-cleanup').checked),
+    });
+  }
+
+  async function runConvert(replaceExisting) {
+    if (!xvaApi || !activeClip || !activeClip.path) return setXvaStatus('Select an audio clip first.');
+    const charId = xvaSelect ? xvaSelect.value : '';
+    const character = allCharacters.find((c) => c.id === charId);
+    if (!character) return setXvaStatus('Pick a character voice profile first.');
+
+    await saveCurrentXvaSettings();
+    setXvaStatus(`Converting "${activeClip.name}" to ${character.name} via xVASynth…`);
+    const res = await xvaApi.convertAudio({
+      audioPath: activeClip.path,
+      character,
+      transcript: ($('xva-transcript') && $('xva-transcript').value.trim()) || '',
+    });
+    if (!res || !res.ok) return setXvaStatus((res && res.error) || 'xVASynth conversion failed.');
+    actions.insertAudioClip({
+      path: res.path,
+      url: res.url,
+      name: res.name,
+      dur: res.dur || activeClip.dur,
+      track: replaceExisting ? activeClip.track : (store.get().armedAudioTrack || activeClip.track),
+      start: activeClip.start,
+      replaceClipId: replaceExisting ? activeClip.id : null,
+    });
+    setXvaStatus(`✅ Converted to ${character.name} and ${replaceExisting ? 'replaced' : 'added to'} timeline.`);
+  }
+
+  window.__zaudeOpenXvaSynth = async (clip) => {
+    activeClip = clip || null;
+    if ($('xva-clip-info')) {
+      $('xva-clip-info').textContent = clip
+        ? `Audio clip: ${clip.name} · ${(Number(clip.dur) || 0).toFixed(2)}s (${clip.track})`
+        : 'Select an audio clip on the timeline.';
+    }
+    if (xvaDialog) xvaDialog.hidden = false;
+    await loadXvaData();
+  };
+
+  $('xva-close')?.addEventListener('click', () => { if (xvaDialog) xvaDialog.hidden = true; });
+  xvaDialog?.addEventListener('click', (e) => { if (e.target === xvaDialog) xvaDialog.hidden = true; });
+  xvaSearch?.addEventListener('input', renderCharacterOptions);
+  $('xva-refresh-chars')?.addEventListener('click', () => { loadXvaData(); });
+  $('xva-convert-replace')?.addEventListener('click', () => { runConvert(true); });
+  $('xva-convert-new')?.addEventListener('click', () => { runConvert(false); });
+  $('xva-save-settings')?.addEventListener('click', async () => {
+    await saveCurrentXvaSettings();
+    await loadXvaData();
+    setXvaStatus('✅ Saved xVASynth settings and refreshed character list.');
+  });
+  $('xva-pick-dir')?.addEventListener('click', async () => {
+    if (!xvaApi) return;
+    const r = await xvaApi.pickInstallDir();
+    if (r && r.ok && $('xva-install-dir')) {
+      $('xva-install-dir').value = r.path;
+      await loadXvaData();
+    }
+  });
+  $('xva-test-conn')?.addEventListener('click', async () => {
+    if (!xvaApi) return;
+    const url = ($('xva-server-url') && $('xva-server-url').value.trim()) || 'http://127.0.0.1:8008';
+    const r = await xvaApi.testConnection(url);
+    setXvaStatus(r && r.ok ? `🟢 Connected to xVASynth at ${r.serverUrl}` : `❌ ${(r && r.error) || 'Could not connect'}`);
+  });
+
+  // Clone voice directly from selected audio clip
+  $('xva-clone-from-clip')?.addEventListener('click', async () => {
+    if (!xvaApi || !activeClip || !activeClip.path) return setXvaStatus('Right-click an audio clip first.');
+    const name = ($('xva-clone-name') && $('xva-clone-name').value.trim()) || activeClip.name.replace(/\.[^.]+$/, '');
+    const game = ($('xva-clone-game') && $('xva-clone-game').value.trim()) || 'Mic Clones';
+    const r = await xvaApi.cloneFromMic({ name, game, audioPath: activeClip.path });
+    if (r && r.ok) {
+      if (xvaCloneStatus) xvaCloneStatus.textContent = `✅ Cloned "${r.character.name}" into your character list!`;
+      await loadXvaData();
+      if (xvaSelect) xvaSelect.value = r.character.id;
+    } else if (xvaCloneStatus) {
+      xvaCloneStatus.textContent = `❌ ${(r && r.error) || 'Voice cloning failed.'}`;
+    }
+  });
+
+  // Record a fresh microphone sample directly inside the xVASynth dialog and clone it
+  $('xva-clone-rec')?.addEventListener('click', async () => {
+    const btn = $('xva-clone-rec');
+    if (cloneRecorder && cloneRecorder.state === 'recording') {
+      const rec = cloneRecorder;
+      await new Promise((resolve) => { rec.onstop = resolve; try { rec.stop(); } catch { resolve(); } });
+      if (cloneStream) cloneStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
+      cloneRecorder = null;
+      cloneStream = null;
+      if (btn) { btn.classList.remove('recording'); btn.textContent = '⏺ Record Mic Sample'; }
+
+      const blob = new Blob(cloneChunks, { type: rec.mimeType || 'audio/webm' });
+      const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+      const name = ($('xva-clone-name') && $('xva-clone-name').value.trim()) || `MicVoice_${Date.now().toString(36).slice(-4)}`;
+      const game = ($('xva-clone-game') && $('xva-clone-game').value.trim()) || 'Mic Clones';
+      if (window.zaudeAI && window.zaudeAI.saveMicRecording && xvaApi) {
+        if (xvaCloneStatus) xvaCloneStatus.textContent = '⏳ Saving & cloning microphone voice…';
+        const saved = await window.zaudeAI.saveMicRecording({ bytes, name: `clone_src_${name}` });
+        if (!saved || !saved.ok) {
+          if (xvaCloneStatus) xvaCloneStatus.textContent = `❌ ${(saved && saved.error) || 'Could not save mic recording.'}`;
+          return;
+        }
+        const cloned = await xvaApi.cloneFromMic({ name, game, audioPath: saved.path });
+        if (cloned && cloned.ok) {
+          if (xvaCloneStatus) xvaCloneStatus.textContent = `✅ Cloned "${cloned.character.name}" from your microphone!`;
+          await loadXvaData();
+          if (xvaSelect) xvaSelect.value = cloned.character.id;
+        } else if (xvaCloneStatus) {
+          xvaCloneStatus.textContent = `❌ ${(cloned && cloned.error) || 'Cloning failed.'}`;
+        }
+      }
+      return;
+    }
+
+    try {
+      cloneStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      cloneChunks = [];
+      cloneRecorder = new MediaRecorder(cloneStream);
+      cloneRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) cloneChunks.push(ev.data); };
+      cloneRecorder.start(250);
+      if (btn) { btn.classList.add('recording'); btn.textContent = '⏹ Stop & Clone Voice'; }
+      if (xvaCloneStatus) xvaCloneStatus.textContent = '🎙️ Speak clearly for 5–15 seconds, then click Stop & Clone Voice…';
+    } catch (err) {
+      if (xvaCloneStatus) xvaCloneStatus.textContent = `❌ Mic error: ${err.message || err}`;
+    }
+  });
+}

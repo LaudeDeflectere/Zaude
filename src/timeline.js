@@ -56,6 +56,20 @@ export function ensureTracksForClips(tracks, clips) {
   return sortTracks(list);
 }
 
+export function ensureSpareTracks(tracks, clips) {
+  let list = ensureTracksForClips(tracks, clips);
+  const used = new Set((clips || []).map((c) => c && c.track).filter(Boolean));
+  const videoTracks = list.filter((t) => t.kind === 'video');
+  const audioTracks = list.filter((t) => t.kind === 'audio');
+  if (videoTracks.length >= 2 && videoTracks.every((t) => used.has(t.id))) {
+    list = addTrack(list, 'video');
+  }
+  if (audioTracks.length >= 2 && audioTracks.every((t) => used.has(t.id))) {
+    list = addTrack(list, 'audio');
+  }
+  return list;
+}
+
 export function isTrackCompatible(clip, trackId) {
   if (!clip || !trackId) return false;
   const isAudioTrack = String(trackId).startsWith('A');
@@ -98,6 +112,12 @@ export const sourceUsed = (c) => c.dur * c.speed;
 export const findClip = (clips, id) => clips.find((c) => c.id === id) || null;
 export const clone = (clips) => clips.map((c) => ({ ...c }));
 
+// Keep history bounded so large timelines cannot retain an unbounded chain of clip arrays.
+// Twenty steps leaves four times the requested five-step minimum while limiting snapshot memory.
+export const HISTORY_LIMIT = 20;
+export const pushHistory = (history, snapshot) => [...history, snapshot].slice(-HISTORY_LIMIT);
+
+
 export function projectEnd(clips) {
   const latest = clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
   return Math.max(60, latest + 4);
@@ -120,11 +140,78 @@ export function clipAt(clips, t) {
   return hits.sort((a, b) => trackPriority(a.track) - trackPriority(b.track))[0];
 }
 
-// Split every clip that straddles t (optionally only on one track).
+// ---------- clip locks & forward selection ----------
+
+export const isLocked = (c) => Boolean(c && c.locked);
+
+const sameClipValue = (a, b) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+  return true;
+};
+
+// The single guard every edit passes through: a locked clip stays exactly as it was in `prev`
+// (any change is reverted, a deleted one is put back, fragments split off it are dropped).
+// Unlocking (locked: false) is the only change allowed on a locked clip.
+// Returns { clips, blocked: [locked clips an edit tried to change] }.
+export function protectLocked(prev, next) {
+  if (!Array.isArray(prev) || !Array.isArray(next)) return { clips: next, blocked: [] };
+  const locked = prev.filter(isLocked);
+  if (!locked.length) return { clips: next, blocked: [] };
+  const prevIds = new Set(prev.map((c) => c.id));
+  const lockedById = new Map(locked.map((c) => [c.id, c]));
+  const blocked = new Map();
+  const out = [];
+  for (const c of next) {
+    const was = lockedById.get(c.id);
+    if (was) {
+      if (c.locked === false || sameClipValue(c, was)) out.push(c);
+      else { out.push({ ...was }); blocked.set(was.id, was); }
+      continue;
+    }
+    // A new clip cut out of a locked clip's span (split) would duplicate its media: drop it.
+    const parent = !prevIds.has(c.id) && locked.find((l) => l.path && l.path === c.path && l.track === c.track
+      && c.start >= l.start - EPS && c.start < clipEnd(l) - EPS);
+    if (parent) { blocked.set(parent.id, parent); continue; }
+    out.push(c);
+  }
+  const present = new Set(out.map((c) => c.id));
+  for (const l of locked) if (!present.has(l.id)) { out.push({ ...l }); blocked.set(l.id, l); }
+  return { clips: out, blocked: [...blocked.values()] };
+}
+
+// Locks (or unlocks) clips. Locking an already-locked set unlocks it, mixed sets get locked.
+export function toggleLock(clips, ids) {
+  const set = new Set(ids);
+  // Detached audio carries linkedTo=video.id. Lock/unlock both partners together so a
+  // perfectly aligned picture/sound pair cannot drift apart by an accidental edit.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const c of clips) {
+      if (set.has(c.id) && c.linkedTo && !set.has(c.linkedTo)) { set.add(c.linkedTo); changed = true; }
+      if (c.linkedTo && set.has(c.linkedTo) && !set.has(c.id)) { set.add(c.id); changed = true; }
+    }
+  }
+  const targets = clips.filter((c) => set.has(c.id));
+  const lock = !targets.every(isLocked);
+  return { lock, ids: [...set], clips: clips.map((c) => (set.has(c.id) ? { ...c, locked: lock } : c)) };
+}
+
+// Everything that starts at or after the anchor clip's start (all tracks, or only its track),
+// for opening up space mid-timeline. Locked clips are never selected; they are reported instead.
+export function selectForward(clips, anchor, { sameTrack = false } = {}) {
+  const t = typeof anchor === 'number' ? anchor : anchor.start;
+  const track = typeof anchor === 'object' && anchor ? anchor.track : null;
+  const hit = clips.filter((c) => c.start >= t - EPS && (!sameTrack || !track || c.track === track));
+  return { ids: hit.filter((c) => !isLocked(c)).map((c) => c.id), locked: hit.filter(isLocked) };
+}
+
+// Split every clip that straddles t (optionally only on one track). Locked clips are never split.
 export function splitAt(clips, t, track = null) {
   const out = [];
   for (const c of clips) {
-    const eligible = track === null || c.track === track;
+    const eligible = (track === null || c.track === track) && !isLocked(c);
     if (eligible && t > c.start + EPS && t < clipEnd(c) - EPS) {
       const leftDur = t - c.start;
       out.push({ ...c, dur: leftDur });
@@ -323,7 +410,7 @@ export function adjustEnd(clips, id, deltaSec) {
 // Move the clip's start along its track without overlapping its neighbours or going before 0.
 export function moveClip(clips, id, deltaSec) {
   const c = findClip(clips, id);
-  if (!c) return null;
+  if (!c || isLocked(c)) return null;
   const others = clips.filter((x) => x.track === c.track && x.id !== id);
   const prevEnd = others.filter((x) => x.start <= c.start + EPS).reduce((m, x) => Math.max(m, clipEnd(x)), 0);
   const nextStart = others.filter((x) => x.start > c.start + EPS).reduce((m, x) => Math.min(m, x.start), Infinity);
@@ -335,7 +422,7 @@ export function moveClip(clips, id, deltaSec) {
 // Returns the updated clip array, or null if targetTrack is incompatible or blocked at targetStart.
 export function moveClipToTrack(clips, id, targetTrack, targetStart) {
   const c = findClip(clips, id);
-  if (!c || !isTrackCompatible(c, targetTrack)) return null;
+  if (!c || isLocked(c) || !isTrackCompatible(c, targetTrack)) return null;
   const start = Math.max(0, Number(targetStart) || 0);
   const end = start + c.dur;
   const conflict = clips.some(
@@ -347,7 +434,7 @@ export function moveClipToTrack(clips, id, targetTrack, targetStart) {
 
 // Move a group of clips rigidly by deltaSec, stopping if any clip in the group hits 0 or an unselected neighbour.
 export function moveClips(clips, ids, deltaSec) {
-  const set = new Set(ids);
+  const set = new Set(ids.filter((id) => !isLocked(findClip(clips, id))));
   const moving = clips.filter((c) => set.has(c.id));
   if (!moving.length) return null;
 
@@ -382,7 +469,7 @@ export function canPlaceClip(clips, id, targetTrack, targetStart) {
 
 // Place a group of clips rigidly at `start + deltaSec` (flying over other clips), returning null if any clip collides or goes < 0.
 export function placeClips(clips, ids, deltaSec) {
-  const set = new Set(ids);
+  const set = new Set(ids.filter((id) => !isLocked(findClip(clips, id))));
   const moving = clips.filter((c) => set.has(c.id));
   if (!moving.length) return null;
   for (const c of moving) {
@@ -449,6 +536,7 @@ export const FILTER_PROPS = [
 
 export const HSL_PROPS = ['hslHue', 'hslSat', 'hslLight', 'hslRange'];
 export const TRANSFORM_PROPS = ['scale', 'rotation', 'posX', 'posY'];
+export const MASK_PROPS = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather'];
 
 const pctFmt = (v) => Math.round(v * 100) + '%';
 const intFmt = (v) => String(Math.round(v));
@@ -486,6 +574,12 @@ export const PROPS = {
   zoom: { min: 1, max: 4, step: 0.01, default: 1, label: 'Zoom', format: (v) => '×' + v.toFixed(2) },
   panX: { min: -100, max: 100, step: 1, default: 0, label: 'Pan X', format: signedIntFmt },
   panY: { min: -100, max: 100, step: 1, default: 0, label: 'Pan Y', format: signedIntFmt },
+  // non-destructive shape mask (percentages of frame)
+  maskX: { min: -50, max: 50, step: 1, default: 0, label: 'Mask X', format: signedPctFmt },
+  maskY: { min: -50, max: 50, step: 1, default: 0, label: 'Mask Y', format: signedPctFmt },
+  maskW: { min: 5, max: 100, step: 1, default: 60, label: 'Mask Width', format: intPctFmt },
+  maskH: { min: 5, max: 100, step: 1, default: 80, label: 'Mask Height', format: intPctFmt },
+  maskFeather: { min: 0, max: 50, step: 1, default: 4, label: 'Feather', format: intPctFmt },
 };
 
 export function propValue(clip, prop) {
@@ -651,6 +745,48 @@ export function buildCssTransform(clip, extraTranslateX = 0) {
   return parts.length ? parts.join(' ') : 'none';
 }
 
+export function hasShapeMask(clip) {
+  return Boolean(clip && (clip.maskShape === 'rect' || clip.maskShape === 'ellipse'));
+}
+
+// Builds a real-time CSS mask-image (SVG data URI) for non-destructive rect/ellipse masking.
+export function buildCssMask(clip) {
+  if (!hasShapeMask(clip)) return 'none';
+  const cx = 50 + propValue(clip, 'maskX');
+  const cy = 50 + propValue(clip, 'maskY');
+  const w = propValue(clip, 'maskW');
+  const h = propValue(clip, 'maskH');
+  const feather = propValue(clip, 'maskFeather');
+  const invert = Boolean(clip.maskInvert);
+  const blurStd = (feather / 100) * 18;
+  const filterDef = blurStd > 0.05
+    ? `<defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${blurStd.toFixed(2)}"/></filter></defs>`
+    : '';
+  const filterAttr = blurStd > 0.05 ? ' filter="url(#b)"' : '';
+  const shape = clip.maskShape === 'ellipse'
+    ? `<ellipse cx="${cx}" cy="${cy}" rx="${(w / 2).toFixed(2)}" ry="${(h / 2).toFixed(2)}" fill="${invert ? 'black' : 'white'}"${filterAttr}/>`
+    : `<rect x="${(cx - w / 2).toFixed(2)}" y="${(cy - h / 2).toFixed(2)}" width="${w}" height="${h}" fill="${invert ? 'black' : 'white'}"${filterAttr}/>`;
+  const bg = invert ? '<rect x="0" y="0" width="100" height="100" fill="white"/>' : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${filterDef}${bg}${shape}</svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+}
+
+export function resetMask(clips, id) {
+  return clips.map((c) => {
+    if (c.id !== id) return { ...c };
+    return {
+      ...c,
+      maskShape: 'none',
+      maskInvert: false,
+      maskX: PROPS.maskX.default,
+      maskY: PROPS.maskY.default,
+      maskW: PROPS.maskW.default,
+      maskH: PROPS.maskH.default,
+      maskFeather: PROPS.maskFeather.default,
+    };
+  });
+}
+
 // Computes live transition visual state at timeline time `t`.
 export function transitionState(clip, t) {
   const base = { opacityMul: 1, overlayColor: null, overlayOpacity: 0, translateX: 0 };
@@ -693,13 +829,14 @@ export function detachAudio(clips, id, audioTracks = ['A1', 'A2']) {
 }
 
 // Inserts a media file from the bin at t on a track, moving later clips on that track to the right.
+// (Ripple insert. The editor's normal "add" uses placeFile, which never pushes clips.)
 export function insertFile(clips, track, t, file) {
   const dur = Math.max(0.1, Number(file.duration) || 5);
   const split = splitAt(clips, t, track);
   const shifted = shiftFrom(split, track, t, dur);
   return [...shifted, {
     id: newId(), track, start: t, dur, name: file.name, path: file.path,
-    kind: file.kind || kindOfName(file.name), hasAudio: file.hasAudio, srcDur: dur,
+    kind: file.kind || kindOfName(file.name), hasAudio: typeof file.hasAudio === 'boolean' ? file.hasAudio : undefined, srcDur: dur,
     srcIn: 0, speed: 1, transition: 0, volume: 1, opacity: 1, muted: false,
   }];
 }
@@ -899,4 +1036,88 @@ export function removeVolumeKeyframe(clips, id, kfId) {
 
 export function clearVolumeKeyframes(clips, id) {
   return clips.map((c) => (c.id === id ? { ...c, volumeKeyframes: [] } : { ...c }));
+}
+
+// ---------- non-destructive placement & magnetic snapping ----------
+
+// First start >= t where [start, start+dur) is free on `track` (ignoring clip `ignoreId`).
+export function firstFreeStart(clips, track, t, dur, ignoreId = null) {
+  const busy = clips
+    .filter((x) => x.track === track && x.id !== ignoreId)
+    .sort((a, b) => a.start - b.start);
+  let start = Math.max(0, Number(t) || 0);
+  for (const x of busy) {
+    if (clipEnd(x) <= start + EPS) continue;
+    if (x.start >= start + dur - EPS) break;
+    start = clipEnd(x);
+  }
+  return start;
+}
+
+// Adds a media file without pushing any existing clip. Tries the preferred track at t, then the
+// other compatible tracks at t, then the first gap at/after t on the preferred track that fits.
+// Returns { clips, clip }.
+export function placeFile(clips, tracks, preferTrack, t, file) {
+  const dur = Math.max(0.1, Number(file.duration) || 5);
+  const kind = file.kind || kindOfName(file.name);
+  const probe = { kind };
+  const ids = (Array.isArray(tracks) && tracks.length ? sortTracks(tracks) : defaultTracks()).map((x) => x.id);
+  const order = [preferTrack, ...ids.filter((id) => id !== preferTrack)].filter((id) => id && isTrackCompatible(probe, id));
+  const at = Math.max(0, Number(t) || 0);
+  const fits = (track, start) => !clips.some((x) => x.track === track && x.start < start + dur - EPS && clipEnd(x) > start + EPS);
+  let track = order.find((id) => fits(id, at));
+  let start = at;
+  if (!track) {
+    track = order[0] || (kind === 'audio' ? 'A1' : 'V1');
+    start = firstFreeStart(clips, track, at, dur);
+  }
+  const clip = {
+    id: newId(), track, start, dur, name: file.name, path: file.path,
+    kind, hasAudio: typeof file.hasAudio === 'boolean' ? file.hasAudio : (kind === 'audio' ? true : undefined),
+    srcDur: dur, srcIn: 0, speed: 1, transition: 0, volume: 1, opacity: 1, muted: false,
+  };
+  return { clips: [...clips.map((c) => ({ ...c })), clip], clip };
+}
+
+// Snap a moving clip of length `dur` that would start at `candidateStart` on `track`.
+// Neighbours on the same track win over every other snap point, so a clip released near the
+// clip before/after it always closes the gap instead of catching another track's edge 1 frame away.
+export function snapClipStart(others, track, candidateStart, dur, threshold, extraPoints = []) {
+  const c0 = Math.max(0, candidateStart);
+  const pick = (list, extra) => {
+    const sStart = snapTime(list, c0, true, threshold, extra);
+    const sEnd = snapTime(list, c0 + dur, true, threshold, extra);
+    const dStart = Math.abs(sStart - c0);
+    const dEnd = Math.abs(sEnd - (c0 + dur));
+    const hitStart = sStart !== c0 && dStart <= threshold;
+    const hitEnd = sEnd !== c0 + dur && dEnd <= threshold;
+    if (hitStart && (!hitEnd || dStart <= dEnd)) return Math.max(0, sStart);
+    if (hitEnd) return Math.max(0, sEnd - dur);
+    if (Math.abs(c0) <= threshold && c0 !== 0) return 0;
+    return null;
+  };
+  const same = pick(others.filter((x) => x.track === track), []);
+  if (same !== null) return same;
+  const any = pick(others, extraPoints);
+  return any !== null ? any : c0;
+}
+
+// Close small gaps (<= threshold) between the moving group and its unselected same-track neighbours.
+// Returns the clip list with the group shifted, or the input unchanged.
+export function closeGroupGaps(clips, ids, threshold) {
+  const set = new Set(ids);
+  let best = null;
+  for (const c of clips) {
+    if (!set.has(c.id)) continue;
+    for (const o of clips) {
+      if (set.has(o.id) || o.track !== c.track) continue;
+      const left = c.start - clipEnd(o);
+      if (left > EPS && left <= threshold && (best === null || left < Math.abs(best))) best = -left;
+      const right = o.start - clipEnd(c);
+      if (right > EPS && right <= threshold && (best === null || right < Math.abs(best))) best = right;
+    }
+    if (c.start > EPS && c.start <= threshold && (best === null || c.start < Math.abs(best))) best = -c.start;
+  }
+  if (best === null) return clips;
+  return moveClips(clips, ids, best) || clips;
 }

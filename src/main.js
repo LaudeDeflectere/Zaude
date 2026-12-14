@@ -5,15 +5,28 @@ import { createEngine } from './engine.js';
 import { createActions, initialState } from './actions.js';
 import { createWorkspace } from './workspace.js';
 import { PANEL_BUILDERS } from './panels.js';
+import { installDialogFocus } from './dialog-focus.js';
 import { installScrub } from './scrub.js';
 import { createThumbCache } from './thumbs.js';
 import { createWaveformCache } from './waveform.js';
 import { installAgentBridge } from './agent-bridge.js';
 import { initAudioPortal } from './audio-portal.js';
+import { initQwenVoice } from './qwen-voice-ui.js';
+import { initMusicSync } from './music-sync.js';
+import { initDanceFx } from './dance-fx-ui.js';
+import { initVoiceRecordAndXva } from './voice-record-xva.js';
+import { validSetState } from './set3d-state.js';
 
 const store = createStore(initialState());
 const engine = createEngine(store);
 const actions = createActions(store, engine);
+if (window.zaudeQA && window.zaudeQA.enabled) window.__zaudeQA = { store, actions, T };
+window.__zaudeGetProjectSet = () => store.get().set3d;
+window.__zaudeSaveProjectSet = (definition) => {
+  if (!validSetState(definition)) return;
+  store.set({ set3d: structuredClone(definition) });
+  actions.scheduleSave();
+};
 const thumbs = createThumbCache({
   getMediaUrl: engine.getMediaUrl,
   isPaused: () => Boolean(store.get().playing),
@@ -42,9 +55,14 @@ const workspace = createWorkspace(workspaceEl, {
 });
 ctx.workspace = workspace;
 workspace.init();
+installDialogFocus();
 installScrub(workspaceEl, { store, actions });
 installAgentBridge({ store, actions, workspace });
 initAudioPortal({ store, actions });
+initQwenVoice({ actions });
+initMusicSync({ store, actions });
+initDanceFx({ store, actions, engine });
+initVoiceRecordAndXva({ store, actions });
 
 document.getElementById('windows-open').addEventListener('click', (e) => {
   workspace.openWindowsMenu(e.currentTarget);
@@ -94,6 +112,7 @@ if (chatFloatHead && chatFloat) {
   });
 }
 document.getElementById('help-open').addEventListener('click', () => workspace.ensurePanel('help'));
+document.getElementById('imagegen-open').addEventListener('click', () => workspace.ensurePanel('imagegen'));
 document.getElementById('export-top').addEventListener('click', () => {
   workspace.ensurePanel('inspector');
   actions.toggleExport();
@@ -125,9 +144,85 @@ window.__zaudeGetStylizeSource = async () => {
 // AI render events come from the text to video dialog (ai-ui.js)
 window.addEventListener('zaude:t2v', (e) => actions.generationEvent(e.detail));
 
+// Check real audio streams of video clips whenever the clip list changes (cached per file).
+let lastClipsRef = null;
+let audioCheckTimer = null;
+store.subscribe((s) => {
+  if (s.clips === lastClipsRef) return;
+  lastClipsRef = s.clips;
+  clearTimeout(audioCheckTimer);
+  audioCheckTimer = setTimeout(() => actions.verifyAudioFlags(), 400);
+});
+
+// Drag & drop from the file manager. Dropping on the timeline places the files at the drop point
+// (on the track under the pointer); dropping anywhere else adds them to the Bin.
+const hasFiles = (e) => Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes('Files');
+const dropTargetOf = (e) => {
+  if (e.target.closest && e.target.closest('.modal:not([hidden])')) return 'modal';
+  return e.target.closest && e.target.closest('.timeline') ? 'timeline' : 'app';
+};
+let dropHint = null;
+const clearDropHint = () => { document.body.classList.remove('file-drag'); dropHint?.remove(); dropHint = null; };
+window.addEventListener('dragover', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); // without this Electron would navigate to the dropped file
+  const where = dropTargetOf(e);
+  if (where === 'modal') { if (!e.defaultPrevented) e.dataTransfer.dropEffect = 'none'; return; }
+  e.dataTransfer.dropEffect = 'copy';
+  document.body.classList.add('file-drag');
+  if (!dropHint) {
+    dropHint = document.createElement('div');
+    dropHint.className = 'file-drop-hint';
+    document.body.appendChild(dropHint);
+  }
+  dropHint.textContent = where === 'timeline' ? 'Drop to place on the timeline here' : 'Drop to add to the Bin — or drop on the timeline to place it';
+}, false);
+window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) clearDropHint(); });
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  clearDropHint();
+  if (dropTargetOf(e) === 'modal') return; // dialogs (e.g. AI Studio frame slots) handle their own drops
+  const api = window.zaudeProject;
+  const paths = Array.from(e.dataTransfer.files || [])
+    .map((f) => (api && api.pathForFile ? api.pathForFile(f) : f.path) || '')
+    .filter(Boolean);
+  let at = null;
+  if (dropTargetOf(e) === 'timeline') {
+    const s = store.get();
+    const row = Array.from(document.querySelectorAll('.timeline .trk[data-track]'))
+      .find((r) => { const b = r.getBoundingClientRect(); return e.clientY >= b.top && e.clientY <= b.bottom; });
+    const canvasEl = document.querySelector('.timeline .canvas');
+    const rect = canvasEl ? canvasEl.getBoundingClientRect() : { left: 0 };
+    const raw = Math.round(Math.max(0, (e.clientX - rect.left) / (s.pps || 100)) * T.FPS) / T.FPS; // whole frames
+    at = { track: row ? row.dataset.track : null, time: actions.snapTime(raw, s.pps || 100) };
+  }
+  actions.importDroppedFiles(paths, at);
+});
+
+// Global Space = play / pause. Works everywhere (open dialogs, focused buttons,
+// sliders, checkboxes) except where Space types text or flies the 3D set camera.
+const typesText = (el) => {
+  if (!el || !el.closest) return false;
+  if (el.isContentEditable || el.closest('textarea, select, [contenteditable=""], [contenteditable="true"]')) return true;
+  const input = el.closest('input');
+  return Boolean(input) && !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'color', 'file', 'image'].includes(input.type);
+};
+const isSpace = (e) => e.code === 'Space' || e.key === ' ';
+window.addEventListener('keydown', (e) => {
+  if (!isSpace(e) || e.ctrlKey || e.metaKey || e.altKey || typesText(e.target) || document.pointerLockElement) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat) actions.togglePlay();
+}, true);
+// Chromium activates a focused button on Space keyup; swallow it so Space never also clicks.
+window.addEventListener('keyup', (e) => {
+  if (isSpace(e) && !typesText(e.target) && !document.pointerLockElement) e.preventDefault();
+}, true);
+
 // keyboard shortcuts, ignored while typing or in a dialog
 document.addEventListener('keydown', (e) => {
-  if (e.target.matches('input, textarea, select') || e.target.closest('.modal')) return;
+  if (e.defaultPrevented || e.target.matches('input, textarea, select') || document.querySelector('.modal:not([hidden])')) return;
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (mod && key === 'z') { e.preventDefault(); return e.shiftKey ? actions.redo() : actions.undo(); }
@@ -136,8 +231,14 @@ document.addEventListener('keydown', (e) => {
   if (mod && key === 'o') { e.preventDefault(); return actions.openZd(); }
   if (mod) return;
   if (e.key === 'Escape' && store.get().eyedropper) { e.preventDefault(); return actions.setEyedropper(false); }
-  if (e.key === ' ') { e.preventDefault(); return actions.togglePlay(); }
   if (key === 's') { e.preventDefault(); return actions.split(); }
+  if (key === 'a') { e.preventDefault(); return actions.selectForward(e.shiftKey); }
+  if (key === 'l') { e.preventDefault(); return actions.toggleLock(); }
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault();
+    const step = e.shiftKey ? 1 : 1 / T.FPS;
+    return actions.nudgeSelection(e.key === 'ArrowLeft' ? -step : step);
+  }
   if (key === 'm') { e.preventDefault(); return actions.addBeatMarker(); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); return actions.stepBy(e.shiftKey ? -1 : -1 / T.FPS); }
   if (e.key === 'ArrowRight') { e.preventDefault(); return actions.stepBy(e.shiftKey ? 1 : 1 / T.FPS); }
