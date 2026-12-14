@@ -62,7 +62,7 @@ initAudioPortal({ store, actions });
 initQwenVoice({ actions });
 initMusicSync({ store, actions });
 initDanceFx({ store, actions, engine });
-initVoiceRecordAndXva({ store, actions });
+initVoiceRecordAndXva({ store, actions, engine });
 
 document.getElementById('windows-open').addEventListener('click', (e) => {
   workspace.openWindowsMenu(e.currentTarget);

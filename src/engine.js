@@ -222,9 +222,13 @@ export function createEngine(store) {
     }, 250);
     return null;
   }
-  // Mutes a video element's own sound while its processed Voice Space copy plays on an audio element.
-  function muteIfVoiceSpaced(el, c) {
-    if (vsOn(c) && vsProxyUrl(c)) el.muted = true;
+  // Mutes a video element's own sound while its processed Voice Space copy plays on an audio element,
+  // or while the user is recording ADR/lip-sync microphone audio over the video.
+  function muteVideoIfNeeded(gainHolder, el, c, recordingMic) {
+    if (recordingMic || (vsOn(c) && vsProxyUrl(c))) {
+      el.muted = true;
+      if (gainHolder && gainHolder.node) gainHolder.node.gain.value = 0;
+    }
   }
   const isActive = (c, t) => t >= c.start - 1e-6 && t < c.start + c.dur - 1e-6;
 
@@ -391,7 +395,7 @@ export function createEngine(store) {
         styleCache.fxBg = nextFxBg;
       }
       setGain(videoGain, video, vc, t);
-      muteIfVoiceSpaced(video, vc);
+      muteVideoIfNeeded(videoGain, video, vc, Boolean(s.recordingMic));
       setRate(video, vc);
       if (loadedVideoPath === vc.path && video.readyState >= 1) {
         const want = srcTime(vc, t);
@@ -507,7 +511,7 @@ export function createEngine(store) {
         entry.videoEl.style.webkitMaskRepeat = 'no-repeat';
         if (entry.videoEl.hidden) entry.videoEl.hidden = false;
         setGain(entry.gain, entry.videoEl, oc, t);
-        muteIfVoiceSpaced(entry.videoEl, oc);
+        muteVideoIfNeeded(entry.gain, entry.videoEl, oc, Boolean(s.recordingMic));
         setRate(entry.videoEl, oc);
         if (entry.loadedPath === oc.path && entry.videoEl.readyState >= 1) {
           seek(entry.videoEl, srcTime(oc, t), playing, true, entry.needsSeek);
@@ -542,7 +546,7 @@ export function createEngine(store) {
       if (c.kind === 'audio') {
         const url = vsProxyUrl(c);
         sources.push({ c, key: c.track || c.id, url });
-      } else if (c.kind === 'video' && vsOn(c)) {
+      } else if (c.kind === 'video' && vsOn(c) && !s.recordingMic) {
         const url = vsProxyUrl(c);
         if (url) sources.push({ c, key: `vs:${c.track || 'V1'}`, url });
       }
@@ -664,6 +668,59 @@ export function createEngine(store) {
     store.setTime(Math.min(end, Math.max(0, t)));
   }
 
+  // Pre-buffers/caches video media at `t` (typically during the 3-2-1 mic countdown)
+  // so rolling playback starts smoothly with zero seek hitch during ADR/lip-sync recording.
+  async function prebufferAt(t, timeoutMs = 2200) {
+    seekTo(t);
+    const s = store.get();
+    const activeVis = activeVisualClips(s.clips, t);
+    const vc = activeVis.find((c) => !isImageClip(c)) || null;
+    // Also warm URL cache for any upcoming video clip within 15s
+    for (const c of s.clips) {
+      if (c.kind === 'video' && c.path && c.start >= t - 0.5 && c.start <= t + 15) {
+        urlFor(c.path).catch(() => {});
+      }
+    }
+    if (!vc || !vc.path) return;
+    const url = await urlFor(vc.path);
+    if (!url) return;
+    video.preload = 'auto';
+    if (video.src !== url) {
+      video.src = url;
+      video.load();
+    }
+    loadedVideoPath = vc.path;
+    videoClipId = vc.id;
+    const target = srcTime(vc, t);
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        video.removeEventListener('canplaythrough', finish);
+        video.removeEventListener('canplay', onCanPlay);
+        video.removeEventListener('loadeddata', onLoaded);
+        resolve();
+      };
+      const onLoaded = () => {
+        try {
+          if (Math.abs(video.currentTime - target) > 0.05) video.currentTime = target;
+        } catch { /* ignore */ }
+        if (video.readyState >= 3) finish();
+      };
+      const onCanPlay = () => {
+        onLoaded();
+        if (video.readyState >= 3) finish();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      video.addEventListener('canplaythrough', finish, { once: true });
+      video.addEventListener('canplay', onCanPlay);
+      video.addEventListener('loadeddata', onLoaded);
+      if (video.readyState >= 1) onLoaded();
+    });
+  }
+
   // Samples the exact pixel from the current video frame under (clientX, clientY) inside stageEl.
   function samplePixel(clientX, clientY, stageEl) {
     if (video.hidden || video.readyState < 2 || !video.videoWidth || !video.videoHeight || !stageEl) return null;
@@ -697,5 +754,5 @@ export function createEngine(store) {
   store.subscribe(() => sync());
   store.subscribeTime(() => sync());
 
-  return { video, glCanvas: hslGl.canvas, fxOverlay, overlayLayer, statusOverlay, setLoading, play, pause, toggle, seekTo, sync, getMediaUrl: urlFor, samplePixel, getGpuInfo: hslGl.getGpuInfo };
+  return { video, glCanvas: hslGl.canvas, fxOverlay, overlayLayer, statusOverlay, setLoading, play, pause, toggle, seekTo, prebufferAt, sync, getMediaUrl: urlFor, samplePixel, getGpuInfo: hslGl.getGpuInfo };
 }

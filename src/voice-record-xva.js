@@ -78,7 +78,7 @@ function playCountdownBeep(finalBeep = false) {
   } catch { /* non-fatal */ }
 }
 
-export function initVoiceRecordAndXva({ store, actions }) {
+export function initVoiceRecordAndXva({ store, actions, engine = null }) {
   const recBtn = $('record-top');
   const micSelectTop = $('mic-device-select');
   const micSelectXva = $('xva-mic-select');
@@ -183,6 +183,8 @@ export function initVoiceRecordAndXva({ store, actions }) {
       recBtn.classList.remove('recording');
       recBtn.textContent = '⏺ Record';
     }
+    if (engine && typeof engine.pause === 'function') engine.pause();
+    if (store.get().recordingMic) store.set({ recordingMic: false });
     if (mediaStream) {
       mediaStream.getTracks().forEach((t) => { try { t.stop(); } catch { /* ignore */ } });
       mediaStream = null;
@@ -201,6 +203,8 @@ export function initVoiceRecordAndXva({ store, actions }) {
     if (state !== 'recording' || !mediaRecorder) return;
     if (recBtn) recBtn.textContent = '⏳ Saving…';
 
+    if (engine && typeof engine.pause === 'function') engine.pause();
+    if (store.get().recordingMic) store.set({ recordingMic: false });
     const rec = mediaRecorder;
     await new Promise((resolve) => {
       rec.onstop = resolve;
@@ -261,6 +265,7 @@ export function initVoiceRecordAndXva({ store, actions }) {
     recordTargetTrack = s.armedAudioTrack || 'A1';
     recordStartPlayhead = Math.max(0, Number(s.playhead) || 0);
     countdownCancel = false;
+    if (engine && typeof engine.pause === 'function') engine.pause();
 
     try {
       mediaStream = await openSelectedMicStream(selectedMicId);
@@ -269,12 +274,18 @@ export function initVoiceRecordAndXva({ store, actions }) {
       return actions.log(`Microphone permission denied: ${err.message || err}`);
     }
 
+    // Pre-buffer/cache video frames at the starting playhead in parallel with the 3-2-1 countdown
+    // so rolling playback during lip-sync/ADR recording has zero stutter or seek lag.
+    const prebufferPromise = (engine && typeof engine.prebufferAt === 'function')
+      ? engine.prebufferAt(recordStartPlayhead, 2400).catch(() => {})
+      : Promise.resolve();
+
     state = 'countdown';
     if (recBtn) {
       recBtn.classList.add('recording');
       recBtn.textContent = '⏹ Cancel';
     }
-    if (countdownSub) countdownSub.textContent = `Recording into ${recordTargetTrack} · ${selectedMicLabel()}…`;
+    if (countdownSub) countdownSub.textContent = `Caching video · Recording into ${recordTargetTrack} · ${selectedMicLabel()}…`;
     if (countdownEl) countdownEl.hidden = false;
 
     for (const n of [3, 2, 1]) {
@@ -285,13 +296,20 @@ export function initVoiceRecordAndXva({ store, actions }) {
     }
     if (countdownCancel) return;
     if (countdownEl) countdownEl.hidden = true;
-    playCountdownBeep(true);
+    // Wait for video pre-buffer and ensure total silence before opening the mic recorder (no beep bleed)
+    await Promise.all([prebufferPromise, new Promise((r) => setTimeout(r, 120))]);
+    if (countdownCancel) return;
+
+    // Mute video track audio (keeping separate audio tracks audible) and roll the playhead smoothly!
+    store.set({ recordingMic: true });
+    if (engine && typeof engine.seekTo === 'function') engine.seekTo(recordStartPlayhead);
 
     chunks = [];
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : '';
     mediaRecorder = new MediaRecorder(mediaStream, mime ? { mimeType: mime } : undefined);
     mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
     mediaRecorder.start(250);
+    if (engine && typeof engine.play === 'function') engine.play();
 
     state = 'recording';
     recStartMs = Date.now();
@@ -301,7 +319,7 @@ export function initVoiceRecordAndXva({ store, actions }) {
         recBtn.textContent = `⏹ Stop ${fmtElapsed(Date.now() - recStartMs)}`;
       }
     }, 250);
-    actions.log(`🎙️ Recording into ${recordTargetTrack} — press Ctrl+Shift+R or Stop to finish.`);
+    actions.log(`🎙️ Recording into ${recordTargetTrack} (video muted, playhead rolling) — press Ctrl+Shift+R or Stop to finish.`);
   }
 
   if (recBtn) recBtn.addEventListener('click', () => { startCountdownAndRecord(); });
