@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { validSetState } from '../src/set3d-state.js';
 
 const require = createRequire(import.meta.url);
 const { writeZdFile, readZdFile } = require('../electron/zd-format.cjs');
@@ -19,8 +20,21 @@ test('writeZdFile and readZdFile round-trip project + embedded video/audio bytes
     fs.writeFileSync(audPath, audBytes);
 
     const zdPath = path.join(tmp, 'my-edit.zd');
+    const camera = { position: [2, 1.65, 3], target: [0, 1.25, 0], focalMm: 50, aspect: '16:9' };
+    const set3d = {
+      version: 1, preset: 'window-room', camera,
+      lighting: { setup: 'daylight', exposureEV: -0.5 },
+      placements: [
+        { kind: 'character', name: 'Lead', position: [0, 0, 0], yaw: 90, pose: 'sitting', palette: 0, gaze: [1, 1.1, 0] },
+        { kind: 'light', name: 'Practical', position: [-1, 2, 0], yaw: 0, watts: 90, kelvin: 3200 },
+      ],
+      bookmarks: [{ name: 'Close angle', ...camera }],
+    };
+    assert.equal(validSetState(set3d), true);
+    assert.equal(validSetState({ ...set3d, camera: { ...camera, target: camera.position } }), false);
     const saved = await writeZdFile(zdPath, {
       name: 'My Edit',
+      set3d,
       format: 'MP4',
       resolution: '1920 × 1080',
       clips: [
@@ -45,6 +59,7 @@ test('writeZdFile and readZdFile round-trip project + embedded video/audio bytes
     const opened = await readZdFile(zdPath, extractRoot);
     assert.equal(opened.ok, true);
     assert.equal(opened.project.name, 'My Edit');
+    assert.deepEqual(opened.project.set3d, set3d);
     assert.equal(opened.project.clips.length, 3);
     assert.equal(opened.project.clips[0].brightness, 62);
     assert.equal(opened.project.clips[0].hslBands[0].hex, '#3b82f6');

@@ -13,6 +13,27 @@ const comfyLive = require('./comfy-live.cjs');
 const videoOutpaint = require('./video-outpaint.cjs');
 
 const MODES = ['text-render', 'refmod', 'auto', 'coverage'];
+const REFMODS_ROOT = path.join(__dirname, '..', 'refmods');
+
+// This is the ComfyUI listener on tranklena, not the laptop's SSH tunnel.
+// Preserve an explicit override (including invalid values, so the guard fails closed).
+function mannimmateEnv() {
+  return { MANNIMMATE_BROKER_COMFY_URL: 'http://127.0.0.1:8190', ...process.env };
+}
+
+function resolveRefmodFile(raw) {
+  const f = String(raw || '').trim();
+  if (!f) return '';
+  if (f.includes('\\') || f.includes('/')) return f;
+  try {
+    const metaPath = path.join(REFMODS_ROOT, f, 'meta.json');
+    if (fs.existsSync(metaPath)) {
+      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (meta && typeof meta.file === 'string' && meta.file.trim()) return meta.file.trim();
+    }
+  } catch { /* fall through */ }
+  return f;
+}
 
 function parseJsonLine(line) {
   const s = String(line || '').trim();
@@ -22,6 +43,23 @@ function parseJsonLine(line) {
     return obj && typeof obj === 'object' ? obj : null;
   } catch {
     return null;
+  }
+}
+
+// Prefer the video stream's timeline over container duration: audio can run a few
+// frames longer, which would trim those first continuation frames at a stitched seam.
+function parseVideoDuration(probeText) {
+  try {
+    const probe = JSON.parse(String(probeText || '{}'));
+    const video = Array.isArray(probe.streams)
+      ? probe.streams.find((stream) => stream && stream.codec_type === 'video')
+      : null;
+    const videoDuration = Number(video && video.duration);
+    if (Number.isFinite(videoDuration) && videoDuration > 0) return videoDuration;
+    const formatDuration = Number(probe.format && probe.format.duration);
+    return Number.isFinite(formatDuration) && formatDuration > 0 ? formatDuration : 0;
+  } catch {
+    return 0;
   }
 }
 
@@ -103,7 +141,7 @@ function buildCommand(input, { promptFile = null, outDir = '' } = {}) {
     const outfitOverrides = [];
     if (Array.isArray(input && input.refmods) && input.refmods.length) {
       input.refmods.forEach((r, idx) => {
-        const f = String((r && r.file) || '').trim();
+        const f = resolveRefmodFile(r && r.file);
         if (!f) return;
         const n = String((r && r.name) || f.split(/[\\/]/).pop() || `Subject ${idx + 1}`).trim();
         const idS = r && r.identityStrength != null ? Number(r.identityStrength) : idStrength;
@@ -115,12 +153,12 @@ function buildCommand(input, { promptFile = null, outDir = '' } = {}) {
         }
       });
     } else {
-      const f1 = String((input && input.refmod) || '').trim();
+      const f1 = resolveRefmodFile(input && input.refmod);
       if (f1) {
         const n1 = String((input && input.refmodName) || f1.split(/[\\/]/).pop() || 'Subject 1').trim();
         slots.push(`${f1}|${n1}|${Math.max(0, Math.min(1, idStrength))}|${Math.max(0, Math.min(1, voiceStrength))}`);
       }
-      const f2 = String((input && input.refmod2) || '').trim();
+      const f2 = resolveRefmodFile(input && input.refmod2);
       if (f2) {
         const n2 = String((input && input.refmod2Name) || f2.split(/[\\/]/).pop() || 'Subject 2').trim();
         const id2 = input && input.identity2Strength != null && input.identity2Strength !== '' ? Number(input.identity2Strength) : idStrength;
@@ -322,7 +360,7 @@ function runCliJson({ mannimmateDir, python, cliArgs, timeoutMs = 20000 }) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(python || 'python3', [cliPath, ...cliArgs], { cwd: mannimmateDir, windowsHide: true });
+      child = spawn(python || 'python3', [cliPath, ...cliArgs], { cwd: mannimmateDir, windowsHide: true, env: mannimmateEnv() });
     } catch (e) {
       return resolve({ ok: false, error: 'Could not start Python: ' + e.message });
     }
@@ -424,7 +462,7 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
 
   let child;
   try {
-    child = spawn(py, fullArgs, { cwd: mannimmateDir, windowsHide: true });
+    child = spawn(py, fullArgs, { cwd: mannimmateDir, windowsHide: true, env: mannimmateEnv() });
   } catch (e) {
     return {
       promise: Promise.resolve({ ok: false, error: 'Could not start Python: ' + e.message }),
@@ -442,6 +480,7 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
   let cancelled = false;
   let outBuf = '';
   let stderrTail = [];
+  let cliError = '';
 
   const calcEta = (prog) => {
     const elapsed = (Date.now() - startedAt) / 1000;
@@ -490,6 +529,9 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
     onEvent({ type: 'stdout', text: trimmed });
     const ev = parseJsonLine(trimmed);
     if (!ev) return;
+    if (ev.event === 'error' && typeof ev.message === 'string' && ev.message.trim()) {
+      cliError = ev.message.trim();
+    }
 
     if (ev.prompt_id && typeof ev.prompt_id === 'string') {
       activePromptId = ev.prompt_id;
@@ -557,7 +599,7 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
   child.stderr.on('data', (chunk) => {
     const lines = String(chunk).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     for (const l of lines) {
-      stderrTail.push(l);
+      stderrTail.push(l.slice(-4096));
       onEvent({ type: 'stderr', text: l });
     }
     stderrTail = stderrTail.slice(-20);
@@ -587,8 +629,11 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
         if (usedSeedVideo && fs.existsSync(request.seedVideo)) {
           try {
             const probeDur = (p) => {
-              const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', p], { encoding: 'utf8', timeout: 8000, windowsHide: true });
-              return Number(String(r.stdout || '').trim()) || 0;
+              const r = spawnSync('ffprobe', [
+                '-v', 'error', '-show_entries', 'format=duration:stream=codec_type,duration',
+                '-of', 'json', p,
+              ], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+              return parseVideoDuration(r.stdout);
             };
             const srcDur = probeDur(request.seedVideo);
             const outDur = probeDur(savedPath);
@@ -614,8 +659,8 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
         }
         return resolve({ ok: true, code, path: savedPath, latent: savedLatent, dryRun: Boolean(request && request.dryRun) });
       }
-      const errMsg = stderrTail[stderrTail.length - 1] || `Mannimmate exited with code ${code}`;
-      resolve({ ok: false, code, error: errMsg });
+      const errMsg = cliError || stderrTail[stderrTail.length - 1] || `Mannimmate exited with code ${code}`;
+      resolve({ ok: false, code, error: errMsg, stderr: stderrTail.join('\n'), stdout: cliError.slice(-4096) });
     });
   });
 
@@ -632,4 +677,4 @@ function runJob({ mannimmateDir, python, request, promptDir, previewDir, jobId =
   };
 }
 
-module.exports = { MODES, buildCommand, estimateJobSeconds, fetchOptions, runDoctor, runJob };
+module.exports = { MODES, buildCommand, estimateJobSeconds, fetchOptions, parseVideoDuration, runDoctor, runJob };

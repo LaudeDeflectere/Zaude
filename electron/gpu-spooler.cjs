@@ -49,7 +49,12 @@ function createGpuSpooler({
         userClaimed: state.userClaimed,
         lastCompletedByStory: state.lastCompletedByStory,
         // Keep active/queued/paused jobs + last 60 finished jobs
-        jobs: state.jobs.slice(0, 200),
+        // Never drop active/queued jobs when capping history size: preserve all non-terminal jobs plus the newest 200 finished jobs.
+        jobs: (() => {
+          const active = state.jobs.filter((j) => !['completed', 'failed', 'cancelled'].includes(j.status));
+          const finished = state.jobs.filter((j) => ['completed', 'failed', 'cancelled'].includes(j.status)).slice(-200);
+          return [...finished, ...active];
+        })(),
         updatedAt: new Date().toISOString(),
       };
       fs.writeFileSync(spoolFile, JSON.stringify(snapshot, null, 2), 'utf8');
@@ -124,8 +129,11 @@ function createGpuSpooler({
     else state.jobs.push(job);
     persist();
     emit('enqueued', { job });
-    // If GPU is already ready, start immediately
+    // If GPU is already ready, start immediately; otherwise probe immediately if we have no idle timestamp yet
     if (isGpuReadyToRun()) pump();
+    else if (!state.idleSinceMs && !state.userClaimed && state.mode === 'auto_idle' && typeof probeGpu === 'function') {
+      pollOnce().catch(() => {});
+    }
     return {
       ok: true,
       jobId: job.id,
@@ -248,11 +256,25 @@ function createGpuSpooler({
 
     pumping = true;
     try {
-      // Auto-attach latent from previous completed shot of the same story when continuing
+      // Auto-attach latent (or seedVideo fallback) from previous completed shot of the same story when continuing.
+      // Only reuse a saved .h3latent when the RefMod slot signature matches — ComfyUI rejects latent
+      // continuation when cast RefMod count/identity changes (e.g. two-shot -> solo close-up), in which
+      // case seedVideo bridges cleanly without failing.
       const req = { ...next.request };
-      if (req.refmodMode === 'continue' && !req.latent && next.storyKey) {
+      const refmodKeyOf = (r) => (Array.isArray(r && r.refmods) ? r.refmods.map((x) => String((x && x.file) || '').trim()).filter(Boolean).join('|') : '');
+      const curRefmodKey = refmodKeyOf(req);
+      if (req.refmodMode === 'continue' && !req.latent && !req.seedVideo && next.storyKey) {
         const prev = state.lastCompletedByStory[next.storyKey];
-        if (prev && prev.latent) req.latent = prev.latent;
+        const refmodsMatch = !prev || !prev.refmodKey || prev.refmodKey === curRefmodKey;
+        if (prev && prev.latent && refmodsMatch) {
+          req.latent = prev.latent;
+        } else if (prev && prev.path) {
+          req.seedVideo = prev.path;
+        } else {
+          // No prior latent or video exists yet (e.g. first shot or prior failed): degrade cleanly to fresh generate
+          req.refmodMode = 'generate';
+          delete req.continuationFrom;
+        }
       }
 
       next.status = 'running';
@@ -286,6 +308,7 @@ function createGpuSpooler({
             jobId: next.id,
             latent: res.latent || null,
             path: res.path || null,
+            refmodKey: curRefmodKey,
           };
         }
         persist();
@@ -333,6 +356,8 @@ function createGpuSpooler({
 
   function startMonitor() {
     if (timer) return;
+    // Probe immediately so idle tracking begins right away instead of waiting a full poll interval
+    pollOnce().catch(() => {});
     timer = setInterval(() => { pollOnce().catch(() => {}); }, pollIntervalMs);
     if (timer.unref) timer.unref();
   }

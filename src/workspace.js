@@ -76,6 +76,14 @@ const WINDOW_PREVIEWS = {
     <rect x="8" y="36" width="80" height="12" rx="3" fill="#1B1B24" stroke="#343444"/>
     <rect x="13" y="40" width="44" height="3" rx="1" fill="#8B5CF6"/>
   </svg>`,
+  imagegen: `<svg viewBox="0 0 96 56" aria-hidden="true">
+    <rect x="2" y="2" width="92" height="52" rx="4" fill="#121218" stroke="#2F2F3B"/>
+    <rect x="8" y="8" width="80" height="10" rx="3" fill="#1C1C25" stroke="#33333F"/>
+    <rect x="8" y="22" width="24" height="26" rx="3" fill="#262342" stroke="#8B5CF6"/>
+    <rect x="36" y="22" width="24" height="26" rx="3" fill="#1B2A30" stroke="#22D3EE"/>
+    <rect x="64" y="22" width="24" height="26" rx="3" fill="#262342" stroke="#8B5CF6"/>
+    <circle cx="20" cy="31" r="4" fill="#F59E0B"/>
+  </svg>`,
   masking: `<svg viewBox="0 0 96 56" aria-hidden="true">
     <rect x="2" y="2" width="92" height="52" rx="4" fill="#121218" stroke="#2F2F3B"/>
     <rect x="10" y="8" width="76" height="40" rx="3" fill="#181822"/>

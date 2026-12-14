@@ -29,6 +29,8 @@
     ],
     "files": [
       "electron/**/*",
+      "!electron/__pycache__/**",
+      "memory/cinematic-components.seed.json",
       "index.html",
       "styles.css",
       "src/**/*",

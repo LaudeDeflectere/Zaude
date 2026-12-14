@@ -4,6 +4,8 @@
 // - Closes automatically on Generate and supports queuing multiple generations with live step previews & ETA
 // - Full Debug Console (command preview, stdout, stderr, dry-run, doctor)
 
+import { createFlowWorkspace, downloadFlowBundle } from './flow-workspace.js';
+
 const api = window.zaudeAI || null;
 const modalApi = window.zaudeModal || null;
 const $ = (id) => document.getElementById(id);
@@ -123,8 +125,8 @@ function updateMissingPreviewsButton() {
   const missing = refmodEntries.filter((m) => !m.hasHeadshot || !m.hasWalk).length;
   if (btn) {
     btn.textContent = queuedRefmodSlugs.length
-      ? `✨ Preview queue (${queuedRefmodSlugs.length} left)`
-      : `✨ Generate missing (${missing})`;
+      ? `Preview queue (${queuedRefmodSlugs.length} left)`
+      : `Generate missing previews (${missing})`;
     btn.disabled = missing === 0;
   }
   if (stopBtn) {
@@ -134,6 +136,38 @@ function updateMissingPreviewsButton() {
 
 let activeRefmodCat = 'All';
 let activeRefmodFolder = 'All';
+let refmodQuery = '';
+
+// One searchable dropdown replaces the folder + category chip rows.
+// Typing an exact folder or category name filters by it; anything else searches names.
+function ensureRefmodFilter() {
+  const host = $('ai-refmod-folders');
+  if (!host) return null;
+  let input = $('ai-refmod-filter');
+  if (!input) {
+    host.innerHTML = `<label class="zd-filter"><span class="zd-sr">Filter characters</span>
+      <input type="search" id="ai-refmod-filter" list="ai-refmod-filter-list" autocomplete="off" placeholder="All folders — type a folder, category or name">
+      <datalist id="ai-refmod-filter-list"></datalist></label>`;
+    input = $('ai-refmod-filter');
+    input.addEventListener('input', () => applyRefmodFilterText(input.value));
+  }
+  return input;
+}
+
+function applyRefmodFilterText(raw) {
+  const v = String(raw || '').replace(/\s+\(\d+\)$/, '').trim();
+  const folders = new Set(refmodEntries.map((m) => m.folder || 'General'));
+  const cats = new Set(refmodEntries.map((m) => m.category || 'Characters'));
+  activeRefmodFolder = 'All';
+  activeRefmodCat = 'All';
+  refmodQuery = '';
+  if (!v || /^all( folders)?$/i.test(v)) { /* show all */ }
+  else if (folders.has(v)) activeRefmodFolder = v;
+  else if (/^Category: /.test(v) && cats.has(v.slice(10))) activeRefmodCat = v.slice(10);
+  else if (cats.has(v)) activeRefmodCat = v;
+  else refmodQuery = v.toLowerCase();
+  renderRefModGrid();
+}
 const REFMOD_CAT_ORDER = ['Photoreal', '2D / Anime', 'Characters', 'Locations', 'Styles', 'Voices'];
 const REFMOD_FOLDER_ORDER = ['Stories/Salabin', 'Stories/Changebang', 'Styles/2D', 'Styles/Photoreal', 'Locations', 'General'];
 
@@ -144,45 +178,41 @@ function renderRefModGrid() {
   syncHiddenRefmodInputs();
   updateMissingPreviewsButton();
 
-  // Render Story/Style Folder Filter Pills
-  const foldersEl = $('ai-refmod-folders');
-  if (foldersEl) {
-    const fCounts = new Map();
-    for (const m of refmodEntries) {
-      const f = m.folder || 'General';
-      fCounts.set(f, (fCounts.get(f) || 0) + 1);
-    }
+  // Single searchable folder / category dropdown (replaces the chip rows)
+  const filterInput = ensureRefmodFilter();
+  const fCounts = new Map();
+  const cCounts = new Map();
+  for (const m of refmodEntries) {
+    const f = m.folder || 'General';
+    const c = m.category || 'Characters';
+    fCounts.set(f, (fCounts.get(f) || 0) + 1);
+    cCounts.set(c, (cCounts.get(c) || 0) + 1);
+  }
+  if (activeRefmodFolder !== 'All' && !fCounts.has(activeRefmodFolder)) activeRefmodFolder = 'All';
+  if (activeRefmodCat !== 'All' && !cCounts.has(activeRefmodCat)) activeRefmodCat = 'All';
+  const list = $('ai-refmod-filter-list');
+  if (list) {
     const orderedFolders = Array.from(new Set([...REFMOD_FOLDER_ORDER, ...fCounts.keys()])).filter((f) => fCounts.get(f) > 0);
-    if (activeRefmodFolder !== 'All' && !fCounts.has(activeRefmodFolder)) activeRefmodFolder = 'All';
-    foldersEl.innerHTML = [
-      `<button type="button" class="refmod-folder-pill ${activeRefmodFolder === 'All' ? 'on' : ''}" data-refmod-folder="All">📁 All Folders (${refmodEntries.length})</button>`,
-      ...orderedFolders.map((f) => `<button type="button" class="refmod-folder-pill ${activeRefmodFolder === f ? 'on' : ''}" data-refmod-folder="${esc(f)}">📁 ${esc(f)} (${fCounts.get(f)})</button>`),
+    const orderedCats = Array.from(new Set([...REFMOD_CAT_ORDER, ...cCounts.keys()])).filter((c) => cCounts.get(c) > 0);
+    list.innerHTML = [
+      `<option value="All folders">${refmodEntries.length} characters</option>`,
+      ...orderedFolders.map((f) => `<option value="${esc(f)}">Folder · ${fCounts.get(f)}</option>`),
+      ...orderedCats.filter((c) => !fCounts.has(c)).map((c) => `<option value="${esc(c)}">Category · ${cCounts.get(c)}</option>`),
     ].join('');
   }
-
-  const folderScoped = activeRefmodFolder === 'All'
-    ? refmodEntries
-    : refmodEntries.filter((m) => (m.folder || 'General') === activeRefmodFolder);
-
-  // Render Category Filter Pills
+  if (filterInput) filterInput.classList.toggle('on', activeRefmodFolder !== 'All' || activeRefmodCat !== 'All' || Boolean(refmodQuery));
   const catsEl = $('ai-refmod-cats');
-  if (catsEl) {
-    const counts = new Map();
-    for (const m of folderScoped) {
-      const cat = m.category || 'Characters';
-      counts.set(cat, (counts.get(cat) || 0) + 1);
-    }
-    const orderedCats = Array.from(new Set([...REFMOD_CAT_ORDER, ...counts.keys()])).filter((c) => counts.get(c) > 0);
-    if (activeRefmodCat !== 'All' && !counts.has(activeRefmodCat)) activeRefmodCat = 'All';
-    catsEl.innerHTML = [
-      `<button type="button" class="pa-lib-cat ${activeRefmodCat === 'All' ? 'on' : ''}" data-refmod-cat="All">All (${folderScoped.length})</button>`,
-      ...orderedCats.map((c) => `<button type="button" class="pa-lib-cat ${activeRefmodCat === c ? 'on' : ''}" data-refmod-cat="${esc(c)}">${esc(c)} (${counts.get(c)})</button>`),
-    ].join('');
-  }
+  if (catsEl) { catsEl.innerHTML = ''; catsEl.hidden = true; }
 
-  const visibleEntries = activeRefmodCat === 'All'
-    ? folderScoped
-    : folderScoped.filter((m) => (m.category || 'Characters') === activeRefmodCat);
+  const visibleEntries = refmodEntries.filter((m) => {
+    if (activeRefmodFolder !== 'All' && (m.folder || 'General') !== activeRefmodFolder) return false;
+    if (activeRefmodCat !== 'All' && (m.category || 'Characters') !== activeRefmodCat) return false;
+    if (refmodQuery) {
+      const hay = `${m.name || ''} ${m.firstName || ''} ${m.file || ''} ${m.folder || ''} ${m.category || ''}`.toLowerCase();
+      if (!hay.includes(refmodQuery)) return false;
+    }
+    return true;
+  });
 
   const cards = visibleEntries.map((item, idx) => {
     const selIdx = selectedRefmods.indexOf(item.file);
@@ -190,7 +220,9 @@ function renderRefModGrid() {
     const badge = selIdx >= 0 ? `<span class="refmod-slot-badge">${selIdx + 1}</span>` : '';
     const label = item.firstName || `Subject ${idx + 1}`;
     const qPos = queuedRefmodSlugs.indexOf(item.slug);
-    const genLabel = qPos === 0 ? '…' : (qPos > 0 ? `Q${qPos + 1}` : '✨');
+    const genLabel = qPos === 0 ? '…' : (qPos > 0 ? `Q${qPos + 1}` : (item.hasWalk ? '↻' : '+'));
+    // Preview headshot/walk were rendered by the model → mark with a small purple AI tag.
+    const aiTag = item.hasWalk ? '<span class="zd-tag zd-tag-ai refmod-ai-tag" title="Preview generated by AI">AI</span>' : '';
     const avatarHtml = item.headshotUrl
       ? `<img class="refmod-headshot" src="${esc(item.headshotUrl)}" alt="${esc(label)}" loading="lazy">`
       : `<span class="refmod-monogram">${esc(label.slice(0, 2).toUpperCase())}</span>`;
@@ -207,8 +239,8 @@ function renderRefModGrid() {
       <button type="button" class="refmod-mini-btn" data-cat-refmod="${esc(item.slug)}" title="Change category (current: ${esc(item.category || 'Characters')})">🏷️</button>
       <button type="button" class="refmod-mini-btn del" data-del-refmod="${esc(item.slug)}" title="Delete ${esc(label)} from Zaude RefMod library">✕</button>
     </span>`;
-    return `<div class="refmod-tile${selCls}${item.hasWalk ? ' has-walk' : ''}" data-refmod-tile="${esc(item.file)}" title="${esc(item.name || item.file)} [${esc(item.folder || 'General')} · ${esc(item.category || 'Characters')}]${item.hasWalk ? ' · Hover to preview walk' : ' · Click ✨ to generate headshot & walk'}">
-      ${avatarHtml}${walkHtml}${badge}${manageBtns}${genBtn}
+    return `<div class="refmod-tile${selCls}${item.hasWalk ? ' has-walk' : ''}" data-refmod-tile="${esc(item.file)}" title="${esc(item.name || item.file)} [${esc(item.folder || 'General')} · ${esc(item.category || 'Characters')}]${item.hasWalk ? ' · Hover to preview walk' : ' · Click + to generate headshot & walk'}">
+      ${avatarHtml}${walkHtml}${badge}${aiTag}${manageBtns}${genBtn}
       <span class="refmod-name">${esc(label)}</span>
     </div>`;
   }).join('');
@@ -416,9 +448,18 @@ function applyModeVisibility() {
   const isLocal = currentBackend === 'local';
   const tabs = $('ai-mode-tabs');
   if (tabs) tabs.hidden = isLocal;
-  $('ai-mode-tabs').querySelectorAll('button').forEach((btn) => {
-    btn.classList.toggle('on', btn.dataset.aiMode === currentMode);
+  document.querySelectorAll('#t2v-dialog [data-ai-mode]').forEach((btn) => {
+    const on = btn.dataset.aiMode === currentMode;
+    btn.classList.toggle('on', on);
+    if (btn.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', String(on));
   });
+  const more = $('ai-more-modes');
+  if (more && more.querySelector(`[data-ai-mode="${currentMode}"]`)) more.open = true;
+  const power = $('ai-power');
+  if (power && (currentMode === 'testing' || currentMode === 'combat')) {
+    power.open = true;
+    requestAnimationFrame(() => $('ai-power-modes')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
   form.querySelectorAll('[data-modes]').forEach((el) => {
     const allowed = el.dataset.modes.split(',');
     el.hidden = !allowed.includes(currentMode);
@@ -812,6 +853,7 @@ async function runDoctor() {
 
 async function open() {
   $('t2v-dialog').hidden = false;
+  checkTranklenaConnection();
   setStatus('');
   try {
     const settings = await api.getSettings();
@@ -824,6 +866,39 @@ async function open() {
   if (!refmodEntries.length && !cachedOptions.models.length) {
     loadOptionsAndRefMods();
   }
+}
+
+let connectionCheckInFlight = false;
+function setConnPill(state, text) {
+  const pill = $('ai-conn-pill');
+  const label = $('ai-conn-pill-text');
+  if (pill) { pill.dataset.state = state; pill.title = `${text} — click for connection details`; }
+  if (label) label.textContent = text;
+}
+async function checkTranklenaConnection() {
+  const status = $('tranklena-connection-status');
+  const retry = $('tranklena-connection-retry');
+  if (!status || !retry || connectionCheckInFlight) return;
+  if (!api.tranklenaCheck) { setConnPill('offline', 'Not connected'); status.textContent = 'Connection check unavailable; restart the desktop app to load the update.'; return; }
+  connectionCheckInFlight = true;
+  retry.disabled = true;
+  setConnPill('connecting', 'Connecting');
+  status.textContent = 'Checking Tranklena connection…';
+  try {
+    const result = await api.tranklenaCheck();
+    const checks = [['SSH', result.ssh], ['Local tunnel', result.tunnel], ['Remote broker', result.broker]];
+    const word = (c) => (c && c.ok === true ? 'OK' : c && c.ok === false ? 'Failed' : 'Not checked');
+    status.innerHTML = '<dl class="zd-conn-list">' + checks.map(([n, c]) => `<dt>${esc(n)}</dt><dd><b>${word(c)}</b>${c && c.detail ? ` · ${esc(c.detail)}` : ''}</dd>`).join('') + '</dl>'
+      + (result.notice ? `<p class="zd-conn-notice">${esc(result.notice)}</p>` : '');
+    const allOk = checks.every(([, c]) => c && c.ok === true);
+    const anyFail = checks.some(([, c]) => c && c.ok === false);
+    if (allOk) setConnPill('ready', 'Ready');
+    else if (anyFail) setConnPill('offline', 'Not connected');
+    else setConnPill('connecting', 'Connecting');
+  } catch (error) {
+    setConnPill('offline', 'Not connected');
+    status.textContent = `Connection check failed: ${error.message || error}. Retry or check the desktop app logs.`;
+  } finally { connectionCheckInFlight = false; retry.disabled = false; }
 }
 
 function close() {
@@ -995,6 +1070,21 @@ function init() {
   $('t2v-close').addEventListener('click', close);
   $('ai-refresh').addEventListener('click', loadOptionsAndRefMods);
   $('ai-doctor').addEventListener('click', runDoctor);
+  $('tranklena-connection-retry').addEventListener('click', checkTranklenaConnection);
+  $('ai-conn-pill')?.addEventListener('click', () => {
+    const det = $('ai-conn-details');
+    const pill = $('ai-conn-pill');
+    if (!det || !pill) return;
+    det.hidden = !det.hidden;
+    pill.setAttribute('aria-expanded', String(!det.hidden));
+  });
+  document.addEventListener('click', (e) => {
+    const det = $('ai-conn-details');
+    if (det && !det.hidden && !e.target.closest('#tranklena-connection')) {
+      det.hidden = true;
+      $('ai-conn-pill')?.setAttribute('aria-expanded', 'false');
+    }
+  });
   $('ai-log-clear').addEventListener('click', () => {
     logLines.length = 0;
     $('ai-debug-log').textContent = '';
@@ -1003,9 +1093,9 @@ function init() {
     navigator.clipboard?.writeText(logLines.join('\n')).then(() => setStatus('Copied debug log to clipboard.')).catch(() => {});
   });
 
-  $('ai-mode-tabs').addEventListener('click', (e) => {
+  $('t2v-dialog').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-ai-mode]');
-    if (!btn) return;
+    if (!btn || !btn.closest('#ai-mode-tabs, #ai-power-modes')) return;
     currentMode = btn.dataset.aiMode;
     applyModeVisibility();
   });
@@ -1497,11 +1587,12 @@ function init() {
       slot.classList.remove('drag-over');
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (!file) return;
-      const filePath = file.path || file.name;
+      const realPath = (window.zaudeProject && window.zaudeProject.pathForFile && window.zaudeProject.pathForFile(file)) || file.path || '';
+      const filePath = realPath || file.name;
       const kind = slot.dataset.pickFile || 'image';
       const targetName = slot.dataset.pickTarget || kind;
       const isVideo = kind === 'video' || /\.(mp4|mov|webm|mkv)$/i.test(filePath);
-      const url = file.path ? `file://${file.path}` : URL.createObjectURL(file);
+      const url = realPath ? `file://${realPath}` : URL.createObjectURL(file);
       updateSquarePreview(targetName, filePath, url, isVideo);
       updateCommandPreview();
       setStatus(`Dropped "${file.name}" into ${targetName}.`);
@@ -1586,8 +1677,9 @@ function init() {
   }
 
   // Live Modal usage & billing pill in the top bar + 1-click Stop All kill-switch
-  async function refreshModalUsage() {
+  async function refreshModalUsage(ev) {
     if (!modalApi || !modalApi.usage) return;
+    if (!ev && document.hidden) return; // background poll: skip while the window is not visible
     const grp = $('modal-usage-group');
     const txt = $('modal-usage-text');
     const dot = $('modal-usage-dot');
@@ -1870,7 +1962,13 @@ function init() {
     };
   }
 
-  function renderScriptShots(parsed, fileName = '') {
+  let flowParsedSource = null;
+  let adaptiveActive = false;
+  function renderScriptShots(parsed, fileName = '', source = null) {
+    adaptiveActive = !!parsed?.adaptiveStory;
+    flowParsedSource = parsed?.ok ? source : null;
+    const flowRoot = $('ai-script-flow-workspace');
+    if (flowRoot) { flowRoot.hidden = true; flowRoot.replaceChildren(); }
     const bar = $('ai-script-bar');
     const sumEl = $('ai-script-summary');
     const listEl = $('ai-script-list');
@@ -1912,7 +2010,7 @@ function init() {
           </div>
           <div class="ai-script-card-btns">
             <button type="button" data-script-load="${idx}" ${s.dialogueCheck ? 'disabled title="Edit this shot in the script to preserve dialogue checks"' : 'title="Load this shot into AI Studio to tweak before rendering"'}>Load</button>
-            <button type="button" class="primary" data-script-run="${idx}" title="Queue just this shot">▶ Run</button>
+            <button type="button" class="primary" data-script-run="${idx}" ${adaptiveActive && s.refmodMode === 'continue' ? 'disabled title="Queue with preceding shots"' : 'title="Queue just this shot"'}>▶ Run</button>
           </div>
         </div>
       `;
@@ -2019,13 +2117,83 @@ function init() {
     });
   }
 
+  const storyInput = $('ai-story-json');
+  const preview = $('ai-story-preview');
+  const apply = $('ai-story-apply');
+  const result = $('ai-story-result');
+  if (storyInput && preview && apply && result) {
+    let reviewed = null;
+    function invalidate(message) {
+      reviewed = null;
+      apply.disabled = true;
+      result.textContent = message;
+    }
+    storyInput.addEventListener('input', () => invalidate('Preview the edited story before applying.'));
+    preview.addEventListener('click', async () => {
+      const source = storyInput.value;
+      invalidate('Checking calibration…');
+      preview.disabled = true;
+      try {
+        const story = JSON.parse(source);
+        story.adaptiveResolution = { ...story.adaptiveResolution, enabled:true };
+        const response = await api.previewAdaptiveStory(story);
+        if (source !== storyInput.value) return;
+        if (!response.ok) throw Error([response.error, ...(response.validation?.errors || []).map(e => e.message)].join(' '));
+        const shots = story.scenes.flatMap(scene => scene.shots);
+        const rows = response.resolutionPlan;
+        const editStory = () => {
+          storyInput.value = JSON.stringify(story, null, 2);
+          invalidate('Updated JSON. Preview again to check group changes.');
+        };
+        result.replaceChildren();
+        rows.forEach((row,i) => {
+          if (!row.continuing) {
+            const label = document.createElement('label');
+            label.textContent = `Group ${row.group} · ${row.resolution}p ${row.resolution < row.required ? '(below planned minimum)' : ''} `;
+            const select = document.createElement('select');
+            select.add(new Option('Automatic', ''));
+            for (const n of [320,480,640,720]) select.add(new Option(`${n}p override`, String(n)));
+            select.value = row.overridden ? String(row.resolution) : '';
+            select.addEventListener('change', () => {
+              rows.forEach((r,j) => { if (r.group === row.group) delete shots[j].resolutionOverride; });
+              if (select.value) shots[i].resolutionOverride = Number(select.value);
+              editStory();
+            });
+            label.append(select);
+            result.append(label);
+          }
+          const line = document.createElement('p');
+          line.textContent = `Shot ${i+1}: ${row.kind} ${row.recommendation ? `${row.target === row.recommendation ? '' : row.target + 'p → '}${row.recommendation}p` : ''} · ${row.reason} ${row.advice.join(' ')}`;
+          if (shots[i].continuityMode === 'continue_latent') {
+            const reset = document.createElement('button');
+            reset.type = 'button';
+            reset.textContent = row.continuing ? 'Restart here' : 'Restore continuation';
+            reset.addEventListener('click', () => { shots[i].resetLatent = row.continuing; editStory(); });
+            line.append(' ',reset);
+          }
+          result.append(line);
+        });
+        reviewed = {source,response};
+        apply.disabled = false;
+      } catch (error) { invalidate(error.message); }
+      finally { preview.disabled = false; }
+    });
+    apply.addEventListener('click', () => {
+      if (!reviewed || reviewed.source !== storyInput.value) return;
+      const {markdown,parsedScript} = reviewed.response;
+      $('ai-script-text').value = markdown;
+      renderScriptShots(parsedScript, 'Adaptive Story', markdown);
+      setStatus('Plan loaded. Check the H3 engine and queue consecutive shots together.');
+    });
+  }
+
   const uploadBtn = $('ai-script-upload');
   if (uploadBtn && api.pickScript) {
     uploadBtn.addEventListener('click', async () => {
       const res = await api.pickScript();
       if (!res || res.canceled) return;
       if ($('ai-script-text') && res.rawText) $('ai-script-text').value = res.rawText;
-      renderScriptShots(res, res.fileName || '');
+      renderScriptShots(res, res.fileName || '', res.rawText ?? null);
       if (res.ok) setStatus(`Imported ${res.shots.length} shot(s) from ${res.fileName}.`);
       else setStatus(res.error || 'Could not parse script file.', true);
     });
@@ -2036,7 +2204,7 @@ function init() {
     parseBtn.addEventListener('click', async () => {
       const raw = String(($('ai-script-text') && $('ai-script-text').value) || '');
       const res = await api.parseScript(raw);
-      renderScriptShots(res);
+      renderScriptShots(res, '', raw);
       if (res.ok) setStatus(`Parsed ${res.shots.length} shot(s) from pasted script.`);
       else setStatus(res.error || 'Could not parse script.', true);
     });
@@ -2066,13 +2234,47 @@ function init() {
       const text = await file.text();
       if ($('ai-script-text')) $('ai-script-text').value = text;
       const res = await api.parseScript(text);
-      renderScriptShots(res, file.name);
+      renderScriptShots(res, file.name, text);
       if (res.ok) setStatus(`Dropped ${file.name} — parsed ${res.shots.length} shot(s).`);
       else setStatus(res.error || 'Could not parse dropped file.', true);
     });
   }
 
+  function canQueuePlan(requests) {
+    if (!adaptiveActive) return true;
+    if ($('ai-script-text').value !== flowParsedSource) {
+      setStatus('Script changed. Review and apply the plan again.', true);
+      return false;
+    }
+    if (requests.some(r => !['remote','tranklena'].includes(r.backend))) {
+      setStatus('Adaptive Story requires the calibrated Tranklena H3 engine.', true);
+      return false;
+    }
+    return true;
+  }
   const scriptListEl = $('ai-script-list');
+  $('ai-script-flow')?.addEventListener('click', () => {
+    const root = $('ai-script-flow-workspace');
+    if (!root) return;
+    root.replaceChildren();
+    root.hidden = false;
+    if (flowParsedSource === null || $('ai-script-text')?.value !== flowParsedSource) {
+      root.textContent = 'Script changed or source unavailable. Parse the current script again before using Flow.';
+      return;
+    }
+    const checked = Array.from(document.querySelectorAll('#ai-script-list .ai-script-cb:checked'));
+    const shot = checked.length === 1 ? parsedScriptShots[Number(checked[0].dataset.scriptCb)] : null;
+    if (!shot) { root.textContent = 'Check exactly one shot for the manual Flow handoff.'; return; }
+    createFlowWorkspace({ root, story: flowParsedSource, shot, exportBundle: downloadFlowBundle });
+  });
+  $('ai-script-text')?.addEventListener('input', () => {
+    const root = $('ai-script-flow-workspace');
+    if (root) { root.hidden = true; root.replaceChildren(); }
+  });
+  scriptListEl?.addEventListener('change', () => {
+    const root = $('ai-script-flow-workspace');
+    if (root) { root.hidden = true; root.replaceChildren(); }
+  });
   if (scriptListEl) {
     scriptListEl.addEventListener('click', async (e) => {
       const loadBtn = e.target.closest('[data-script-load]');
@@ -2085,6 +2287,7 @@ function init() {
         const shot = parsedScriptShots[Number(runBtn.dataset.scriptRun)];
         if (!shot) return;
         const req = buildRequestForScriptShot(shot);
+        if (!canQueuePlan([req]) || (adaptiveActive && req.refmodMode === 'continue')) return;
         const r = await api.mannimmateStart(req);
         if (r && r.ok) setStatus(`Queued Shot ${shot.shotNumber} on ${req.backend}!`);
         else setStatus((r && r.error) || 'Failed to queue shot.', true);
@@ -2099,10 +2302,12 @@ function init() {
         .map((cb) => Number(cb.dataset.scriptCb))
         .filter((idx) => parsedScriptShots[idx]);
       if (!checked.length) return setStatus('Check at least one shot to queue.', true);
+      const requests = checked.map(idx => buildRequestForScriptShot(parsedScriptShots[idx]));
+      if (!canQueuePlan(requests)) return;
       let queued = 0;
       let previous = null;
-      for (const idx of checked) {
-        const req = buildRequestForScriptShot(parsedScriptShots[idx]);
+      for (const [pos,idx] of checked.entries()) {
+        const req = requests[pos];
         if (req.refmodMode === 'continue') {
           if (previous?.idx !== idx - 1) {
             appendLog('ERR', `Shot ${req.shotNumber}: queue its preceding shot before continuing.`);

@@ -373,7 +373,7 @@ function initPromptAdvancerUi() {
       if (opening) {
         dbPanel.hidden = true;
         renderShotLibrary();
-        setStatus('Pick a proven shot below (auto-casts your selected RefMod) or click ✨ Advance Prompt to customize.');
+        setStatus('Pick a proven shot below (auto-casts your selected RefMod) or click Advance Prompt to customize.');
       }
       return;
     }

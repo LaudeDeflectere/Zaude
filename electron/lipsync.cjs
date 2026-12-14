@@ -119,12 +119,12 @@ function buildLatentSyncGraph({
       inputs: {
         video: videoName,
         force_rate: fps,
-        force_size: 'Disabled',
         custom_width: 0,
         custom_height: 0,
         frame_load_cap: 0,
         skip_first_frames: 0,
         select_every_nth: 1,
+        format: 'None',
       },
     },
     '2': {
@@ -159,17 +159,24 @@ function buildLatentSyncGraph({
         preresize_mode: 'ensure minimum resolution',
         preresize_min_width: 512,
         preresize_min_height: 512,
+        preresize_max_width: 16384,
+        preresize_max_height: 16384,
         mask_fill_holes: true,
         mask_expand_pixels: 24,
         mask_invert: false,
         mask_blend_pixels: 24,
         mask_hipass_filter: 0.1,
         extend_for_outpainting: false,
+        extend_up_factor: 1.0,
+        extend_down_factor: 1.0,
+        extend_left_factor: 1.0,
+        extend_right_factor: 1.0,
         context_from_mask_extend_factor: 1.25,
         output_resize_to_target_size: true,
         output_target_width: 512,
         output_target_height: 512,
         output_padding: '32',
+        device_mode: 'gpu (much faster)',
       },
     };
     graph['3'] = {
@@ -201,6 +208,7 @@ function buildLatentSyncGraph({
         pix_fmt: 'yuv420p',
         crf: 18,
         save_metadata: true,
+        trim_to_audio: false,
         pingpong: false,
         save_output: true,
       },
@@ -230,6 +238,7 @@ function buildLatentSyncGraph({
       pix_fmt: 'yuv420p',
       crf: 18,
       save_metadata: true,
+      trim_to_audio: false,
       pingpong: false,
       save_output: true,
     },
@@ -312,7 +321,13 @@ function runLipSyncJob({
 
     if (cancelled) return { ok: false, cancelled: true, error: 'Cancelled' };
 
-    // 3. Upload video & audio + submit LatentSync graph
+    // 3. Probe source video dimensions + Upload video & audio + submit LatentSync graph
+    const dims = await new Promise((resolve) => {
+      execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', uploadVideoPath], { windowsHide: true }, (err, stdout) => {
+        const m = String(stdout || '').trim().match(/^(\d+)x(\d+)$/);
+        resolve(m ? { w: Number(m[1]), h: Number(m[2]) } : { w: 1080, h: 1920 });
+      });
+    });
     onEvent({ type: 'status', message: `Uploading plate & dialogue audio to Tranklena (${detected.engine})…` });
     const videoName = await uploadToComfy(base, uploadVideoPath);
     const audioName = await uploadToComfy(base, audioPath);
@@ -324,6 +339,8 @@ function runLipSyncJob({
       nodeClass: detected.nodeClass,
       fps: 25,
       speakerBbox,
+      videoWidth: dims.w,
+      videoHeight: dims.h,
       useCropAndStitch: Boolean(useCropAndStitch && speakerBbox && detected.hasCropAndStitch),
       filenamePrefix: `zaude_ls_${Date.now()}`,
     });
@@ -333,7 +350,7 @@ function runLipSyncJob({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ prompt: graph, client_id: clientId }),
     });
-    if (!sub.ok) return { ok: false, error: `ComfyUI rejected Lip-Sync graph (${sub.status})` };
+    if (!sub.ok) return { ok: false, error: `ComfyUI rejected Lip-Sync graph (${sub.status}): ${(await sub.text()).slice(0, 300)}` };
     const subData = await sub.json();
     promptId = subData.prompt_id;
 

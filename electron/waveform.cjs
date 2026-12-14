@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 
 const DEFAULT_BUCKETS = 256;
 const SAMPLE_RATE = 2000; // 2 kHz mono s16le = 4 KB/s (fast decode, tiny memory footprint)
-const MAX_CACHE_ENTRIES = 60;
+const MAX_CACHE_ENTRIES = 400; // ~2 KB each; must exceed a long project's distinct audio files
 const MAX_BYTES = 4 * 1024 * 1024; // cap at 4 MB (~17 min at 2 kHz mono)
 
 // Pure PCM analyzer: converts 16-bit signed little-endian mono PCM into normalized peak & spectral arrays.

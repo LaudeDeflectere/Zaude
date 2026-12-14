@@ -315,10 +315,12 @@ function runEsrganUpscale({
           return { ok: false, error: `ComfyUI upscale error: ${JSON.stringify(item.status.messages || '').slice(0, 260)}` };
         }
         if (item.outputs) {
-          for (const nodeOut of Object.values(item.outputs)) {
-            const list = nodeOut.videos || nodeOut.gifs || nodeOut.images;
-            if (Array.isArray(list) && list.length) {
-              fileEntry = list[0];
+          const orderedOuts = item.outputs['6'] ? [item.outputs['6'], ...Object.values(item.outputs)] : Object.values(item.outputs);
+          for (const nodeOut of orderedOuts) {
+            const list = nodeOut && (nodeOut.videos || nodeOut.gifs || nodeOut.images);
+            const outItem = Array.isArray(list) ? list.find((e) => e && e.type !== 'input') : null;
+            if (outItem) {
+              fileEntry = outItem;
               break;
             }
           }
@@ -445,9 +447,11 @@ function runSeedVR2Upscale({
           return { ok: false, error: `ComfyUI SeedVR2 error: ${JSON.stringify(item.status.messages || '').slice(0, 260)}` };
         }
         if (item.outputs) {
-          for (const nodeOut of Object.values(item.outputs)) {
-            const list = nodeOut.videos || nodeOut.gifs || nodeOut.images;
-            if (Array.isArray(list) && list.length) { fileEntry = list[0]; break; }
+          const orderedOuts = item.outputs['7'] ? [item.outputs['7'], ...Object.values(item.outputs)] : Object.values(item.outputs);
+          for (const nodeOut of orderedOuts) {
+            const list = nodeOut && (nodeOut.videos || nodeOut.gifs || nodeOut.images);
+            const outItem = Array.isArray(list) ? list.find((e) => e && e.type !== 'input') : null;
+            if (outItem) { fileEntry = outItem; break; }
           }
           if (fileEntry) break;
         }

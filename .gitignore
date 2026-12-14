@@ -1,5 +1,8 @@
 node_modules/
 dist/
+.venv-music/
+__pycache__/
+*.pyc
 
 # Generated RefMod preview media (folders and README stay tracked)
 refmods/*/*.mp4

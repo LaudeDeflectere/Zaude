@@ -120,12 +120,43 @@ function estimateModalCost({ tier = 'balanced', resolution, seconds, steps } = {
   };
 }
 
+// Runs a CLI WITHOUT blocking the Electron main thread. A spawnSync here froze the whole UI for
+// 3-19 s every 30 s (usage poll), long enough for the compositor's "not responding" dialog.
+// Resolves to trimmed stdout on exit code 0, otherwise ''. Never rejects.
 function safeRun(cmd, args, timeoutMs = 4000) {
-  try {
-    const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true });
-    if (r.status === 0) return String(r.stdout || '').trim();
-  } catch { /* ignore */ }
-  return '';
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(cmd, args, { windowsHide: true });
+    } catch {
+      resolve('');
+      return;
+    }
+    let out = '';
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch { /* ignore */ }
+      finish('');
+    }, timeoutMs);
+    child.stdout.on('data', (d) => { if (out.length < 4 * 1024 * 1024) out += d; });
+    child.on('error', () => finish(''));
+    child.on('close', (code) => finish(code === 0 ? String(out).trim() : ''));
+  });
+}
+
+// The CLI's presence rarely changes; re-probe at most every 10 minutes.
+let cliProbe = { at: 0, ok: false };
+async function modalCliInstalled() {
+  if (Date.now() - cliProbe.at < 10 * 60 * 1000) return cliProbe.ok;
+  const ok = Boolean(await safeRun('modal', ['--version'], 3000));
+  cliProbe = { at: Date.now(), ok };
+  return ok;
 }
 
 // Fast deterministic Modal GPU & final-pass settings recommendation (always instant fallback).
@@ -281,7 +312,7 @@ function askAiForModalPlan({ request = {}, provider = 'auto' } = {}) {
 }
 
 async function checkModalStatus({ endpointUrl = '' } = {}) {
-  const cliInstalled = Boolean(safeRun('modal', ['--version']));
+  const cliInstalled = await modalCliInstalled();
   const tokenFile = path.join(os.homedir(), '.modal.toml');
   const authenticated = fs.existsSync(tokenFile) || Boolean(process.env.MODAL_TOKEN_ID);
   const cleanUrl = String(endpointUrl || '').trim().replace(/\/+$/, '');
@@ -289,7 +320,7 @@ async function checkModalStatus({ endpointUrl = '' } = {}) {
   // IMPORTANT: Never send an HTTP fetch to `cleanUrl` during status checks!
   // On Modal serverless, ANY HTTP request cold-boots a GPU container and starts billing.
   // Instead, inspect running containers via the zero-cost Modal control plane CLI.
-  const usage = cliInstalled && authenticated ? getModalUsage() : { activeContainers: 0 };
+  const usage = cliInstalled && authenticated ? await getModalUsage() : { activeContainers: 0 };
   const reachable = Boolean(cleanUrl && usage.activeContainers > 0);
 
   return {
@@ -776,15 +807,29 @@ function runModalVideo({
 }
 
 // Reads live Modal workspace billing usage and running GPU containers via the `modal` CLI.
-function getModalUsage() {
-  const cliInstalled = Boolean(safeRun('modal', ['--version'], 3000));
+// Async + coalesced: concurrent callers share one in-flight probe, and a result younger than
+// USAGE_TTL_MS is reused (pass { fresh: true } after a stop/deploy to force a re-read).
+const USAGE_TTL_MS = 20 * 1000;
+let usageCache = null;
+let usageInFlight = null;
+function getModalUsage({ fresh = false } = {}) {
+  if (!fresh && usageCache && Date.now() - usageCache.at < USAGE_TTL_MS) return Promise.resolve(usageCache.value);
+  if (usageInFlight) return usageInFlight;
+  usageInFlight = readModalUsage()
+    .then((value) => { usageCache = { at: Date.now(), value }; return value; })
+    .finally(() => { usageInFlight = null; });
+  return usageInFlight;
+}
+
+async function readModalUsage() {
+  const cliInstalled = await modalCliInstalled();
   if (!cliInstalled) {
     return { ok: false, cliInstalled: false, activeContainers: 0, containers: [], meteredUsd: 0, billedUsd: 0, creditsUsd: 0 };
   }
 
   let containers = [];
   try {
-    const raw = safeRun('modal', ['container', 'list', '--json'], 8000);
+    const raw = await safeRun('modal', ['container', 'list', '--json'], 8000);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) containers = parsed;
@@ -796,7 +841,7 @@ function getModalUsage() {
   let creditsUsd = 0;
   let billingOk = false;
   try {
-    const raw = safeRun('modal', ['billing', 'summary', '--json'], 8000);
+    const raw = await safeRun('modal', ['billing', 'summary', '--json'], 8000);
     if (raw) {
       const b = JSON.parse(raw);
       meteredUsd = Number(b.metered_cost) || 0;
@@ -833,7 +878,7 @@ async function stopAllModal({ endpointUrl = '', token = '' } = {}) {
 
   // 1. Check active containers FIRST via zero-cost control plane.
   // Never hit the HTTP endpoint if 0 containers are running (otherwise Modal would wake one up!).
-  const usage = getModalUsage();
+  const usage = await getModalUsage({ fresh: true });
   const active = Array.isArray(usage.containers) ? usage.containers : [];
 
   // 2. Interrupt & clear ComfyUI queue ONLY if a container is actually running
@@ -854,12 +899,27 @@ async function stopAllModal({ endpointUrl = '', token = '' } = {}) {
   }
 
   // 3. Terminate all active Modal containers
-  for (const c of active) {
-    if (!c.id) continue;
-    const r = spawnSync('modal', ['container', 'stop', '-y', c.id], { encoding: 'utf8', timeout: 15000, windowsHide: true });
-    if (r.status === 0) stopped.push(c.id);
-    else errors.push(`${c.id}: ${(r.stderr || r.stdout || 'failed').trim().slice(0, 120)}`);
-  }
+  await Promise.all(active.filter((c) => c.id).map((c) => new Promise((resolve) => {
+    let err = '';
+    let child;
+    try {
+      child = spawn('modal', ['container', 'stop', '-y', c.id], { windowsHide: true });
+    } catch (e) {
+      errors.push(`${c.id}: ${e.message}`);
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } }, 15000);
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', (e) => { err = e.message; });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code === 0) stopped.push(c.id);
+      else errors.push(`${c.id}: ${(err || 'failed').trim().slice(0, 120)}`);
+      resolve();
+    });
+  })));
+  usageCache = null;
 
   return {
     ok: errors.length === 0,

@@ -30,6 +30,37 @@ function sanitizeAssetName(name, fallback) {
   return base || 'media.bin';
 }
 
+// Media players and the media server pick the decoder from the file extension, so an asset must
+// keep one. Older archives named assets after the clip label ("E1 shot 01"); recover the
+// extension from the file's magic bytes when the stored name has none.
+const KNOWN_EXT = /\.(mp4|m4v|mov|webm|mkv|avi|wav|mp3|m4a|aac|flac|ogg|oga|opus|png|jpe?g|webp|gif)$/i;
+function sniffExtension(head) {
+  if (!head || head.length < 12) return '';
+  const s = (a, b) => head.toString('latin1', a, b);
+  if (s(4, 8) === 'ftyp') return /qt {2}/.test(s(8, 12)) ? '.mov' : (/M4A /.test(s(8, 12)) ? '.m4a' : '.mp4');
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WAVE') return '.wav';
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'AVI ') return '.avi';
+  if (s(0, 4) === 'fLaC') return '.flac';
+  if (s(0, 4) === 'OggS') return '.ogg';
+  if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return '.webm';
+  if (s(0, 3) === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0)) return '.mp3';
+  if (head[0] === 0x89 && s(1, 4) === 'PNG') return '.png';
+  if (head[0] === 0xff && head[1] === 0xd8) return '.jpg';
+  if (s(0, 4) === 'RIFF' && s(8, 12) === 'WEBP') return '.webp';
+  return '';
+}
+
+function readHead(filePath, start, len = 16) {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(len);
+    const n = fs.readSync(fd, buf, 0, len, start);
+    return buf.subarray(0, n);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 // Collects all unique existing media files referenced by clips and bin media,
 // and returns { assets, pathToAssetId }.
 function collectAssets(clips, media) {
@@ -50,9 +81,11 @@ function collectAssets(clips, media) {
     if (!stat.isFile()) return;
     const id = `m${idx++}`;
     pathToAssetId.set(resolved, id);
+    // Name the asset after the real file (keeps its extension); clip labels are display text.
+    const label = name && KNOWN_EXT.test(String(name)) ? name : path.basename(resolved);
     assets.push({
       id,
-      name: sanitizeAssetName(name || path.basename(resolved), `${id}.bin`),
+      name: sanitizeAssetName(label, `${id}.bin`),
       sourcePath: resolved,
       size: stat.size,
     });
@@ -68,7 +101,7 @@ function collectAssets(clips, media) {
 }
 
 // Writes a self-contained .zd archive atomically via streaming.
-async function writeZdFile(outPath, projectData) {
+async function writeZdFile(outPath, projectData, onProgress = null) {
   const resolvedOut = path.resolve(outPath);
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
 
@@ -98,6 +131,7 @@ async function writeZdFile(outPath, projectData) {
       resolution: projectData.resolution || '1920 × 1080',
       clips: clips.map((c) => (c && c.path ? { ...c, path: mapPath(c.path) } : { ...c })),
       media: media.map((m) => (m && m.path ? { ...m, path: mapPath(m.path) } : { ...m })),
+      ...(projectData.set3d ? { set3d: projectData.set3d } : {}),
     },
     assets: manifestAssets,
   };
@@ -117,10 +151,13 @@ async function writeZdFile(outPath, projectData) {
       ws.write(manifestBuf, (err) => (err ? reject(err) : resolve()));
     });
 
-    for (const a of assets) {
+    let written = 0;
+    for (const [i, a] of assets.entries()) {
       if (a.size > 0) {
         await streamCopyRange(a.sourcePath, 0, a.size - 1, ws);
       }
+      written += a.size;
+      if (onProgress) onProgress({ phase: 'save', done: i + 1, total: assets.length, bytes: written, totalBytes: offset });
     }
 
     await new Promise((resolve, reject) => {
@@ -171,7 +208,7 @@ function readZdManifest(zdPath) {
 
 // Opens a .zd archive, streams embedded media files into extractRoot/<sessionHash>/,
 // and returns the hydrated project + media with real local file paths.
-async function readZdFile(zdPath, extractRoot) {
+async function readZdFile(zdPath, extractRoot, onProgress = null) {
   try {
     const resolvedZd = path.resolve(zdPath);
     const { manifest, payloadStart, fileSize } = readZdManifest(resolvedZd);
@@ -181,13 +218,17 @@ async function readZdFile(zdPath, extractRoot) {
     fs.mkdirSync(sessionDir, { recursive: true });
 
     const idToPath = new Map();
-    for (const a of manifest.assets) {
+    const totalBytes = manifest.assets.reduce((s, a) => s + Math.max(0, a.size), 0);
+    let doneBytes = 0;
+    let lastReport = 0;
+    for (const [i, a] of manifest.assets.entries()) {
       const start = payloadStart + a.offset;
       const end = start + a.size - 1;
       if (a.size < 0 || start + a.size > fileSize) {
         throw new Error(`Embedded media "${a.name}" is truncated or corrupted.`);
       }
-      const safeName = `${a.id}-${sanitizeAssetName(a.name, `${a.id}.bin`)}`;
+      let safeName = `${a.id}-${sanitizeAssetName(a.name, `${a.id}.bin`)}`;
+      if (!KNOWN_EXT.test(safeName) && a.size > 0) safeName += sniffExtension(readHead(resolvedZd, start));
       const destPath = path.join(sessionDir, safeName);
       // Reuse already-extracted file if exact size matches
       let needsExtract = true;
@@ -208,6 +249,12 @@ async function readZdFile(zdPath, extractRoot) {
         }
       }
       idToPath.set(`zd://${a.id}`, destPath);
+      doneBytes += Math.max(0, a.size);
+      const now = Date.now();
+      if (onProgress && (now - lastReport > 100 || i === manifest.assets.length - 1)) {
+        lastReport = now;
+        onProgress({ phase: 'open', done: i + 1, total: manifest.assets.length, bytes: doneBytes, totalBytes });
+      }
     }
 
     const unmapPath = (p) => (typeof p === 'string' && idToPath.has(p) ? idToPath.get(p) : p);
@@ -225,6 +272,7 @@ async function readZdFile(zdPath, extractRoot) {
         resolution: proj.resolution || '1920 × 1080',
         clips,
         media,
+        ...(proj.set3d ? { set3d: proj.set3d } : {}),
       },
       assetCount: manifest.assets.length,
     };

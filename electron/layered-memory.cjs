@@ -8,6 +8,7 @@ const path = require('node:path');
 const shotMemory = require('./shot-memory.cjs');
 const combatMemory = require('./combat-memory.cjs');
 const storyArchitect = require('./story-architect.cjs');
+const crystallizedMemory = require('./crystallized-memory.cjs');
 
 const DEFAULT_APP_ROOT = path.join(__dirname, '..');
 
@@ -95,10 +96,19 @@ function getMemoryIndex({ appRoot = DEFAULT_APP_ROOT, combatFile } = {}) {
     goldenRules: [
       'Load ONLY on-camera character RefMods per shot (omit off-screen characters so they never randomly appear).',
       'Lock every scene to one location & lightingPreset so night exteriors stay dark and workplaces stay office-lit.',
-      'Give every dialogue shot >= 0.45s headroom after the last word (words / 2.6 + 0.45 <= durationSec).',
-      'Reuse saved latents from previous shots/stories (continue_latent) for seamless shot-to-shot continuity.',
-      'Submit renders to Zaude GPU Spooler (zaude_queue_story / zaude_generate_shot) — never manage GPU leases manually.',
+      'NEVER generate 12 fps — always 24 fps. For A/B dialogue, generate 1-second 24fps clips + lip-dubbing.',
+      'Use continue_latent whenever background stays the same; generate fresh when background changes, then chain latents.',
+      'Follow the Quality Snippet cadence: first 1m QUALITY -> 2-3m ECONOMY -> 1m QUALITY (repeat).',
+      'Track characters in 3D space via modifiers (zaude_modifiers) and run zaude_analyze_script before generating.',
     ],
+    crystallizedCoreRef: {
+      tool: 'zaude_crystallized_memory',
+      analyzeTool: 'zaude_analyze_script',
+      modifiersTool: 'zaude_modifiers',
+      never12Fps: true,
+      requiredFps: 24,
+      cadence: '1m QUALITY -> 2-3m ECONOMY -> 1m QUALITY',
+    },
     categories,
     hint: 'Call zaude_memory_category({ category }) to load ONLY the category you need, or zaude_goal_guide({ goal }) for a minimal step-by-step plan.',
   };
@@ -183,6 +193,7 @@ function getGoalGuide({ goal = '', characters = [] } = {}) {
     goal,
     characters,
     recommendedCategories: focusCategories,
+    crystallizedCore: crystallizedMemory.getCrystallizedCore({ appRoot: DEFAULT_APP_ROOT }),
     steps,
     gpuNote: 'Do NOT manage GPU leases manually. Zaude GPU Spooler queues jobs like a printer, waits for 10 min of GPU idle if busy, and automatically pauses/resumes if the user takes over the GPU.',
   };

@@ -74,11 +74,11 @@
     if (modal) return modal;
     modal = document.createElement('div');
     modal.id = 'quality-showcase-modal';
-    modal.className = 't2v-backdrop';
+    modal.className = 'modal studio-window';
     modal.hidden = true;
     modal.innerHTML = `
-      <div class="t2v-dialog qs-dialog" role="dialog" aria-modal="true" aria-label="Model & Parameter Quality Showcase">
-        <div class="t2v-head">
+      <div class="modal-card qs-dialog" role="dialog" aria-modal="true" aria-label="Model & Parameter Quality Showcase">
+        <div class="modal-head">
           <h2>📊 Model &amp; Settings Quality Showcase</h2>
           <div style="display:flex;gap:8px;align-items:center">
             <span class="muted" style="font-size:11px">Rendered on Tranklena RTX 3090 (\$0 cloud)</span>

@@ -29,7 +29,9 @@ export function timelineThumbStages(clip) {
 }
 
 const keyFor = (filePath, timeSec) => `${filePath}@${Math.round(Math.max(0, timeSec) * 4) / 4}`;
-const MAX_THUMB_CACHE = 100;
+// ~8 KB per 240x135 JPEG data URL -> ~8 MB at the cap. Must exceed the tile count of a long
+// timeline (an 11-min episode has ~150 shots), or every redraw evicts and re-decodes frames.
+const MAX_THUMB_CACHE = 1000;
 
 export function createThumbCache({ getMediaUrl, isPaused = () => false }) {
   const cache = new Map();    // key -> dataURL (string) or null (failed)

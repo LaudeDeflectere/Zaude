@@ -1,8 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/timeline.js';
+import { createActions, initialState } from '../src/actions.js';
 
 const clip = (over) => ({ id: 'x' + Math.random(), track: 'V1', name: 'a', start: 0, dur: 10, srcDur: 30, srcIn: 0, speed: 1, transition: 0, ...over });
+
+test('editor keeps at least five real redo steps after undoing edits', () => {
+  const state = initialState();
+  const originalVolume = state.clips[0].volume;
+  state.projectFolder = null;
+  const store = {
+    get: () => state,
+    set: (patch) => Object.assign(state, patch),
+  };
+  const actions = createActions(store, {});
+  for (let i = 1; i <= 7; i++) {
+    const next = state.clips.map((c, n) => n === 0 ? { ...c, volume: i / 10 } : c);
+    actions.commitClips(next, `edit ${i}`);
+  }
+  assert.equal(state.past.length, 7);
+  for (let i = 0; i < 7; i++) actions.undo();
+  assert.equal(state.clips[0].volume, originalVolume);
+  assert.equal(state.future.length, 7);
+  for (let i = 0; i < 5; i++) actions.redo();
+  assert.equal(state.clips[0].volume, 0.5);
+  assert.equal(state.future.length, 2);
+});
+
+test('history retains at least five recent snapshots and stays bounded', () => {
+  let history = [];
+  for (let i = 0; i < 30; i++) history = T.pushHistory(history, i);
+  assert.equal(history.length, T.HISTORY_LIMIT);
+  assert.ok(history.length >= 5);
+  assert.deepEqual(history.slice(-5), [25, 26, 27, 28, 29]);
+});
 
 test('splitAt splits straddling clips and keeps source offsets', () => {
   const out = T.splitAt([clip({ id: 'a', start: 0, dur: 10 })], 4);
@@ -15,6 +46,42 @@ test('splitAt splits straddling clips and keeps source offsets', () => {
 
 test('splitAt at a clip edge does nothing', () => {
   assert.equal(T.splitAt([clip({ start: 0, dur: 10 })], 10).length, 1);
+});
+
+test('locked clips cannot move, trim, split, or be removed by edits', () => {
+  const locked = clip({ id: 'locked', start: 5, dur: 4, locked: true });
+  const tail = clip({ id: 'tail', start: 12, dur: 2 });
+  assert.equal(T.moveClip([locked], 'locked', 1), null);
+  assert.equal(T.moveClips([locked, tail], ['locked', 'tail'], 1).find((c) => c.id === 'locked').start, 5);
+  const split = T.splitAt([locked], 7);
+  assert.equal(split.length, 1);
+  const protectedDelete = T.protectLocked([locked, tail], [tail]);
+  assert.equal(T.findClip(protectedDelete.clips, 'locked').start, 5);
+  assert.equal(protectedDelete.blocked.length, 1);
+});
+
+test('selectForward selects every unlocked clip at/right of anchor, and reports locked clips', () => {
+  const clips = [
+    clip({ id: 'before', track: 'V1', start: 0 }),
+    clip({ id: 'anchor', track: 'A1', start: 5 }),
+    clip({ id: 'other-track', track: 'V1', start: 6 }),
+    clip({ id: 'locked-tail', track: 'A1', start: 8, locked: true }),
+    clip({ id: 'after', track: 'A1', start: 10 }),
+  ];
+  assert.deepEqual(T.selectForward(clips, clips[1]).ids, ['anchor', 'other-track', 'after']);
+  assert.deepEqual(T.selectForward(clips, clips[1]).locked.map((c) => c.id), ['locked-tail']);
+  assert.deepEqual(T.selectForward(clips, clips[1], { sameTrack: true }).ids, ['anchor', 'after']);
+});
+
+test('toggleLock flips selected and linked detached audio together', () => {
+  const clips = [clip({ id: 'v', track: 'V1' }), clip({ id: 'a', track: 'A1', kind: 'audio', linkedTo: 'v' })];
+  let res = T.toggleLock(clips, ['v']);
+  assert.equal(res.lock, true);
+  assert.deepEqual(res.ids.sort(), ['a', 'v']);
+  assert.ok(res.clips.every((c) => c.locked));
+  res = T.toggleLock(res.clips, ['a']);
+  assert.equal(res.lock, false);
+  assert.ok(res.clips.every((c) => !c.locked));
 });
 
 test('rippleDelete removes the clip and closes the gap', () => {

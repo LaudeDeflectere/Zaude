@@ -20,11 +20,16 @@ function kindOf(name) {
 function parseProbe(json) {
   const streams = Array.isArray(json && json.streams) ? json.streams : [];
   const video = streams.find((s) => s.codec_type === 'video');
+  const audio = streams.find((s) => s.codec_type === 'audio');
   const duration = Number(json && json.format && json.format.duration);
+  const videoDuration = Number(video?.duration);
+  const audioDuration = Number(audio?.duration);
   return {
     duration: Number.isFinite(duration) && duration > 0 ? Math.round(duration * 1000) / 1000 : null,
+    ...(Number.isFinite(videoDuration) && videoDuration > 0 ? { videoDuration } : {}),
+    ...(Number.isFinite(audioDuration) && audioDuration > 0 ? { audioDuration } : {}),
     hasVideo: Boolean(video),
-    hasAudio: streams.some((s) => s.codec_type === 'audio'),
+    hasAudio: Boolean(audio),
     width: video ? Number(video.width) || null : null,
     height: video ? Number(video.height) || null : null,
   };

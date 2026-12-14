@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -88,11 +89,14 @@ test('roomAcoustics builds FFmpeg filters, wires into render.cjs, and generates 
   assert.match(builtIr.args[fcIrIdx + 1], /afir=dry=0:wet=1:irnorm=1:irgain=0\.8/);
   assert.match(builtIr.args[fcIrIdx + 1], /normalize=0/);
 
-  // Real FFmpeg Opus .ogg continuous room-tone bed generation
-  const outOgg = path.join(tmpDir, 'dim_bar_bed.ogg');
-  const gen = await ra.generateRoomToneBed({ presetId: 'dim-bar', durationSec: 2.5, outPath: outOgg });
-  assert.equal(gen.ok, true);
-  assert.ok(fs.existsSync(outOgg));
-  assert.ok(fs.statSync(outOgg).size > 1000);
+  // Real FFmpeg Opus .ogg continuous room-tone bed generation (skip if ffmpeg is unavailable in CI)
+  const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
+  if (hasFfmpeg) {
+    const outOgg = path.join(tmpDir, 'dim_bar_bed.ogg');
+    const gen = await ra.generateRoomToneBed({ presetId: 'dim-bar', durationSec: 2.5, outPath: outOgg });
+    assert.equal(gen.ok, true, gen.error || 'generateRoomToneBed failed');
+    assert.ok(fs.existsSync(outOgg));
+    assert.ok(fs.statSync(outOgg).size > 1000);
+  }
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

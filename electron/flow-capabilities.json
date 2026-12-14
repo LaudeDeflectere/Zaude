@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "provider": "Google Flow",
+  "reviewedAt": "2026-12-13",
+  "status": "advisory; confirm availability and price in Flow before generation",
+  "sources": [
+    "https://support.google.com/flow/answer/16353334",
+    "https://support.google.com/flow/answer/16935308",
+    "https://support.google.com/flow/answer/16935718",
+    "https://support.google.com/flow/answer/16352836",
+    "https://support.google.com/flow/answer/16526234"
+  ],
+  "models": {
+    "omni-flash-1.2": {
+      "generationResolutions": [360, 720],
+      "durationSeconds": {"minimum":3,"maximumUnsubscribed":10,"maximumSubscribed":15,"granularity":"not established"},
+      "modes": ["text", "frames", "ingredients", "video-edit"],
+      "startEndFrames": "supported in Frames mode; account and regional restrictions apply",
+      "videoReference": "supported in editing and reference workflows; verify mode compatibility in Flow",
+      "audioReference": "Flow voice references in Ingredients mode only; arbitrary audio upload support not established",
+      "upscale": "subscription required for Omni 360p; up to 1080p or 4K for Ultra",
+      "credits": {"currency":"Flow credits, not Cloud API billing","360pPerSecondFirst10":1,"360pPerSecondAfter10":2,"720pPerSecondFirst10":3,"720pPerSecondAfter10":6}
+    },
+    "veo-3.1-lite": {
+      "generationResolutions": [720],
+      "durationSeconds": [4,6,8],
+      "modes": ["text", "frames", "ingredients"],
+      "ingredientsDurationSeconds": [8],
+      "startEndFrames": "first and last supported",
+      "videoReference": "not established for this model",
+      "audioReference": "not established for this model",
+      "upscale": "not established for this model",
+      "credits": {"currency":"Flow credits, not Cloud API billing","perGenerationOtherUsers":10,"perGenerationUltra":5,"specialLowerPriority": "eligible Ultra 20x and family plan managers only; verify in Flow"}
+    }
+  },
+  "limitations": ["Availability depends on region, account, model, input mode and subscription.","Durations and costs may change; verify final price before manually generating.","Character consistency is not guaranteed by reference reuse.","Do not treat any arbitrary safetensors or proprietary RefMod as an uploadable image.","No public direct Flow generation API verified here; use the official human-operated UI."]
+}

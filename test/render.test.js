@@ -115,3 +115,54 @@ test('captions are burned in after the clips are composed', () => {
   const graph = built.args[built.args.indexOf('-filter_complex') + 1];
   assert.match(graph, /subtitles='\/p\/caps\.ass',.*format=yuv420p\[vout\]/);
 });
+
+test('buildRenderArgs preserves alpha for V2 transparent VP9 .webm and .png overlays', () => {
+  const clips = [
+    { id: 'v1', kind: 'video', path: '/bg.mp4', track: 'V1', start: 0, dur: 4 },
+    { id: 'v2', kind: 'video', path: '/ov.webm', track: 'V2', start: 1, dur: 2, hasAudio: false },
+    { id: 'v3', kind: 'image', path: '/badge.png', track: 'V2', start: 3, dur: 1, hasAudio: false },
+  ];
+  const built = render.buildRenderArgs({ clips, width: 1080, height: 1920, output: '/out.mp4', cuda: true });
+  const webmIdx = built.args.indexOf('/ov.webm');
+  assert.equal(built.args[webmIdx - 2], 'libvpx-vp9', 'VP9 .webm must use libvpx-vp9 decoder for alpha');
+  assert.notEqual(built.args[webmIdx - 3], '-hwaccel', 'VP9 .webm must not use CUDA hwaccel');
+  const pngIdx = built.args.indexOf('/badge.png');
+  assert.equal(built.args[pngIdx - 5], '-loop', 'image overlay must use -loop 1');
+  const graph = built.args[built.args.indexOf('-filter_complex') + 1];
+  assert.match(graph, /format=rgba,scale=1080:1920.*pad=1080:1920:\(ow-iw\)\/2:\(oh-ih\)\/2:color=black@0/);
+});
+
+test('real render composites transparent VP9 .webm overlay over V1 video', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
+  const dir = fsr.mkdtempSync(pathr.join(osr.tmpdir(), 'zaude-alpha-'));
+  try {
+    const bg = pathr.join(dir, 'bg.mp4');
+    const ov = pathr.join(dir, 'ov.webm');
+    const out = pathr.join(dir, 'out.mp4');
+    // Solid bright green V1 video (160x160, 1s)
+    spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0x00ff00:s=160x160:r=24:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', bg]);
+    // Transparent VP9 .webm V2 overlay: red top half (y<80), 100% transparent bottom half (y>=80)
+    spawnSync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'color=c=black@0:s=160x160:r=24:d=1,format=rgba,geq=r=if(lt(Y\\,80)\\,255\\,0):g=0:b=0:a=if(lt(Y\\,80)\\,255\\,0)',
+      '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', ov,
+    ]);
+    const r = await render.renderTimeline({
+      clips: [
+        { id: 'v1', track: 'V1', kind: 'video', path: bg, start: 0, dur: 1, srcIn: 0, speed: 1, hasAudio: false, opacity: 1 },
+        { id: 'v2', track: 'V2', kind: 'video', path: ov, start: 0, dur: 1, srcIn: 0, speed: 1, hasAudio: false, opacity: 1 },
+      ],
+      width: 160, height: 160, fps: 24, output: out,
+    });
+    assert.equal(r.ok, true, r.error);
+    // Extract raw RGB frame at t=0.5s and check top pixel (red) vs bottom pixel (green showing through!)
+    const raw = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.equal(raw.status, 0);
+    const buf = raw.stdout;
+    const topOff = (40 * 160 + 80) * 3;
+    const botOff = (120 * 160 + 80) * 3;
+    assert.ok(buf[topOff] > 200 && buf[topOff + 1] < 50, `expected red top pixel, got rgb(${buf[topOff]},${buf[topOff + 1]},${buf[topOff + 2]})`);
+    assert.ok(buf[botOff + 1] > 200 && buf[botOff] < 50, `expected green bottom pixel showing through transparency, got rgb(${buf[botOff]},${buf[botOff + 1]},${buf[botOff + 2]})`);
+  } finally {
+    fsr.rmSync(dir, { recursive: true, force: true });
+  }
+});

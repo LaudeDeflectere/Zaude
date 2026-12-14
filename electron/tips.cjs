@@ -39,6 +39,14 @@ const STARTER_TIPS = [
     createdAt: '2026-11-23T00:00:00.000Z',
   },
   {
+    id: 'tip-high-retention-dialogue-pacing',
+    title: 'High-Retention Dialogue & Pacing (2.5–3s Cuts · 0.30s Pause)',
+    category: 'AI Video',
+    author: 'Zaude',
+    body: 'For high-retention dialogue shorts, cut every 2.5–3s with 50–60% close-up/medium-close shots. Modulate speaking speed per shot across an emotional arc (nonchalant ~1.8 wps -> enthusiastic ~2.7 wps -> demoralized ~1.6 wps -> aha moment ~2.5 wps -> sharp rebuttal -> vain shock stunt finale). Finish every line >=0.30s before the shot ends with +0.30s tail padding, audit script logic with an AI critic (e.g. codex exec -m gpt-6-sol) before rendering, verify zero cutoffs with Whisper ASR, and keep character dialogue at 100% (-14.0 LUFS) without extra narrator noise.',
+    createdAt: '2026-12-02T00:00:00.000Z',
+  },
+  {
     id: 'tip-export-loudness',
     title: 'Production Export & Audio Mix Rules',
     category: 'Export',

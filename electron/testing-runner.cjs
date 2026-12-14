@@ -7,6 +7,9 @@
 // fingerprints + learned rules immediately after each shot so Shot N+1 benefits live.
 const shotMemory = require('./shot-memory.cjs');
 const shotCritic = require('./shot-critic.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
+const knowledgeRetrieval = require('./knowledge-retrieval.cjs');
 
 function shotHasDialogue(prompt = '') {
   const txt = String(prompt || '');
@@ -81,6 +84,7 @@ async function runProgressiveTestBatch({
   audioCheckFn = shotCritic.detectAudioHardCut,
   onEvent = () => {},
   signal = null,
+  shadowKnowledge = null, // { enabled: true, tags?: string[], knowledgePath?: string }
 }) {
   const enabledCritics = shotMemory.getEnabledCriticOrder(appRoot, ['claude', 'codex', 'opencode']);
   let criticCursor = 0;
@@ -109,6 +113,32 @@ async function runProgressiveTestBatch({
       castCount: (baseShot.refmods || []).length,
       limit: 4,
     });
+
+    if (shadowKnowledge && shadowKnowledge.enabled === true) {
+      // Observation only: draft mappings are not equivalent to verified rules.
+      try {
+        const tags = shadowKnowledge.tags === undefined
+          ? (shotHasDialogue(baseShot.prompt) ? ['dialogue'] : [])
+          : shadowKnowledge.tags;
+        const knowledge = JSON.parse(fs.readFileSync(shadowKnowledge.knowledgePath || path.join(appRoot, 'memory', 'consolidated-knowledge-draft.json'), 'utf8'));
+        const shadow = knowledgeRetrieval.retrieve({ knowledge, rules: shotMemory.loadRules(appRoot), tags });
+        if (!shadow.ok) throw new Error(shadow.error);
+        const entryIds = shadow.entries.map(entry => entry.id);
+        const selected = new Set(entryIds);
+        const mappedIds = new Set(knowledge.mapping.filter(item => item.consolidated_entries.some(id => selected.has(id))).map(item => item.source_id));
+        const legacyRuleIds = relevantRules.map(rule => rule.id);
+        const legacyIds = new Set(legacyRuleIds);
+        onEvent({ type: 'knowledge_shadow', shotNumber: shotNum, ok: true, tags, entryIds,
+          unresolvedCount: shadow.unresolved.length, legacyRuleIds,
+          matchedLegacyRuleIds: legacyRuleIds.filter(id => mappedIds.has(id)),
+          legacyOnlyRuleIds: legacyRuleIds.filter(id => !mappedIds.has(id)),
+          shadowOnlySourceIds: [...mappedIds].filter(id => !legacyIds.has(id)),
+        });
+      } catch (error) {
+        // Even a throwing observer must never affect the legacy render path.
+        try { onEvent({ type: 'knowledge_shadow', shotNumber: shotNum, ok: false, error: String(error && error.message || error) }); } catch (_) { /* observation is best-effort */ }
+      }
+    }
 
     let workingShot = {
       ...baseShot,

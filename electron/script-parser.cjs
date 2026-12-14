@@ -91,6 +91,8 @@ function parseShotConfig(block) {
     cameraPullback: 1.0,
     voiceCadence: '',
     lipsyncAudio: '',
+    dialogueCheck: false,
+    dialogueAudio: '',
     roomAcoustics: '',
     file: '',
     trimIn: null,
@@ -152,6 +154,10 @@ function parseShotConfig(block) {
       cfg.voiceCadence = val;
     } else if (key === 'lipsync_audio') {
       cfg.lipsyncAudio = val;
+    } else if (key === 'dialogue_check') {
+      cfg.dialogueCheck = val.toLowerCase() === 'strict';
+    } else if (key === 'dialogue_audio') {
+      cfg.dialogueAudio = val;
     } else if (key === 'room_acoustics') {
       cfg.roomAcoustics = val;
     } else if (key === 'file') {
@@ -164,6 +170,23 @@ function parseShotConfig(block) {
       cfg.speed = Number(val) || 1.0;
     } else if (key === 'post') {
       cfg.post = val.toLowerCase();
+    } else if (key === 'seconds') {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) cfg.seconds = n;
+    } else if (key === 'resolution') {
+      const n = Number(String(val).replace(/p$/i, ''));
+      if (Number.isFinite(n) && n > 0) cfg.resolution = n;
+    } else if (key === 'fps') {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) cfg.fps = n;
+    } else if (key === 'steps') {
+      const n = Number(val);
+      if (Number.isFinite(n) && n > 0) cfg.steps = n;
+    } else if (key === 'aspect') {
+      if (['16:9', '9:16', '1:1'].includes(val)) cfg.aspect = val;
+    } else if (key === 'seed') {
+      const n = Number(val);
+      if (Number.isFinite(n)) cfg.seed = n;
     } else if (key === 'settings') {
       const resM = val.match(/(\d{3,4})p/i);
       const fpsM = val.match(/(\d+)\s*fps/i);
@@ -274,7 +297,7 @@ function parseMultiShotScript(rawText) {
     // Resolve RefMods for the present cast slots
     const refmods = detectedSlots
       .map((slot) => cast.get(slot))
-      .filter((c) => c && c.file)
+      .filter((c) => c && c.file && String(c.file).trim().toLowerCase() !== 'none')
       .map((c) => ({
         file: c.file,
         name: c.name,
@@ -315,7 +338,7 @@ function parseMultiShotScript(rawText) {
       fps: cfg.fps || 24,
       steps: cfg.steps || null,
       aspect: cfg.aspect || '16:9',
-      seed: cfg.seed || null,
+      seed: cfg.seed ?? null,
       backgroundImage,
       backgroundRefmod,
       locationRefMod: backgroundRefmod,
@@ -329,6 +352,8 @@ function parseMultiShotScript(rawText) {
       cameraPullback: cfg.cameraPullback || 1.0,
       voiceCadence: cfg.voiceCadence || '',
       lipsyncAudio: cfg.lipsyncAudio || '',
+      dialogueCheck: cfg.dialogueCheck,
+      dialogueAudio: cfg.dialogueAudio,
       roomAcoustics: cfg.roomAcoustics || '',
       file: cfg.file || '',
       trimIn: cfg.trimIn,
@@ -343,8 +368,17 @@ function parseMultiShotScript(rawText) {
     return { ok: false, error: 'No shots found. Separate shots with --- or [Shot 1], [Shot 2] headers.', shots: [] };
   }
 
+  const adaptiveStory = /^# Zaude Adaptive Story v1$/m.test(clean);
+  if (adaptiveStory && shots.some((s,i) => {
+    const prev = shots[i-1];
+    return s.shotNumber !== i+1 || ![320,480,640,720].includes(s.resolution)
+      || (s.refmodMode === 'continue' && (prev?.mode !== 'refmod' || !prev.refmods.length || !s.refmods.length
+        || prev.resolution !== s.resolution || prev.aspect !== s.aspect || prev.fps !== s.fps));
+  })) return {ok:false, error:'Invalid adaptive script: verify shot numbering, native resolution and compatible RefMod continuation.', shots:[]};
+
   return {
     ok: true,
+    ...(adaptiveStory && {adaptiveStory}),
     cast: Array.from(cast.values()),
     backgroundLock,
     locationRefMod: backgroundLock.type === 'refmod' ? backgroundLock.value : '',

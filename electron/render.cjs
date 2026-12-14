@@ -2,6 +2,7 @@
 // and CUDA decoding for the inputs, otherwise libx264 on the CPU.
 const { spawn, spawnSync } = require('node:child_process');
 const roomAcoustics = require('./room-acoustics.cjs');
+const voiceSpace = require('./voice-space.cjs');
 
 const PRESETS = {
   '1280 × 720': { w: 1280, h: 720 },
@@ -71,14 +72,38 @@ function atempoChain(speed) {
 }
 
 const r3 = (n) => Number(Number(n).toFixed(3));
+const isWebmPath = (p) => /\.webm$/i.test(String(p || ''));
+const isImagePath = (p) => /\.(png|webp|jpg|jpeg)$/i.test(String(p || ''));
+
+// Non-destructive shape mask filter (rect / ellipse with feather and optional invert).
+// Runs in RGBA before scale/rotate so the mask moves with the clip and multiplies any existing alpha.
+function maskFilter(c) {
+  if (!c || (c.maskShape !== 'rect' && c.maskShape !== 'ellipse')) return null;
+  const cx = r3((50 + (Number(c.maskX) || 0)) / 100);
+  const cy = r3((50 + (Number(c.maskY) || 0)) / 100);
+  const rx = r3(Math.max(0.025, ((typeof c.maskW === 'number' ? c.maskW : 60) / 2) / 100));
+  const ry = r3(Math.max(0.025, ((typeof c.maskH === 'number' ? c.maskH : 80) / 2) / 100));
+  const feather = typeof c.maskFeather === 'number' ? Math.max(0, Math.min(50, c.maskFeather)) : 4;
+  const f = r3(Math.max(0.002, (feather / 100) * 0.35));
+  const dist = c.maskShape === 'ellipse'
+    ? `hypot((X/W-${cx})/${rx},(Y/H-${cy})/${ry})`
+    : `max(abs(X/W-${cx})/${rx},abs(Y/H-${cy})/${ry})`;
+  const inside = `clip((${r3(1 + f)}-${dist})/${r3(2 * f)},0,1)`;
+  const factor = c.maskInvert ? `(1-${inside})` : inside;
+  return `format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*${factor}'`;
+}
 
 // Scales one clip into the W×H frame. Default: fit inside with black bars (as before).
 // fill: cover the frame and crop the edges. zoom > 1 enlarges further; panX/panY (-100…100)
 // pick which part stays in view (0 = centre, ±100 = the edge).
-function framingFilter(c, size) {
+// When preserveAlpha is true (e.g. V2+ overlays, VP9 .webm, or PNG/WebP), keeps RGBA alpha
+// and pads with transparent pixels (black@0) instead of opaque black.
+function framingFilter(c, size, preserveAlpha = false) {
   const z = typeof c.zoom === 'number' && c.zoom > 1 ? Math.min(4, c.zoom) : 1;
+  const alphaPrefix = preserveAlpha ? 'format=rgba,' : '';
   if (!c.fill && z === 1) {
-    return `scale=${size.w}:${size.h}:force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,pad=${size.w}:${size.h}:(ow-iw)/2:(oh-ih)/2:black`;
+    const padColor = preserveAlpha ? 'color=black@0' : 'black';
+    return `${alphaPrefix}scale=${size.w}:${size.h}:force_original_aspect_ratio=decrease:flags=lanczos+accurate_rnd+full_chroma_int,pad=${size.w}:${size.h}:(ow-iw)/2:(oh-ih)/2:${padColor}`;
   }
   const sw = Math.round((size.w * z) / 2) * 2;
   const sh = Math.round((size.h * z) / 2) * 2;
@@ -86,7 +111,7 @@ function framingFilter(c, size) {
   const fy = r3(0.5 + Math.max(-100, Math.min(100, Number(c.panY) || 0)) / 200);
   // Cover-scale to at least the zoomed box, then crop to the frame. Zoom always covers
   // (so the box is never smaller than the frame and no padding is needed).
-  return `scale=${sw}:${sh}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,` +
+  return `${alphaPrefix}scale=${sw}:${sh}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,` +
     `crop=${size.w}:${size.h}:(iw-${size.w})*${fx}:(ih-${size.h})*${fy}`;
 }
 
@@ -95,7 +120,7 @@ function framingFilter(c, size) {
 function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality = 'high', rangeStart = null, rangeEnd = null, subtitles = null, output, encoder = 'libx264', cuda = false }) {
   const size = resolveSize(resolution, width, height);
   const outFps = Math.max(1, Math.min(120, Math.round(Number(fps) || FPS)));
-  let media = clips.filter((c) => c.path && !c.generating && (c.kind === 'video' || c.kind === 'audio'));
+  let media = clips.filter((c) => c.path && !c.generating && (c.kind === 'video' || c.kind === 'audio' || c.kind === 'image'));
   if (!media.length) return { error: 'The timeline has no media clips to render.' };
 
   const fullEnd = Math.max(...media.map((c) => c.start + c.dur));
@@ -130,8 +155,14 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
   const inputs = [];
   const graph = [];
   const trackNum = (tr) => parseInt(String(tr || 'V1').slice(1), 10) || 1;
-  const videoClips = media.filter((c) => c.kind === 'video').sort((a, b) => trackNum(a.track) - trackNum(b.track));
+  const videoClips = media.filter((c) => c.kind === 'video' || c.kind === 'image').sort((a, b) => trackNum(a.track) - trackNum(b.track));
   const audioClips = media.filter((c) => c.hasAudio !== false && !c.muted && (c.kind === 'audio' || c.hasAudio === true));
+  const danceEvents = videoClips.flatMap((clip) => (Array.isArray(clip.danceFx) ? clip.danceFx : []).map((fx) => {
+    const sourceTime = Number(fx.sourceTime);
+    const local = (sourceTime - (Number(clip.srcIn) || 0)) / (Number(clip.speed) || 1);
+    const time = clip.start + local;
+    return { kind: fx.kind, time, strength: Math.max(0, Math.min(1, Number(fx.strength) || 0)), color: fx.color };
+  }).filter((fx) => Number.isFinite(fx.time) && fx.time >= clip.start && fx.time < clip.start + clip.dur && fx.time >= 0 && fx.time < total)).slice(0, 100);
 
   // one input per clip, so each clip uses its own streams
   const inputIndex = new Map();
@@ -140,8 +171,15 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     const key = c.id;
     if (!inputIndex.has(key)) {
       inputIndex.set(key, count++);
-      if (cuda) inputs.push('-hwaccel', 'cuda');
-      inputs.push('-i', c.path);
+      if (isImagePath(c.path) || c.kind === 'image') {
+        inputs.push('-loop', '1', '-framerate', String(outFps), '-i', c.path);
+      } else if (isWebmPath(c.path)) {
+        // libvpx-vp9 is required for ffmpeg to decode the VP9 alpha plane (yuva420p).
+        inputs.push('-c:v', 'libvpx-vp9', '-i', c.path);
+      } else {
+        if (cuda) inputs.push('-hwaccel', 'cuda');
+        inputs.push('-i', c.path);
+      }
     }
     return inputIndex.get(key);
   };
@@ -189,6 +227,9 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       fx.push(`fade=t=out:st=${r3(Math.max(c.start, c.start + c.dur - trDur))}:d=${r3(trDur)}:color=${col}`);
     }
 
+    const shapeMask = maskFilter(c);
+    if (shapeMask) fx.push(shapeMask);
+
     const scalePct = typeof c.scale === 'number' ? c.scale : 100;
     const rotDeg = typeof c.rotation === 'number' ? c.rotation : 0;
     const posX = typeof c.posX === 'number' ? c.posX : 0;
@@ -205,10 +246,12 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       fx.push(`format=rgba,rotate=${rad}:c=black@0:ow=rotw(${rad}):oh=roth(${rad})`);
     }
 
+    const preserveAlpha = trackNum(c.track) > 1 || Boolean(shapeMask) || isWebmPath(c.path) || isImagePath(c.path) || c.kind === 'image';
+    const trimStart = (isImagePath(c.path) || c.kind === 'image') ? 0 : r3(c.srcIn || 0);
     const fxChain = fx.length ? ',' + fx.join(',') : '';
     graph.push(
-      `[${idx}:v]trim=start=${r3(c.srcIn || 0)}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${r3(c.start)}/TB,` +
-      `${framingFilter(c, size)}${fxChain},` +
+      `[${idx}:v]trim=start=${trimStart}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${r3(c.start)}/TB,` +
+      `${framingFilter(c, size, preserveAlpha)}${fxChain},` +
       `format=yuva420p,colorchannelmixer=aa=${r3(opacity)}[v${k}]`);
     if (hasTransform) {
       const dx = Math.round((size.w * posX) / 100);
@@ -218,6 +261,21 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       graph.push(`[${last}][v${k}]overlay=eof_action=pass:shortest=0[base${k + 1}]`);
     }
     last = `base${k + 1}`;
+  });
+  // Dance hits are composited after all visual tracks, so a punch affects the whole frame.
+  const punchHits = danceEvents.filter((fx) => fx.kind === 'punch' && fx.strength > 0);
+  if (punchHits.length) {
+    const pulses = punchHits.map((fx) => `${r3(0.14 * fx.strength)}*max(0,1-abs(on/${outFps}-${r3(fx.time)})/0.18)`);
+    const zoom = `min(1.18,1+${pulses.join('+')})`;
+    graph.push(`[${last}]zoompan=z='${zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${size.w}x${size.h}:fps=${outFps}[dancezoom]`);
+    last = 'dancezoom';
+  }
+  danceEvents.filter((fx) => fx.kind === 'flash' && fx.strength > 0).forEach((fx, index) => {
+    const color = /^#[0-9a-f]{6}$/i.test(fx.color) ? `0x${fx.color.slice(1)}` : '0xFFFFFF';
+    const alpha = r3(0.30 * fx.strength);
+    const label = `danceflash${index}`;
+    graph.push(`[${last}]drawbox=x=0:y=0:w=iw:h=ih:color=${color}@${alpha}:t=fill:enable='between(t,${r3(Math.max(0, fx.time - 0.045))},${r3(fx.time + 0.09)})'[${label}]`);
+    last = label;
   });
   // burned-in captions; with an export range the subtitle times shift with it
   const subs = subtitles
@@ -263,7 +321,20 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     const fadeChain = fades.length ? ',' + fades.join(',') : '';
     const roomIntensity = c.roomIntensity != null ? c.roomIntensity : 1.0;
     const irPath = c.roomIrPath || roomAcoustics.resolveIrPath(c.roomPreset);
-    if (irPath && c.roomPreset && c.roomPreset !== 'none') {
+    const vsp = c.voiceSpace && c.voiceSpace.enabled ? c.voiceSpace : null;
+    if (vsp) {
+      // Voice Space (environment + distance + direction + facing) replaces the room preset.
+      const vsIr = voiceSpace.ensureIR(vsp);
+      let irLbl = '[vsnoir]';
+      if (vsIr) { const irIdx = count++; inputs.push('-i', vsIr); irLbl = `[${irIdx}:a]`; }
+      const preLbl = `[vspre${k}]`;
+      const outLbl = `[vsout${k}]`;
+      graph.push(
+        `[${idx}:a]atrim=start=${r3(c.srcIn || 0)}:duration=${used},asetpts=PTS-STARTPTS,${tempo}` +
+        `${volumeFilterFor(c)}${fadeChain}${preLbl}`);
+      graph.push(voiceSpace.buildVoiceSpaceGraph({ params: vsp, inputLabel: preLbl, irInputLabel: irLbl, outputLabel: outLbl, tag: `vs${k}` }));
+      graph.push(`${outLbl}adelay=${Math.round(c.start * 1000)}:all=1[a${k}]`);
+    } else if (irPath && c.roomPreset && c.roomPreset !== 'none') {
       const irIdx = count++;
       inputs.push('-i', irPath);
       const preLbl = `[apre${k}]`;
@@ -351,4 +422,4 @@ function renderTimeline({ clips, resolution, width, height, fps, quality, rangeS
   });
 }
 
-module.exports = { PRESETS, detectEncoder, atempoChain, buildRenderArgs, renderTimeline };
+module.exports = { PRESETS, detectEncoder, atempoChain, maskFilter, buildRenderArgs, renderTimeline };

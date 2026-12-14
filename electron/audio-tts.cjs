@@ -1,6 +1,5 @@
 // Cadence-Controlled Text-to-Speech, Auto-Duration Estimator, and Voice Changer prompt builder for Zaude.
-// Automatically computes exact audio duration from text + cadence tags ([fast], [slow], [emotional], [pause 0.4s])
-// so the user never has to guess seconds manually.
+// Estimates speech duration from text and cadence tags before synthesis.
 
 const TTS_CADENCE_AGENT_PROMPT = `SYSTEM INSTRUCTIONS FOR ZAUDE CADENCE-CONTROLLED TEXT-TO-SPEECH:
 Rewrite my raw script into natural, expressive spoken dialogue annotated with inline Zaude cadence tags so the voice synthesizer nails pacing, emotion, and rhythm.
@@ -31,6 +30,7 @@ function estimateSpeechDuration(rawText = '') {
   let totalSec = 0;
   let totalWords = 0;
   let totalPause = 0;
+  let gap = 0;
   const segments = [];
   const moods = new Set();
 
@@ -42,11 +42,13 @@ function estimateSpeechDuration(rawText = '') {
       const inner = tagMatch[1].toLowerCase();
       const pauseM = inner.match(/pause\s*([0-9.]+)\s*(ms|s)?/);
       if (pauseM) {
-        const val = Number(pauseM[1]) || 0.4;
+        const parsed = Number(pauseM[1]);
+        const val = Number.isFinite(parsed) ? parsed : 0.4;
         const pSec = pauseM[2] === 'ms' ? val / 1000 : val;
         const clamped = Math.max(0.1, Math.min(3.0, pSec));
         totalSec += clamped;
         totalPause += clamped;
+        gap += clamped;
         continue;
       }
       if (/fast|quick|rapid/.test(inner)) { curRate = 3.0; curMood = 'fast brisk delivery'; moods.add('fast'); }
@@ -65,16 +67,18 @@ function estimateSpeechDuration(rawText = '') {
     const punctCount = (trimmed.match(/[.!?…—]/g) || []).length;
     const commaCount = (trimmed.match(/[,;:]/g) || []).length;
     const segDur = (words.length / curRate) + punctCount * 0.22 + commaCount * 0.1;
-    segments.push({ text: trimmed, mood: curMood, rate: curRate, dur: segDur });
+    if (segments.length && gap === 0) totalSec += 0.15;
+    segments.push({ text: trimmed, mood: curMood, rate: curRate, dur: segDur, start: totalSec });
+    gap = 0;
     totalSec += segDur;
   }
 
   // Add 0.65s lead-in/tail breathing headroom; clamp to valid MiniMax-H3 range [2..15]
   const rawSeconds = Math.max(2, totalSec + 0.65);
-  const seconds = Math.max(2, Math.min(15, Math.ceil(rawSeconds * 2) / 2));
+  const seconds = Math.min(15, Math.ceil(rawSeconds));
   const cadenceSummary = moods.size ? Array.from(moods).join(' → ') : 'natural pace';
   return {
-    seconds: Math.round(seconds),
+    seconds,
     exactSeconds: Number(rawSeconds.toFixed(1)),
     wordCount: totalWords,
     pauseSec: Number(totalPause.toFixed(2)),
@@ -90,15 +94,13 @@ function buildCadenceVoicePrompt({ text = '', refmodName = 'Speaker', delivery =
   const dir = String(delivery || '').trim();
   const baseTone = dir ? `${dir}; ` : '';
 
-  let cursor = 0.25;
   const timedLines = [];
-  for (const seg of est.segments) {
-    const startT = cursor;
-    const endT = Math.min(est.seconds - 0.2, cursor + seg.dur);
+  for (const seg of est.overLimit ? [] : est.segments) {
+    const startT = 0.25 + seg.start;
+    const endT = startT + seg.dur;
     timedLines.push(
       `${startT.toFixed(2)}s–${endT.toFixed(2)}s (${seg.mood}): ${cleanSpeaker} speaks with ${seg.mood}, <d>[English] ${seg.text}</d>`
     );
-    cursor = Math.min(est.seconds - 0.3, endT + 0.15);
   }
 
   const prompt = [
@@ -108,7 +110,7 @@ function buildCadenceVoicePrompt({ text = '', refmodName = 'Speaker', delivery =
     'non_diegetic_music: None.',
   ].join('\n');
 
-  return { prompt, seconds: est.seconds, estimate: est };
+  return { prompt: est.overLimit ? '' : prompt, seconds: est.seconds, estimate: est };
 }
 
 module.exports = {

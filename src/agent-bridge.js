@@ -1,4 +1,5 @@
 // Connects MCP / AI Chat tool calls directly to Zaude's live store and actions.
+import { presetPatch } from './voice-space-presets.js';
 import * as T from './timeline.js';
 import { getHslBands } from './color.js';
 
@@ -65,6 +66,24 @@ export async function executeAgentTool({ tool, args = {} }, { store, actions, wo
       return { ok: true, summary: `Selected ${ids.length} clip(s)` };
     }
 
+    case 'zaude_import_media': {
+      const paths = (Array.isArray(args.paths) ? args.paths : []).map(String).filter(Boolean);
+      if (!paths.length) return { ok: false, error: 'Provide paths.' };
+      const kindOf = (p) => (/\.(png|jpe?g|webp|bmp|gif)$/i.test(p) ? 'image' : /\.(wav|mp3|m4a|flac|ogg|aac)$/i.test(p) ? 'audio' : 'video');
+      const media = [...(s.media || [])];
+      let added = 0;
+      for (const p of paths) {
+        if (media.some((m) => m.path === p)) continue;
+        const kind = kindOf(p);
+        media.push({ path: p, name: p.split(/[\\/]/).pop(), kind, duration: kind === 'image' ? 5 : undefined, hasVideo: kind !== 'audio', hasAudio: kind === 'audio' });
+        added += 1;
+      }
+      store.set({ media });
+      if (actions.scheduleSave) actions.scheduleSave();
+      if (args.addToTimeline) actions.addBinItem(paths[0]);
+      return { ok: true, summary: `Added ${added} file(s) to the Bin${args.addToTimeline ? ' and placed the first at the playhead' : ''}` };
+    }
+
     case 'zaude_add_from_bin': {
       const q = String(args.nameOrPath || '').toLowerCase();
       const file = (s.media || []).find((m) => m.path.toLowerCase() === q || m.name.toLowerCase() === q || m.name.toLowerCase().includes(q));
@@ -81,6 +100,20 @@ export async function executeAgentTool({ tool, args = {} }, { store, actions, wo
       const after = store.get().clips.length;
       if (after === before) return { ok: false, error: 'No clip straddles the playhead to split.' };
       return { ok: true, summary: `Split at ${T.timecode(store.get().playhead)}` };
+    }
+
+    case 'zaude_set_speed': {
+      if (typeof args.clipId !== 'string' || !args.clipId.trim()) return { ok: false, error: 'Provide an explicit clipId.' };
+      const clip = T.findClip(s.clips, args.clipId);
+      if (!clip) return { ok: false, error: 'Clip not found.' };
+      if (typeof args.speed !== 'number' || !Number.isFinite(args.speed) || args.speed < 0.25 || args.speed > 4) return { ok: false, error: 'Speed must be a number from 0.25 to 4.' };
+      if (T.isLocked(clip)) return { ok: false, error: 'Clip is locked.' };
+      if (clip.linkedTo || s.clips.some((c) => c.linkedTo === clip.id)) return { ok: false, error: 'Linked clips cannot be retimed independently.' };
+      if (s.clips.some((c) => c.id !== clip.id && c.track === clip.track)) return { ok: false, error: 'Speed change requires an otherwise empty track to avoid moving or overlapping other clips.' };
+      const next = T.setSpeed(s.clips, clip.id, args.speed);
+      actions.commitClips(next, `AI changed speed on ${clip.name}`);
+      const updated = T.findClip(store.get().clips, clip.id);
+      return { ok: true, summary: `Set ${clip.name} to ${updated.speed}× (${updated.dur.toFixed(2)}s)` };
     }
 
     case 'zaude_trim': {
@@ -143,6 +176,27 @@ export async function executeAgentTool({ tool, args = {} }, { store, actions, wo
       actions.select(id);
       actions.commitClips(next, `AI updated filters on ${T.findClip(next, id)?.name || id}`);
       return { ok: true, summary: `Updated filters on ${id}` };
+    }
+
+    case 'zaude_set_voice_space': {
+      const ids = Array.isArray(args.clipIds) && args.clipIds.length ? args.clipIds : [resolveClipId(store, args.clipId)].filter(Boolean);
+      if (!ids.length) return { ok: false, error: 'No clip selected or under playhead.' };
+      const keys = ['enabled', 'env', 'distance', 'azimuth', 'facing', 'occlusion', 'size', 'bright', 'reverbDb', 'width', 'micClean', 'micDistanceCm', 'fx', 'gainDb'];
+      const patch = {};
+      for (const k of keys) if (args[k] !== undefined) patch[k] = args[k];
+      if (args.preset) {
+        const pp = presetPatch(args.preset);
+        if (!pp) return { ok: false, error: `Unknown preset ${args.preset}. Built-ins: telephone, forest, office_door.` };
+        Object.assign(patch, pp, Object.fromEntries(Object.entries(patch)));
+      }
+      if (!args.reset && patch.enabled === undefined) patch.enabled = true;
+      const next = s.clips.map((c) => {
+        if (!ids.includes(c.id)) return c;
+        if (args.reset) { const { voiceSpace, ...rest } = c; return rest; }
+        return { ...c, voiceSpace: { ...(c.voiceSpace || {}), ...patch } };
+      });
+      actions.commitClips(next, `AI Voice Space on ${ids.length} clip(s)`);
+      return { ok: true, summary: `${args.reset ? 'Reset' : 'Set'} Voice Space on ${ids.join(', ')}`, voiceSpace: args.reset ? null : patch };
     }
 
     case 'zaude_set_transform': {

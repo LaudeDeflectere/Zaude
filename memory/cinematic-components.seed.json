@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "provisional",
+  "provenance": ["electron/frame-to-frame.cjs:36-76", "electron/script-parser.cjs:265-295", "electron/combat-memory.cjs:1-4"],
+  "note": "Exploratory authored components, not validated renders or imported combat approvals. Evidence arrays intentionally empty.",
+  "framing": [
+    {"id":"wide", "text":"Wide shot", "status":"provisional", "evidence":[]},
+    {"id":"medium", "text":"Medium shot", "status":"provisional", "evidence":[]},
+    {"id":"close", "text":"Close-up", "status":"provisional", "evidence":[]}
+  ],
+  "orientation": [
+    {"id":"front", "text":"facing the camera", "status":"provisional", "evidence":[]},
+    {"id":"profile", "text":"in profile", "status":"provisional", "evidence":[]},
+    {"id":"back", "text":"with their back to the camera", "status":"provisional", "evidence":[]}
+  ],
+  "actions": [
+    {"id":"pick-key", "text":"picks up the key with the right hand", "entry":{"leftHand":"free","rightHand":"free","key":"on table","door":"closed and locked"}, "exit":{"leftHand":"free","rightHand":"holding key","key":"in right hand","door":"closed and locked"}, "status":"provisional", "evidence":[]},
+    {"id":"unlock-door", "text":"inserts and turns the key with the right hand to unlock the door", "entry":{"leftHand":"free","rightHand":"holding key","key":"in right hand","door":"closed and locked"}, "exit":{"leftHand":"free","rightHand":"holding key in lock","key":"in lock","door":"closed and unlocked"}, "status":"provisional", "evidence":[]},
+    {"id":"open-door", "text":"keeps the key in the lock with the right hand and opens the door with the left hand", "entry":{"leftHand":"free","rightHand":"holding key in lock","key":"in lock","door":"closed and unlocked"}, "exit":{"leftHand":"on door","rightHand":"holding key in lock","key":"in lock","door":"open"}, "status":"provisional", "evidence":[]}
+  ],
+  "plans": [
+    {"id":"key-door", "status":"provisional", "evidence":[], "shots":[
+      {"framing":"medium","orientation":"profile","action":"pick-key"},
+      {"framing":"close","orientation":"profile","action":"unlock-door"},
+      {"framing":"wide","orientation":"back","action":"open-door"}
+    ]}
+  ]
+}

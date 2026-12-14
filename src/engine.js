@@ -4,6 +4,7 @@
 import * as T from './timeline.js';
 import { hasSelectiveHsl, rgbToHex } from './color.js';
 import { createHslRenderer } from './hsl-gl.js';
+import { effectsAt } from './dance-fx.js';
 
 const EPS_SEEK_PAUSED = 0.04;      // precision when scrubbing/paused
 const EPS_SEEK_VIDEO_PLAY = 0.75;  // generous drift tolerance during video playback to avoid GOP seek thrashing
@@ -41,6 +42,100 @@ export function createEngine(store) {
   fxOverlay.className = 'viewer-fx-overlay';
   fxOverlay.setAttribute('aria-hidden', 'true');
 
+  // Container for upper video/image overlay tracks (V2, V3, ...) composited transparently over V1.
+  const overlayLayer = document.createElement('div');
+  overlayLayer.className = 'viewer-overlays';
+  overlayLayer.setAttribute('aria-hidden', 'true');
+
+  // Loading / buffering / codec-error indicator for the Program Monitor.
+  const statusOverlay = document.createElement('div');
+  statusOverlay.className = 'viewer-status-overlay';
+  statusOverlay.hidden = true;
+  const statusSpinner = document.createElement('span');
+  statusSpinner.className = 'viewer-spinner';
+  const statusText = document.createElement('span');
+  statusText.className = 'viewer-status-text';
+  const statusBar = document.createElement('span');
+  statusBar.className = 'viewer-progress';
+  statusBar.hidden = true;
+  const statusBarFill = document.createElement('i');
+  statusBar.append(statusBarFill);
+  statusOverlay.append(statusSpinner, statusText, statusBar);
+
+  let externalLoadingMsg = null;
+  let externalProgress = null; // 0..1 while a long task reports progress, else null
+  let videoStatusMsg = null;
+  let videoStatusError = false;
+  let statusTimer = 0;
+
+  function renderStatus() {
+    if (externalLoadingMsg) {
+      statusOverlay.classList.remove('is-error');
+      statusSpinner.hidden = false;
+      statusText.textContent = externalLoadingMsg;
+      statusBar.hidden = externalProgress == null;
+      if (externalProgress != null) statusBarFill.style.width = `${Math.round(externalProgress * 1000) / 10}%`;
+      statusOverlay.hidden = false;
+      return;
+    }
+    statusBar.hidden = true;
+    if (videoStatusMsg) {
+      statusOverlay.classList.toggle('is-error', videoStatusError);
+      statusSpinner.hidden = videoStatusError;
+      statusText.textContent = videoStatusMsg;
+      statusOverlay.hidden = false;
+      return;
+    }
+    statusOverlay.hidden = true;
+  }
+
+  // setLoading(msg) shows a spinner pill; setLoading(msg, 0..1) adds a determinate progress bar.
+  function setLoading(msg, progress = null) {
+    externalLoadingMsg = msg ? String(msg) : null;
+    externalProgress = msg && Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : null;
+    renderStatus();
+  }
+
+  function setVideoStatus(msg, isError = false, delayMs = 0) {
+    clearTimeout(statusTimer);
+    if (!msg) {
+      videoStatusMsg = null;
+      videoStatusError = false;
+      renderStatus();
+      return;
+    }
+    if (delayMs > 0) {
+      statusTimer = setTimeout(() => {
+        videoStatusMsg = msg;
+        videoStatusError = isError;
+        renderStatus();
+      }, delayMs);
+    } else {
+      videoStatusMsg = msg;
+      videoStatusError = isError;
+      renderStatus();
+    }
+  }
+
+  video.addEventListener('loadstart', () => {
+    if (videoClipId) setVideoStatus('Loading video…', false, 150);
+  });
+  video.addEventListener('waiting', () => {
+    if (videoClipId) setVideoStatus('Buffering video…', false, 200);
+  });
+  video.addEventListener('canplay', () => setVideoStatus(null));
+  video.addEventListener('playing', () => setVideoStatus(null));
+  video.addEventListener('loadeddata', () => setVideoStatus(null));
+  video.addEventListener('seeked', () => setVideoStatus(null));
+  video.addEventListener('error', () => {
+    if (!videoClipId) return;
+    const code = video.error ? video.error.code : 0;
+    const msg = (code === 3 || code === 4)
+      ? 'Unsupported video codec in preview (e.g. HEVC/H.265) — transcode to H.264 MP4'
+      : 'Failed to load video file';
+    setVideoStatus(msg, true, 0);
+  });
+
   const urlCache = new Map();
   let videoClipId = null;
   let loadedVideoPath = null;
@@ -48,10 +143,27 @@ export function createEngine(store) {
   let videoToken = 0;
   let audioCtx = null;
   const videoGain = { node: null, tried: false };
+  const overlayEls = new Map(); // track -> { videoEl, imgEl, clipId, loadedPath, token, needsSeek, gain }
   const audioEls = new Map(); // clip id -> { el, gain, path, token }
   let rafId = 0;
   let lastTs = 0;
   const styleCache = { vOp: '', vTf: '', vFlt: '', gOp: '', gTf: '', gFlt: '', fxBg: '' };
+
+  const isImageClip = (c) => c && (c.kind === 'image' || /\.(png|webp|jpg|jpeg)$/i.test(String(c.path || '')));
+  const trackOrder = (tr) => parseInt(String(tr || 'V1').slice(1), 10) || 1;
+  // Returns all active visual clips at time t, sorted bottom-to-top (V1, V2, ...).
+  function activeVisualClips(clips, t) {
+    const byTrack = new Map();
+    for (const c of clips) {
+      if (!c.path || (c.kind !== 'video' && c.kind !== 'image')) continue;
+      if (!isActive(c, t)) continue;
+      const tr = c.track || 'V1';
+      if (!byTrack.has(tr)) byTrack.set(tr, c);
+    }
+    return [...byTrack.entries()]
+      .sort((a, b) => trackOrder(a[0]) - trackOrder(b[0]))
+      .map(([, c]) => c);
+  }
 
   const zaudioApi = () => window.zaudeAI || null;
 
@@ -80,6 +192,40 @@ export function createEngine(store) {
   }
 
   const srcTime = (c, t) => c.srcIn + (t - c.start) * (c.speed || 1);
+
+  // ---- Voice Space during playback -------------------------------------------------------------
+  // The export runs Voice Space inside its ffmpeg graph; the live player cannot, so it plays a
+  // processed copy of the clip's exact source range rendered by the same engine (main process,
+  // cached on disk). Until that copy exists the raw file plays; settings changes are debounced.
+  const vsProxy = new Map(); // clip id -> { key, url, timer }
+  const vsOn = (c) => Boolean(c && c.path && c.voiceSpace && c.voiceSpace.enabled);
+  function vsProxyUrl(c) {
+    if (!vsOn(c)) return null;
+    const api = window.zaudeAudio;
+    if (!api || !api.voiceSpaceProxy) return null;
+    const srcDur = (Number(c.dur) || 0) * (c.speed || 1);
+    const key = JSON.stringify([c.path, Number(c.srcIn) || 0, +srcDur.toFixed(3), c.voiceSpace]);
+    let entry = vsProxy.get(c.id);
+    if (entry && entry.key === key) return entry.url;
+    if (entry) clearTimeout(entry.timer);
+    entry = { key, url: null, timer: 0 };
+    vsProxy.set(c.id, entry);
+    const mine = entry;
+    entry.timer = setTimeout(() => {
+      api.voiceSpaceProxy({ path: c.path, srcIn: Number(c.srcIn) || 0, dur: srcDur, params: c.voiceSpace })
+        .then((res) => {
+          if (vsProxy.get(c.id) !== mine) return;
+          if (res && res.ok && res.url) { mine.url = res.url; sync(); }
+          else console.warn('Voice Space playback render failed', c.name, res && res.error);
+        })
+        .catch((err) => console.warn('Voice Space playback render failed', c.name, err));
+    }, 250);
+    return null;
+  }
+  // Mutes a video element's own sound while its processed Voice Space copy plays on an audio element.
+  function muteIfVoiceSpaced(el, c) {
+    if (vsOn(c) && vsProxyUrl(c)) el.muted = true;
+  }
   const isActive = (c, t) => t >= c.start - 1e-6 && t < c.start + c.dur - 1e-6;
 
   function setGain(gainHolder, el, clip, timelineTime) {
@@ -130,8 +276,10 @@ export function createEngine(store) {
     const t = s.playhead;
     const playing = !!s.playing;
 
-    // picture and sound of the topmost video clip with a file
-    const vc = T.clipAt(s.clips.filter((c) => c.path && c.kind === 'video'), t);
+    // Base visual layer (lowest active video track, normally V1) + upper overlay tracks (V2, ...).
+    const activeVis = activeVisualClips(s.clips, t);
+    const vc = activeVis.find((c) => !isImageClip(c)) || null;
+    const overlays = activeVis.filter((c) => c !== vc);
     if (!vc) {
       video.hidden = true;
       video.style.visibility = '';
@@ -139,6 +287,7 @@ export function createEngine(store) {
       if (!video.paused) video.pause();
       videoClipId = null;
       videoClipNeedsSeek = false;
+      setVideoStatus(null);
       if (styleCache.fxBg !== 'none') {
         fxOverlay.style.background = 'none';
         styleCache.fxBg = 'none';
@@ -170,8 +319,11 @@ export function createEngine(store) {
         }
       }
       const tr = T.transitionState(vc, t);
+      const danceFx = effectsAt(vc, t);
       const opStr = String(T.propValue(vc, 'opacity') * tr.opacityMul);
-      const transformStr = T.buildCssTransform(vc, tr.translateX);
+      const transformStr = T.buildCssTransform(vc, tr.translateX) +
+        (danceFx.punch > 0.001 ? ` scale(${(1 + danceFx.punch).toFixed(4)})` : '');
+      const maskStr = T.buildCssMask(vc);
       const blurPx = (T.propValue(vc, 'blur') / 100) * 20 + (T.propValue(vc, 'denoise') / 100) * 0.8;
       const blurOnlyFilter = blurPx > 0.05 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
       const useGpu = hasSelectiveHsl(vc) || T.hasColorFilters(vc);
@@ -179,12 +331,30 @@ export function createEngine(store) {
       if (video.hidden) video.hidden = false;
       if (styleCache.vOp !== opStr) { video.style.opacity = opStr; styleCache.vOp = opStr; }
       if (styleCache.vTf !== transformStr) { video.style.transform = transformStr; styleCache.vTf = transformStr; }
+      if (styleCache.vMask !== maskStr) {
+        video.style.maskImage = maskStr;
+        video.style.webkitMaskImage = maskStr;
+        video.style.maskSize = '100% 100%';
+        video.style.webkitMaskSize = '100% 100%';
+        video.style.maskRepeat = 'no-repeat';
+        video.style.webkitMaskRepeat = 'no-repeat';
+        styleCache.vMask = maskStr;
+      }
 
       if (useGpu && hslGl.render(video, vc)) {
         if (hslGl.canvas.hidden) hslGl.canvas.hidden = false;
         if (styleCache.gOp !== opStr) { hslGl.canvas.style.opacity = opStr; styleCache.gOp = opStr; }
         if (styleCache.gFlt !== blurOnlyFilter) { hslGl.canvas.style.filter = blurOnlyFilter; styleCache.gFlt = blurOnlyFilter; }
         if (styleCache.gTf !== transformStr) { hslGl.canvas.style.transform = transformStr; styleCache.gTf = transformStr; }
+        if (styleCache.gMask !== maskStr) {
+          hslGl.canvas.style.maskImage = maskStr;
+          hslGl.canvas.style.webkitMaskImage = maskStr;
+          hslGl.canvas.style.maskSize = '100% 100%';
+          hslGl.canvas.style.webkitMaskSize = '100% 100%';
+          hslGl.canvas.style.maskRepeat = 'no-repeat';
+          hslGl.canvas.style.webkitMaskRepeat = 'no-repeat';
+          styleCache.gMask = maskStr;
+        }
         if (styleCache.vFlt !== 'none') { video.style.filter = 'none'; styleCache.vFlt = 'none'; }
         if (video.style.visibility !== 'hidden') video.style.visibility = 'hidden';
       } else {
@@ -200,6 +370,14 @@ export function createEngine(store) {
         const rgb = tr.overlayColor === '#ffffff' ? '255,255,255' : '0,0,0';
         layers.push(`linear-gradient(rgba(${rgb},${tr.overlayOpacity.toFixed(3)}), rgba(${rgb},${tr.overlayOpacity.toFixed(3)}))`);
       }
+      if (danceFx.flash) {
+        const hex = danceFx.flash.color.slice(1);
+        const red = parseInt(hex.slice(0, 2), 16);
+        const green = parseInt(hex.slice(2, 4), 16);
+        const blue = parseInt(hex.slice(4, 6), 16);
+        const alpha = danceFx.flash.opacity.toFixed(3);
+        layers.push(`linear-gradient(rgba(${red},${green},${blue},${alpha}), rgba(${red},${green},${blue},${alpha}))`);
+      }
       if (hslGl.canvas.hidden) {
         const vig = T.propValue(vc, 'vignette') / 100;
         if (vig > 0.005) {
@@ -213,6 +391,7 @@ export function createEngine(store) {
         styleCache.fxBg = nextFxBg;
       }
       setGain(videoGain, video, vc, t);
+      muteIfVoiceSpaced(video, vc);
       setRate(video, vc);
       if (loadedVideoPath === vc.path && video.readyState >= 1) {
         const want = srcTime(vc, t);
@@ -227,13 +406,148 @@ export function createEngine(store) {
       if (!playing && !video.paused) video.pause();
     }
 
+    // Upper video/image overlay tracks (V2, V3, ...) composited transparently over the base video.
+    const activeOverlayTracks = new Set();
+    overlays.forEach((oc, orderIdx) => {
+      const trKey = oc.track || `ov-${orderIdx}`;
+      activeOverlayTracks.add(trKey);
+      let entry = overlayEls.get(trKey);
+      if (!entry) {
+        const videoEl = document.createElement('video');
+        videoEl.className = 'program-overlay-video';
+        videoEl.playsInline = true;
+        videoEl.preload = 'auto';
+        videoEl.hidden = true;
+        videoEl.addEventListener('loadedmetadata', () => sync());
+
+        const imgEl = document.createElement('img');
+        imgEl.className = 'program-overlay-image';
+        imgEl.hidden = true;
+        imgEl.draggable = false;
+
+        overlayLayer.appendChild(videoEl);
+        overlayLayer.appendChild(imgEl);
+        entry = { videoEl, imgEl, clipId: null, loadedPath: null, token: 0, needsSeek: false, gain: { node: null, tried: false } };
+        overlayEls.set(trKey, entry);
+      }
+
+      const zIdx = String(orderIdx + 1);
+      const tr = T.transitionState(oc, t);
+      const opStr = String(T.propValue(oc, 'opacity') * tr.opacityMul);
+      const transformStr = T.buildCssTransform(oc, tr.translateX);
+      const cssFlt = T.buildCssFilter(oc);
+      const maskStr = T.buildCssMask(oc);
+
+      if (isImageClip(oc)) {
+        if (!entry.videoEl.paused) entry.videoEl.pause();
+        if (!entry.videoEl.hidden) entry.videoEl.hidden = true;
+        if (entry.clipId !== oc.id) {
+          entry.clipId = oc.id;
+          const cachedUrl = urlCache.get(oc.path);
+          if (cachedUrl) {
+            if (entry.imgEl.src !== cachedUrl) entry.imgEl.src = cachedUrl;
+            entry.loadedPath = oc.path;
+          } else {
+            entry.loadedPath = null;
+            const token = ++entry.token;
+            urlFor(oc.path).then((url) => {
+              if (token !== entry.token || !url) return;
+              if (entry.imgEl.src !== url) entry.imgEl.src = url;
+              entry.loadedPath = oc.path;
+              sync();
+            });
+          }
+        }
+        entry.imgEl.style.zIndex = zIdx;
+        entry.imgEl.style.opacity = opStr;
+        entry.imgEl.style.transform = transformStr;
+        entry.imgEl.style.filter = cssFlt;
+        entry.imgEl.style.maskImage = maskStr;
+        entry.imgEl.style.webkitMaskImage = maskStr;
+        entry.imgEl.style.maskSize = '100% 100%';
+        entry.imgEl.style.webkitMaskSize = '100% 100%';
+        entry.imgEl.style.maskRepeat = 'no-repeat';
+        entry.imgEl.style.webkitMaskRepeat = 'no-repeat';
+        if (entry.imgEl.hidden) entry.imgEl.hidden = false;
+      } else {
+        if (!entry.imgEl.hidden) entry.imgEl.hidden = true;
+        if (entry.clipId !== oc.id) {
+          entry.clipId = oc.id;
+          entry.needsSeek = true;
+          const cachedUrl = urlCache.get(oc.path);
+          if (cachedUrl) {
+            if (entry.videoEl.src !== cachedUrl) {
+              entry.videoEl.src = cachedUrl;
+              entry.videoEl.load();
+            }
+            entry.loadedPath = oc.path;
+          } else {
+            entry.loadedPath = null;
+            const token = ++entry.token;
+            urlFor(oc.path).then((url) => {
+              if (token !== entry.token || !url) return;
+              if (entry.videoEl.src !== url) {
+                entry.videoEl.src = url;
+                entry.videoEl.load();
+              }
+              entry.loadedPath = oc.path;
+              sync();
+            });
+          }
+        }
+        entry.videoEl.style.zIndex = zIdx;
+        entry.videoEl.style.opacity = opStr;
+        entry.videoEl.style.transform = transformStr;
+        entry.videoEl.style.filter = cssFlt;
+        entry.videoEl.style.maskImage = maskStr;
+        entry.videoEl.style.webkitMaskImage = maskStr;
+        entry.videoEl.style.maskSize = '100% 100%';
+        entry.videoEl.style.webkitMaskSize = '100% 100%';
+        entry.videoEl.style.maskRepeat = 'no-repeat';
+        entry.videoEl.style.webkitMaskRepeat = 'no-repeat';
+        if (entry.videoEl.hidden) entry.videoEl.hidden = false;
+        setGain(entry.gain, entry.videoEl, oc, t);
+        muteIfVoiceSpaced(entry.videoEl, oc);
+        setRate(entry.videoEl, oc);
+        if (entry.loadedPath === oc.path && entry.videoEl.readyState >= 1) {
+          seek(entry.videoEl, srcTime(oc, t), playing, true, entry.needsSeek);
+          entry.needsSeek = false;
+          const nearClipEnd = t >= oc.start + oc.dur - 0.06;
+          if (playing && entry.videoEl.paused && !(entry.videoEl.ended && nearClipEnd)) {
+            entry.videoEl.play().catch(() => {});
+          }
+        }
+        if (!playing && !entry.videoEl.paused) entry.videoEl.pause();
+      }
+    });
+    for (const [trKey, entry] of overlayEls) {
+      if (!activeOverlayTracks.has(trKey)) {
+        if (!entry.videoEl.hidden) entry.videoEl.hidden = true;
+        if (!entry.videoEl.paused) entry.videoEl.pause();
+        if (!entry.imgEl.hidden) entry.imgEl.hidden = true;
+        entry.clipId = null;
+      }
+    }
+
     // audio clips: reuse one audio element per track (A1, A2, ...) so cuts on the same
     // source file never recreate <audio> elements or re-buffer from scratch.
+    // Audio sources: audio clips (processed copy when Voice Space is on) plus the processed sound of
+    // video clips with Voice Space on, which plays on its own element while the video is muted.
     const activeTracks = new Set();
+    const sources = [];
     for (const c of s.clips) {
-      if (c.kind !== 'audio' || !c.path) continue;
+      if (!c.path) continue;
+      if (vsOn(c) && c.start > t && c.start - t < 12) vsProxyUrl(c); // prefetch the next clips
       if (!isActive(c, t)) continue;
-      const key = c.track || c.id;
+      if (c.kind === 'audio') {
+        const url = vsProxyUrl(c);
+        sources.push({ c, key: c.track || c.id, url });
+      } else if (c.kind === 'video' && vsOn(c)) {
+        const url = vsProxyUrl(c);
+        if (url) sources.push({ c, key: `vs:${c.track || 'V1'}`, url });
+      }
+    }
+    for (const { c, key, url: proxyUrl } of sources) {
       activeTracks.add(key);
       let entry = audioEls.get(key);
       if (!entry) {
@@ -244,10 +558,11 @@ export function createEngine(store) {
         entry = { el, gain: { node: null, tried: false }, path: null, token: 0 };
         audioEls.set(key, entry);
       }
-      if (entry.path !== c.path) {
-        entry.path = c.path;
+      const want = proxyUrl ? `vs:${proxyUrl}` : c.path;
+      if (entry.path !== want) {
+        entry.path = want;
         const token = ++entry.token;
-        urlFor(c.path).then((url) => {
+        (proxyUrl ? Promise.resolve(proxyUrl) : urlFor(c.path)).then((url) => {
           if (!url || entry.token !== token) return;
           if (entry.el.src !== url) {
             entry.el.src = url;
@@ -258,7 +573,9 @@ export function createEngine(store) {
       }
       setGain(entry.gain, entry.el, c, t);
       setRate(entry.el, c);
-      seek(entry.el, srcTime(c, t), playing, false, false);
+      // A processed copy starts at the clip's srcIn, so its clock is relative to the clip start.
+      const at = proxyUrl ? (t - c.start) * (c.speed || 1) : srcTime(c, t);
+      seek(entry.el, at, playing, false, false);
       if (playing && entry.el.paused && entry.el.readyState >= 1) {
         entry.el.play().catch(() => {});
       }
@@ -283,9 +600,8 @@ export function createEngine(store) {
     lastTs = ts;
     const end = T.projectEnd(s.clips);
 
-    // Media-clock-driven playback: when a video clip is actively decoding, track video.currentTime
-    // directly so heavy high-res / long videos never fall behind and enter a GOP seek-thrashing loop.
-    const vc = T.clipAt(s.clips.filter((c) => c.path && c.kind === 'video'), s.playhead);
+    // Media-clock-driven playback: track the base (V1) video clip so V2 overlays never interrupt playback.
+    const vc = activeVisualClips(s.clips, s.playhead).find((c) => !isImageClip(c)) || null;
     let nextT = s.playhead + dt;
     if (vc && videoClipId === vc.id) {
       if (loadedVideoPath !== vc.path || video.seeking || video.readyState < 2) {
@@ -343,6 +659,7 @@ export function createEngine(store) {
   function seekTo(t) {
     const end = T.projectEnd(store.get().clips);
     videoClipNeedsSeek = true;
+    for (const entry of overlayEls.values()) entry.needsSeek = true;
     store.setTime(Math.min(end, Math.max(0, t)));
   }
 
@@ -379,5 +696,5 @@ export function createEngine(store) {
   store.subscribe(() => sync());
   store.subscribeTime(() => sync());
 
-  return { video, glCanvas: hslGl.canvas, fxOverlay, play, pause, toggle, seekTo, sync, getMediaUrl: urlFor, samplePixel, getGpuInfo: hslGl.getGpuInfo };
+  return { video, glCanvas: hslGl.canvas, fxOverlay, overlayLayer, statusOverlay, setLoading, play, pause, toggle, seekTo, sync, getMediaUrl: urlFor, samplePixel, getGpuInfo: hslGl.getGpuInfo };
 }

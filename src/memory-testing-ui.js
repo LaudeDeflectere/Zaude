@@ -133,7 +133,7 @@
   }
 
   document.addEventListener('click', async (e) => {
-    if (e.target.closest('#ai-mode-tabs button[data-ai-mode="testing"]') || e.target.closest('#tm-refresh-mem')) {
+    if (e.target.closest('#t2v-dialog [data-ai-mode="testing"]') || e.target.closest('#tm-refresh-mem')) {
       refreshMemory();
       return;
     }

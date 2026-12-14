@@ -234,6 +234,18 @@ test('mannimmate.buildCommand supports FrameContinue with saved latent or seedVi
   assert.ok(withSeed.args.includes('--seed-video') && withSeed.args.includes('/tmp/clip1.mp4'));
 });
 
+test('continuation trim prefers source video duration over longer audio/container duration', () => {
+  const probe = JSON.stringify({
+    format: { duration: '5.083333' },
+    streams: [
+      { codec_type: 'video', duration: '5.000000' },
+      { codec_type: 'audio', duration: '5.083333' },
+    ],
+  });
+  assert.equal(mannimmate.parseVideoDuration(probe), 5);
+  assert.equal(mannimmate.parseVideoDuration(JSON.stringify({ format: { duration: '3.25' }, streams: [] })), 3.25);
+});
+
 test('latents.formatLatentLabel builds character initials + short scene summary and refmods skips pack prefixes', () => {
   const latents = require('../electron/latents.cjs');
   const label = latents.formatLatentLabel({

@@ -490,12 +490,47 @@ function slugifyTitle(title) {
     .slice(0, 60) || 'story';
 }
 
-function compileDetailedStory(story, { allowWarnings = true, outputPath = '', autoSave = true, storiesDir = '' } = {}) {
+const ACTION_SHOT_RE = /\b(sakuga|combat|battle|fight|judo|throw|slash|roundhouse|shockwave|lightning|claw|dodge|combat roll|vault|parry|kick|punch|sprint|dive|explosion|monster|brute|impact|skid|shatter|lung(?:e|es|ing))\b/i;
+
+function classifyShotStepTier(shot, mode) {
+  const isContinue = mode === 'continue';
+  const explicitSteps = Number(shot && shot.steps);
+  const explicitTier = String((shot && (shot.tier || shot.shotTier)) || '').trim().toLowerCase();
+  const text = `${(shot && shot.action) || ''} ${(shot && shot.cameraAngle) || ''} ${(shot && shot.cameraMovement) || ''}`;
+  const isAction = explicitTier === 'action'
+    || Boolean(shot && shot.combatMethod)
+    || (explicitTier !== 'normal' && ACTION_SHOT_RE.test(text));
+  const tier = isAction ? 'action' : 'normal';
+  const defaultSteps = isAction ? (isContinue ? 7 : 6) : (isContinue ? 5 : 4);
+  const steps = (Number.isInteger(explicitSteps) && explicitSteps >= 1 && explicitSteps <= 100) ? explicitSteps : defaultSteps;
+  return { tier, steps };
+}
+
+// Preserve synchronous legacy callers. Only the asynchronous entry point consults calibration.
+async function compileStory(story, options = {}) {
+  if (story?.adaptiveResolution?.enabled !== true) return compileDetailedStory(story, options);
+  const preview = compileDetailedStory(story, {autoSave:false});
+  if (!preview.ok) return preview;
+  const {predictStory} = require('../adaptive/story/recommend.cjs');
+  const predictions = await predictStory(story, preview.parsedScript.shots, options.predict);
+  return compileWithPlan(story, options, predictions);
+}
+
+function compileDetailedStory(story, options) {
+  return compileWithPlan(story, options);
+}
+
+function compileWithPlan(story, { allowWarnings = true, outputPath = '', autoSave = true, storiesDir = '' } = {}, predictions) {
   const validation = validateDetailedStory(story);
   if (!validation.ok) {
     return { ok: false, validation, error: `Story failed continuity validation (${validation.errors.length} error(s)). Fix errors before compiling.` };
   }
 
+  let resolutionPlan;
+  if (story.adaptiveResolution?.enabled === true) {
+    try { resolutionPlan = require('../adaptive/story/planner.cjs').plan(story, predictions); }
+    catch (err) { return { ok:false, validation, error:err.message }; }
+  }
   const castList = story.cast || [];
   const castSlotById = new Map();
   castList.forEach((c, idx) => castSlotById.set(String(c.id), idx + 1));
@@ -505,6 +540,7 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '', au
   // Header: zaude_cast + subject_definitions + style_definitions
   const headerLines = [];
   headerLines.push(`# ${story.title}`);
+  if (resolutionPlan) headerLines.push('# Zaude Adaptive Story v1');
   if (story.premise) headerLines.push(`# Premise: ${story.premise}`);
   headerLines.push('');
   headerLines.push('zaude_cast:');
@@ -555,7 +591,7 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '', au
       const framingSpec = FRAMING_SPECS[shot.framing] || null;
       const dur = Number(shot.durationSec || 5);
       const mode = activeRefmods.length > 0
-        ? (shot.continuityMode === 'continue_latent' ? 'continue' : 'refmod')
+        ? ((resolutionPlan?.[shotNumber - 1].continuing ?? (shot.continuityMode === 'continue_latent')) ? 'continue' : 'refmod')
         : 'text-render';
 
       // Replace character names or {charId} tokens with canonical <Subject N> tags ONLY for visible characters
@@ -592,10 +628,12 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '', au
       if (speakSlots.length) cfgLines.push(`  speaking: ${speakSlots.map((s) => `<Subject ${s}>`).join(', ')}`);
       if (loc && loc.locationRefmod) cfgLines.push(`  background: refmod:${loc.locationRefmod}`);
       else if (loc && loc.backgroundImage) cfgLines.push(`  background: picture:${loc.backgroundImage}`);
+      const stepTier = classifyShotStepTier(shot, mode);
       cfgLines.push(`  room_acoustics: ${lighting.roomAcoustics}`);
       cfgLines.push(`  seconds: ${dur}`);
-      cfgLines.push(`  resolution: ${Number(story.resolution) || 640}`);
-      cfgLines.push(`  fps: ${Number(story.fps) || 24}`);
+      cfgLines.push(`  resolution: ${Number(shot.resolution) || resolutionPlan?.[shotNumber - 1]?.resolution || (Number(story.resolution) || 640)}`);
+      cfgLines.push(`  fps: ${Number(shot.fps) || Number(story.fps) || 24}`);
+      if (mode === 'refmod' || mode === 'continue') cfgLines.push(`  steps: ${stepTier.steps}`);
       if (story.aspect) cfgLines.push(`  aspect: ${story.aspect}`);
 
       const cameraLine = [
@@ -651,6 +689,13 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '', au
 
   // Self-verify round-trip through Zaude's real script-parser.cjs!
   const parsedCheck = scriptParser.parseMultiShotScript(markdown);
+  if (resolutionPlan) {
+    const parsed = parsedCheck.shots || [];
+    if (!parsedCheck.ok || parsed.length !== resolutionPlan.length || resolutionPlan.some((row, i) =>
+      parsed[i].resolution !== row.resolution || (parsed[i].refmodMode === 'continue') !== row.continuing)) {
+      return { ok:false, validation, error:'Invalid adaptive script: verify resolution and both RefMod shots for each continuation.' };
+    }
+  }
   const defaultDir = storiesDir || path.join(__dirname, '..', 'outputs', 'stories');
   let resolvedMdPath = '';
   let resolvedJsonPath = '';
@@ -673,6 +718,7 @@ function compileDetailedStory(story, { allowWarnings = true, outputPath = '', au
     outputPath: resolvedMdPath || null,
     storyJsonPath: resolvedJsonPath || null,
     shots: compiledShots,
+    ...(resolutionPlan && { resolutionPlan }),
     parsedScript: parsedCheck,
     warningsCount: validation.warnings.length,
     allowWarnings,
@@ -688,4 +734,5 @@ module.exports = {
   estimateSpeechSeconds,
   validateDetailedStory,
   compileDetailedStory,
+  compileStory,
 };

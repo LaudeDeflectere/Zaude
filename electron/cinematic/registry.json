@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "model": "minimax-h3-fl2va",
+  "components": [
+    {"id":"wide","kind":"framing","text":"Wide full-body shot","terms":["establishing","whole figure","full body","head to toe"]},
+    {"id":"medium","kind":"framing","text":"Waist-up medium shot","terms":["waist up","mid shot","midriff","medium framing"]},
+    {"id":"close","kind":"framing","text":"Tight close-up","terms":["insert","detail shot","tight framing","fill the frame"]},
+    {"id":"front","kind":"orientation","text":"facing the camera","terms":["head on","frontal","face on"]},
+    {"id":"profile","kind":"orientation","text":"in side profile","terms":["side on","side view","sideways"]},
+    {"id":"back","kind":"orientation","text":"seen from behind","terms":["rear view","from the rear","back to camera"]},
+    {"id":"chair","kind":"prop","text":"chair","terms":["seat","stool"]},
+    {"id":"room-marks","kind":"prop","text":"two floor marks","terms":["blocking marks","tape marks"]},
+    {"id":"sit","kind":"action","text":"lowers onto the chair once and settles","terms":["take a seat","sits down","lowers into a seat","be seated"],"requires":["chair"],"before":{"pose":"standing","position":"chair"},"after":{"pose":"seated"}},
+    {"id":"stand","kind":"action","text":"rises from the chair once and stops upright","terms":["get up","stands up","gets to their feet","gets onto their feet","rise from the seat"],"requires":["chair"],"before":{"pose":"seated","position":"chair"},"after":{"pose":"standing"}},
+    {"id":"walk","kind":"action","text":"walks steadily from the left floor mark to the right floor mark and stops","terms":["cross the room","walk across","crosses","traverses","traverse","go from one mark to the other"],"requires":["room-marks"],"before":{"pose":"standing","position":"left-mark"},"after":{"position":"right-mark"}}
+  ],
+  "sources": [
+    "memory/cinematic-components.seed.json#framing",
+    "memory/cinematic-components.seed.json#orientation",
+    "docs/filmmaking/BENCHMARK_CASES.json#action-sit-01",
+    "docs/filmmaking/BENCHMARK_CASES.json#action-stand-01",
+    "docs/filmmaking/BENCHMARK_CASES.json#action-walk-01",
+    "electron/frame-to-frame.cjs#buildFl2vGraph"
+  ]
+}
