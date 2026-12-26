@@ -4,6 +4,7 @@ import { findShot, running, watchShots } from './shot-tools.js';
 import { openSelectedMicStream, MIC_STORAGE_KEY } from './voice-record-xva.js';
 import { wavOf } from './dub-ui.js';
 
+const TALK_MS = 5 * 60e3; // that long somebody can explain a situation in one go
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const SPARK = '<svg viewBox="0 0 48 48" aria-hidden="true"><g stroke="currentColor" stroke-width="4" stroke-linecap="round">' + Array.from({ length: 11 }, (_, i) => { const a = (i / 11) * 2 * Math.PI - Math.PI / 2; const p = (r) => `${(24 + r * Math.cos(a)).toFixed(1)}" y`; const q = (r) => (24 + r * Math.sin(a)).toFixed(1); const far = i % 2 ? 15.5 : 18; return `<line x1="${p(4)}1="${q(4)}" x2="${p(far)}2="${q(far)}"/>`; }).join('') + '</g></svg>';
 // what Claude does, in words for the user
@@ -16,12 +17,13 @@ export function initCircle({ store, actions, engine }) {
       <header><b>Claude</b><span class="circle-where"></span><button data-c="new" title="Forget this conversation and start a new one">New</button><button data-c="close" aria-label="Close">✕</button></header>
       <div class="circle-log" aria-live="polite"></div>
       <form><textarea rows="2" aria-label="Your wish" placeholder="For example: From 4:00 to 4:20 the mother stays in her chair"></textarea>
-        <div><button type="button" data-c="mic" title="Say it instead of writing. Press again when you are done.">🎤 Talk</button><span></span><button type="button" data-c="stop" hidden>Stop</button><button class="primary">Send</button></div></form>
+        <div><button type="button" data-c="mic" title="Say it instead of writing. Press again when you are done; it is sent at once.">🎤 Talk</button><span></span><button type="button" data-c="stop" hidden>Stop</button><button class="primary">Send</button></div></form>
     </section>
+    <button class="circle-mic" data-c="speak" title="Speak to Claude: press, explain what should change, press again" aria-label="Speak to Claude">🎤</button>
     <button class="circle-btn" data-c="open" title="Talk to Claude about your film" aria-label="Talk to Claude">${SPARK}<i hidden></i></button>`;
   document.body.append(root);
   const $ = (q) => root.querySelector(q); const box = $('.circle-box'); const log = $('.circle-log'); const input = $('textarea'); const badge = $('.circle-btn i');
-  let busy = false; let mic = null; let checks = 0; let folder; let waiting = [];
+  let busy = false; let mic = null; let hearing = false; let opening = false; let checks = 0; let folder; let waiting = [];
   const saved = () => store.get().circle || { log: [] };
   const keep = (entry) => { const c = saved(); store.set({ circle: { ...c, log: [...(c.log || []), entry].slice(-80) } }); if (store.get().projectFolder) actions.scheduleSave(); draw(); };
 
@@ -65,27 +67,35 @@ export function initCircle({ store, actions, engine }) {
     if (checks > 2 || !good.length) keep({ who: lost.length ? 'bad' : 'hint', text: good.length ? 'The shots are ready.' : `The shot could not be made: ${lost[0].error}` }); else send(text, false);
   });
 
-  // ---------- talking ----------
+  // ---------- talking: press, explain, press again; the words go to Claude at once ----------
+  function micLooks() {
+    const s = mic ? Math.floor((Date.now() - mic.since) / 1000) : 0; const small = $('[data-c="speak"]'); const b = $('[data-c="mic"]');
+    b.classList.toggle('on', Boolean(mic)); small.classList.toggle('on', Boolean(mic)); b.textContent = mic ? `⏹ Done, send · ${clock(s)}` : '🎤 Talk'; small.textContent = mic ? '⏹' : '🎤';
+    small.setAttribute('aria-label', mic ? 'Done, send to Claude' : 'Speak to Claude');
+  }
+  function drop() { if (!mic) return; const m = mic; mic = null; clearInterval(m.tick); clearTimeout(m.end); m.stream.getTracks().forEach((t) => t.stop()); m.ctx.close(); micLooks(); }
   async function talk() {
-    const b = $('[data-c="mic"]');
+    if (hearing || opening) return;
     if (mic) {
-      const m = mic; mic = null; b.classList.remove('on'); b.textContent = '🎤 Talk'; const n = m.chunks.reduce((a, x) => Math.max(a, x.at + x.x.length), 0);
+      const m = mic; mic = null; clearInterval(m.tick); clearTimeout(m.end); micLooks(); const n = m.chunks.reduce((a, x) => Math.max(a, x.at + x.x.length), 0);
       const from = m.chunks.length ? m.chunks[0].at : 0; m.stream.getTracks().forEach((t) => t.stop()); const rate = m.ctx.sampleRate; m.ctx.close(); if (n - from < rate / 2) return;
-      input.placeholder = 'Listening to what you said …'; const res = await window.zaudeDub.transcribe({ bytes: wavOf(m.chunks, rate, from, n) }).catch((e) => ({ ok: false, error: e.message }));
-      input.placeholder = 'What should change?'; if (res.ok) { input.value = `${input.value} ${res.text}`.trim(); input.focus(); } else keep({ who: 'bad', text: `I could not understand it: ${res.error}` });
+      hearing = true; input.placeholder = 'Understanding what you said …'; const res = await window.zaudeDub.transcribe({ bytes: wavOf(m.chunks, rate, from, n) }).catch((e) => ({ ok: false, error: e.message }));
+      hearing = false; input.placeholder = 'What should change?';
+      if (res.ok) { const words = `${input.value} ${res.text}`.trim(); if (busy) { input.value = words; keep({ who: 'hint', text: 'I am still working. Your words wait in the field; press Send when I am done.' }); } else { input.value = ''; send(words); } } else keep({ who: 'bad', text: `I could not understand it: ${res.error}` });
       return;
     }
     if (store.get().recordingMic) return;
+    box.hidden = false; where(); draw(); opening = true;
     try {
       let id = ''; try { id = localStorage.getItem(MIC_STORAGE_KEY) || ''; } catch { /* default */ }
-      const stream = await openSelectedMicStream(id); const ctx = new AudioContext(); await ctx.audioWorklet.addModule('src/mic-worklet.js'); const m = { stream, ctx, chunks: [] };
+      const stream = await openSelectedMicStream(id); const ctx = new AudioContext(); await ctx.audioWorklet.addModule('src/mic-worklet.js'); const m = { stream, ctx, chunks: [], since: Date.now() };
       const tap = new AudioWorkletNode(ctx, 'mic-tap', { numberOfOutputs: 0 }); ctx.createMediaStreamSource(stream).connect(tap); tap.port.onmessage = ({ data }) => m.chunks.push(data);
-      engine.pause(); window.zaudeDub.listen(); mic = m; b.classList.add('on'); b.textContent = '⏹ Done'; setTimeout(() => { if (mic === m) talk(); }, 60000);
-    } catch (e) { keep({ who: 'bad', text: `The microphone could not be opened: ${e.message}` }); }
+      engine.pause(); window.zaudeDub.listen(); mic = m; micLooks(); m.tick = setInterval(micLooks, 1000); m.end = setTimeout(() => { if (mic === m) talk(); }, TALK_MS);
+    } catch (e) { keep({ who: 'bad', text: `The microphone could not be opened: ${e.message}` }); } finally { opening = false; }
   }
 
   const act = {
-    open: () => { box.hidden = !box.hidden; if (!box.hidden) { where(); draw(); input.focus(); } }, close: () => { box.hidden = true; }, stop: () => api.stop(), mic: talk,
+    open: () => { box.hidden = !box.hidden; if (!box.hidden) { where(); draw(); input.focus(); } }, close: () => { drop(); box.hidden = true; }, stop: () => api.stop(), mic: talk, speak: talk,
     new: async () => { await api.forget(); busy = false; store.set({ circle: { log: [] } }); if (store.get().projectFolder) actions.scheduleSave(); draw(); },
   };
   // the circle can be dragged out of the way; its place is remembered
@@ -98,7 +108,7 @@ export function initCircle({ store, actions, engine }) {
   root.addEventListener('click', (e) => { if (dragged) { dragged = false; return; } const b = e.target.closest('[data-c]'); if (b) act[b.dataset.c](); });
   $('form').addEventListener('submit', (e) => { e.preventDefault(); const t = input.value; if (busy || !t.trim()) return; input.value = ''; send(t); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('form').requestSubmit(); } });
-  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { box.hidden = true; } e.stopPropagation(); });
+  root.addEventListener('keydown', (e) => { if (e.key === 'Escape') { drop(); box.hidden = true; } e.stopPropagation(); });
   store.subscribe((s) => { if (s.projectFolder !== folder) { folder = s.projectFolder; draw(); } });
   store.subscribeTime(() => { if (!box.hidden) where(); });
   draw();

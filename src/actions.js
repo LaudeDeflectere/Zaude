@@ -1134,13 +1134,14 @@ export function createActions(store, engine) {
       tracks: s.tracks,
       beats: s.beats,
     };
+    if (s.zdFilePath) data.media = s.media;
     if (s.captions) data.captions = s.captions; // subtitle file (.ass/.srt) in the project folder, burned in on export
     if (s.set3d) data.set3d = s.set3d;
     if (s.projectRefmods) data.refmods = s.projectRefmods; // only these RefMods are shown in this project
     if (s.circle) data.circle = s.circle; // the conversation with the Claude circle
     if (s.cast) data.cast = s.cast; // the characters and their voice samples
     const res = await api.save(s.projectFolder, data);
-    log(res.ok ? 'Project saved' : 'Could not save the project: ' + res.error);
+    log(res.ok ? (s.zdFilePath ? 'Kept on this computer. "Save .zd" puts it into the file.' : 'Project saved') : 'Could not save the project: ' + res.error);
     return res;
   }
 
@@ -1164,6 +1165,7 @@ export function createActions(store, engine) {
       cast: s.cast,
       projectRefmods: s.projectRefmods,
       circle: s.circle,
+      projectFolder: s.projectFolder,
     }).finally(() => {
       stopProgress();
       if (engine && engine.setLoading) engine.setLoading(null);
@@ -1218,6 +1220,10 @@ export function createActions(store, engine) {
       beats: p.beats ? T.setBeatGrid(T.defaultBeats(), p.beats) : T.defaultBeats(),
       media: Array.isArray(p.media) ? p.media : [],
       set3d: p.set3d || null,
+      cast: p.cast || null,
+      projectRefmods: Array.isArray(p.refmods) ? p.refmods : null,
+      circle: p.circle || null,
+      captions: p.captions || null,
       selected: null,
       selectedIds: [],
       binSelected: null,
@@ -1225,7 +1231,7 @@ export function createActions(store, engine) {
       future: [],
       playhead: 0,
       playing: false,
-      log: `Opened ${p.name}.zd (${res.assetCount} embedded media file${res.assetCount === 1 ? '' : 's'})`,
+      log: res.continued ? `Opened ${p.name}.zd, with everything you did in it last time` : `Opened ${p.name}.zd (${res.assetCount} embedded media file${res.assetCount === 1 ? '' : 's'})`,
     });
     return res;
   }

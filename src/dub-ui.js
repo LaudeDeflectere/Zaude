@@ -3,6 +3,7 @@
 import * as D from './dub.js';
 import * as T from './timeline.js';
 import { openCharacters, convertAll } from './characters-ui.js';
+import { mouthFrame } from './mouth-frame.js';
 import { openSelectedMicStream, MIC_STORAGE_KEY } from './voice-record-xva.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -55,17 +56,19 @@ export function dubPanel(ctx) {
         <button data-do="cutstart" title="The shot begins at the playhead; everything behind moves up">⇤ Begin here</button>
         <button data-do="cutend" title="The shot ends at the playhead; everything behind moves up">End here ⇥</button>
         <button data-do="tighten" title="Cuts the waiting time before the first and after the last word">Cut waiting time</button></div>
-      <div class="dub-row"><button data-do="slow" class="ai">＋ Slow shot after this</button><button data-do="better" class="ai">✨ Better picture</button><button data-do="other" title="Changes between the better and the old picture of this shot">⇄ Old / new</button></div>
+      <div class="dub-row"><button data-do="slow" class="ai">＋ Slow shot after this</button><button data-do="better" class="ai">✨ Better picture</button><button data-do="lips" class="ai" title="Draws only the mouth again, so that it moves with your new voice">👄 Move the lips</button><button data-do="other" title="Changes between the better and the old picture of this shot">⇄ Old / new</button></div>
       <div class="dub-slow" hidden>
         <textarea data-f="slowtext" rows="4" aria-label="What happens in the slow shot"></textarea>
         <div class="dub-row"><label>Seconds <input type="number" data-f="slowsec" min="3" max="10" step="1" value="5"></label><button data-do="slowgo" class="primary">Make it</button><button data-do="slowoff">Close</button></div></div>
       <div class="dub-better" hidden><div class="dub-row"></div></div>
+      <div class="dub-lips" hidden><p>Pull a frame around <b>mouth and chin</b> in the big picture. It must be large enough for every movement of the head.</p>
+        <div class="dub-row"><button data-do="lipslook">▶ Check with the shot</button><button data-do="lipsgo" class="primary" disabled>Move the lips</button><button data-do="lipsoff">Close</button></div></div>
     </div>
     <div class="dub-status" role="status"></div>`;
   const $ = (q) => root.querySelector(q);
   const f = (n) => $(`[data-f="${n}"]`);
   const box = $('.dub-list'); const status = $('.dub-status');
-  let lines = []; let current = null; let rec = null; let busy = false; let listKey = ''; let stopAt = null; let lastClips = null; let slowJob = null; let afterSave = null;
+  let lines = []; let current = null; let rec = null; let busy = false; let listKey = ''; let stopAt = null; let lastClips = null; let slowJob = null; let afterSave = null; let lipsFor = null; let mouth = null;
   f('slowtext').value = SLOW;
 
   const say = (text, bad = false) => { status.textContent = text; status.classList.toggle('bad', bad); };
@@ -115,7 +118,8 @@ export function dubPanel(ctx) {
 
   function drawShot() {
     const c = shotNow(); $('.dub-shotname').textContent = c ? `Shot ${c.name}` : 'No shot at the playhead';
-    for (const b of ['cutstart', 'cutend', 'tighten', 'slow', 'better', 'addline']) $(`[data-do="${b}"]`).disabled = !c || Boolean(rec);
+    if (lipsFor && (!c || c.id !== lipsFor)) closeLips();
+    for (const b of ['cutstart', 'cutend', 'tighten', 'slow', 'better', 'lips', 'addline']) $(`[data-do="${b}"]`).disabled = !c || Boolean(rec);
     $('[data-do="tighten"]').disabled = !c || !(c.lines || []).length || Boolean(rec);
     $('[data-do="slowgo"]').disabled = !c || Boolean(slowJob);
     $('[data-do="other"]').hidden = !c || !c.other;
@@ -261,7 +265,29 @@ export function dubPanel(ctx) {
     } catch (e) { say(`Slow shot: ${e.message}`, true); } finally { slowJob = null; drawShot(); }
   }
 
+  // ---------- H3 Image and lips ----------
+  const whole = (c) => { const { srcIn, dur } = D.lipVoices(store.get().clips, c); return { clipId: c.id, path: c.path, srcIn, dur, fileDur: Number(c.srcDur) || srcIn + dur, name: c.name, folder: store.get().projectFolder }; };
+  const begun = (res, c, label) => { if (!res || !res.ok) return void say((res && res.error) || 'It could not start.', true); actions.generationEvent({ type: 'start', id: res.id, replaceClipId: c.id, queuePos: res.queuePos, progress: 0.02, label }); return true; };
+  async function redraw(go) {
+    const c = shotNow(); if (!c) return; const row = $('.dub-better').firstElementChild;
+    if (go) { $('.dub-better').hidden = true; if (begun(await window.zaudeAI.finishShot({ ...whole(c), kind: 'redraw' }), c, 'H3 Image …')) say('H3 Image draws the shot again. You can go on working; "Old / new" brings the old picture back.'); return; }
+    row.textContent = 'Counting the drawings…'; const res = await window.zaudeAI.finishShot({ ...whole(c), kind: 'redraw', look: true }); if (!res.ok) { $('.dub-better').hidden = true; return void say(res.error, true); }
+    row.innerHTML = `<span>${res.drawings} different drawings, about ${Math.max(1, Math.round((res.drawings * 28 + 30) / 60))} minutes.</span><button data-better="h3image-go" class="primary">Draw them</button>`;
+  }
+  function closeLips() { lipsFor = null; if (mouth) mouth.remove(); mouth = null; $('.dub-lips').hidden = true; }
+  function openLips() {
+    if (lipsFor) return closeLips(); const c = shotNow(); if (!c) return;
+    if (!D.lipVoices(store.get().clips, c).voices.length) return say((c.lines || []).some((l) => !l.inner) ? 'Record the line of this shot first. The lips then follow your voice.' : 'Nobody speaks out loud in this shot.', true);
+    engine.pause(); mouth = mouthFrame({ start: c.mouth || null, onChange: (b) => { $('[data-do="lipsgo"]').disabled = !b; } }); if (!mouth) return say('Open the viewer first.', true);
+    lipsFor = c.id; $('.dub-lips').hidden = false; $('[data-do="lipsgo"]').disabled = !c.mouth; $('.dub-lips').scrollIntoView({ block: 'nearest' }); say('');
+  }
+  async function moveLips() {
+    const c = shotNow(); const b = mouth && mouth.box(); if (!c || !b) return; const { voices, words } = D.lipVoices(store.get().clips, c); closeLips();
+    store.set({ clips: store.get().clips.map((x) => (x.path === c.path ? { ...x, mouth: b } : x)) }); // the next time the frame is already there
+    if (begun(await window.zaudeAI.finishShot({ ...whole(c), kind: 'lips', voices, words, box: b }), c, 'Moving the lips …')) say('The lips are being drawn, about two minutes. "Old / new" brings the old picture back.');
+  }
   async function better(method) {
+    if (/^h3image/.test(method)) return redraw(method === 'h3image-go');
     const c = shotNow(); if (!c) return; $('.dub-better').hidden = true;
     if (method === 'deno') { const { openDenoUpscaleModal } = await import('./deno-upscale-ui.js'); await openDenoUpscaleModal({ clip: c, actions, replace: true }); return; }
     const res = await window.zaudeAI.upscaleClips({ clips: [{ clipId: c.id, path: c.path, start: 0, end: Number(c.srcDur) || c.dur }], method, quality: method === 'seedvr2-1080p' ? '1080' : '640' });
@@ -289,10 +315,11 @@ export function dubPanel(ctx) {
     unline: () => { const l = now(); if (l) actions.commitClips(D.removeLine(store.get().clips, l.line.id), 'Line removed (Ctrl+Z brings it back)'); },
     tighten: () => { const c = shotNow(); const n = c && D.tighten(store.get().clips, c.id); if (n) actions.commitClips(n, 'Waiting time cut'); else say('There is no waiting time to cut in this shot.'); },
     other: () => { const c = shotNow(); if (c && c.other) actions.commitClips(D.swapPicture(store.get().clips, c), 'Other version of the shot'); }, // compare old and new
+    lips: openLips, lipsoff: closeLips, lipsgo: moveLips, lipslook: () => { const c = shotNow(); if (!c) return; engine.seekTo(c.start); stopAt = T.clipEnd(c) - 0.08; engine.play(); },
     slow: () => { $('.dub-slow').hidden = !$('.dub-slow').hidden; }, slowoff: () => { $('.dub-slow').hidden = true; },
     better: async () => {
       const b = $('.dub-better'); b.hidden = !b.hidden; if (b.hidden) return;
-      const row = b.firstElementChild; row.innerHTML = '<button data-better="deno" title="Draws the shot again from its saved data, larger and finer">Finer and larger</button><button data-better="esrgan-2x" title="Only sharper and twice as large, the drawing stays">Sharper, fast</button>';
+      const row = b.firstElementChild; row.innerHTML = '<button data-better="deno" title="Draws the shot again from its saved data, larger and finer">Finer and larger</button><button data-better="h3image" title="Every drawing of the shot is drawn again by H3 Image: the sharpest lines, but it takes longest. Best for quiet shots and close-ups">H3 Image, sharpest</button><button data-better="esrgan-2x" title="Only sharper and twice as large, the drawing stays">Sharper, fast</button>';
       const caps = await window.zaudeAI.upscaleCapabilities().catch(() => null); // asks tranklena, which can take a moment
       if (caps && caps.hasSeedVR2 && !row.querySelector('[data-better="seedvr2-1080p"]')) row.insertAdjacentHTML('beforeend', '<button data-better="seedvr2-1080p">1080p, slow</button>');
     },

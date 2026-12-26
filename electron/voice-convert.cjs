@@ -72,7 +72,7 @@ function createVoiceConverter({ launch = startConverter, timeoutMs = 180000 } = 
     return { ok: true, path: target, seconds: res.seconds, device: res.device, like: res.like_character };
   }
   // What is said in a recording (for talking to the Claude circle).
-  async function transcribe(wav) { timers.forEach(clearTimeout); timers = []; const res = await ask({ cmd: 'transcribe', source: fs.readFileSync(wav).toString('base64') }, 90000); rest(); return res; }
+  async function transcribe(wav) { timers.forEach(clearTimeout); timers = []; const res = await ask({ cmd: 'transcribe', source: fs.readFileSync(wav).toString('base64') }, 300000); rest(); return res; }
   // Gets the speech recognition ready while the user is still talking.
   function listen() { timers.forEach(clearTimeout); timers = []; ask({ cmd: 'listen' }, 90000).then(() => { if (!waiting.size && child) rest(); }); }
   // Loads the voices while the user still counts down.

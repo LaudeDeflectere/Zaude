@@ -517,6 +517,7 @@ const mannimmate = require('./mannimmate.cjs');
 const tranklenaRunner = require('./tranklena-runner.cjs');
 const directGpu = require('./direct-gpu.cjs');
 const shotRecipes = require('./shot-recipes.cjs');
+const shotFinish = require('./shot-finish.cjs');
 
 // Durable Tranklena job execution: upload the job and inputs to the runner on tranklena,
 // let it execute there, and follow/download results. Falls back to the local CLI when the
@@ -815,6 +816,7 @@ function registerAiHandlers() {
     const useRefmodUpscale = Boolean(input && input.mode === 'upscale-refmod');
     const useDenoUpscale = Boolean(input && input.mode === 'upscale-deno');
     const useRecipe = Boolean(input && input.mode === 'recipe');
+    const useFinish = input && input.mode === 'upscale-h3image' ? 'redraw' : input && input.mode === 'lips' ? 'lips' : null;
     let useWorker = Boolean(input && input.backend === 'worker');
     const onEv = (ev) => {
       if (ev.etaSec && activeJob && activeJob.id === id) activeJob.remainingEta = ev.etaSec;
@@ -835,7 +837,7 @@ function registerAiHandlers() {
       notifyDone({ ok: false, error: message, fallback_reason: fallbackReason || '' });
       queueMicrotask(() => { pumpJobQueue(); broadcastQueueStatus(); });
     };
-    if (!preparedDialogue && !useRecipe && !useEsrgan && !useSeedVR2 && !useRefmodUpscale && !useModal && !useLocal && !(activeJob && activeJob.backend === 'local')) {
+    if (!preparedDialogue && !useRecipe && !useFinish && !useEsrgan && !useSeedVR2 && !useRefmodUpscale && !useModal && !useLocal && !(activeJob && activeJob.backend === 'local')) {
       try {
         const cfg = workerSettings();
         if (useWorker) {
@@ -939,6 +941,9 @@ function registerAiHandlers() {
         : direct();
     } else if (useRecipe) {
       const direct = () => shotRecipes.run({ recipeFile: input.recipe, changes: input.changes, outDir: input.outDir, name: input.name, onEvent: onEv });
+      job = directGpu.route({ runnerUrls: [], comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(), viaRunner: direct, direct, onEvent: onEv });
+    } else if (useFinish) {
+      const direct = () => shotFinish[useFinish]({ ...input, onEvent: onEv });
       job = directGpu.route({ runnerUrls: [], comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(), viaRunner: direct, direct, onEvent: onEv });
     } else if (useDenoUpscale) {
       const direct = () => denoUpscaleLib.runDenoStage2Upscale({
@@ -1176,7 +1181,7 @@ function registerAiHandlers() {
           replaceClipId: (input && input.replaceClipId) || null,
           srcOffset: better && input.mode === 'upscale-refmod' ? Math.max(0, Number(input.start) || 0) : 0, // the new file begins here in the old one
           recipe: result.recipe || null,
-          fileDur: better || input.mode === 'recipe' ? (await project.probeFile(result.path))?.duration || 0 : 0,
+          fileDur: better || ['recipe', 'lips'].includes(input.mode) ? (await project.probeFile(result.path))?.duration || 0 : 0,
           latent: result.latent || null,
           latentLabel,
           dryRun: Boolean(result.dryRun),
@@ -2067,7 +2072,7 @@ function registerAiHandlers() {
   });
 
   // ---------- voice lines: recordings and their character voices live in <project>/voices ----------
-  const dubDir = (folder) => path.join(folder && projectFolders().includes(folder) ? folder : (loadSettings().outDir || defaultOutDir()), folder ? 'voices' : 'voice_audio');
+  const dubDir = (folder) => path.join(folder && (projectFolders().includes(folder) || zdSessionDirs.has(folder)) ? folder : (loadSettings().outDir || defaultOutDir()), folder ? 'voices' : 'voice_audio');
   ipcMain.handle('dub:saveTake', async (_e, { bytes, name = 'line', folder = '' } = {}) => {
     const saved = audioRecording.saveMicRecordingToWav({ bytes, name, outDir: dubDir(folder) });
     if (!saved.ok) return saved;
@@ -2791,6 +2796,21 @@ function registerAiHandlers() {
     return { ok: true, id, queuePos };
   });
 
+  // Finishing a shot with H3: "redraw" = drawn again by H3 Image, "lips" = the mouth follows the new voice. look: only count the drawings.
+  ipcMain.handle('ai:finishShot', async (event, { kind, clipId, path: video, srcIn = 0, dur, fileDur, name, folder, voices = [], words = '', box = null, look = false } = {}) => {
+    const good = (f) => typeof f === 'string' && media.isAllowedMedia(f, mediaRoots()) && fs.existsSync(f);
+    if (!['redraw', 'lips'].includes(kind) || !good(video) || !(dur > 0) || !(fileDur > 0)) return { ok: false, error: 'This shot has no usable video file.' };
+    const shot = { video, srcIn: Number(srcIn) || 0, dur: Number(dur), fileDur: Number(fileDur) };
+    try {
+      if (look) return { ok: true, ...(await shotFinish.countDrawings(shot)) };
+      if (kind === 'lips') { shotFinish.boxOf(box, 864, 480); if (!voices.length || !voices.every((v) => good(v.path))) throw new Error('There is no new voice on this shot yet.'); }
+    } catch (e) { return { ok: false, error: e.message }; }
+    const settings = loadSettings(); const id = crypto.randomUUID(); const send = (p) => { if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...p }); };
+    const home = folder && (projectFolders().includes(folder) || zdSessionDirs.has(folder)) ? path.join(folder, 'shots') : settings.outDir; const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
+    jobQueue.push({ id, input: { ...shot, mode: kind === 'lips' ? 'lips' : 'upscale-h3image', voices, words: String(words || ''), box, name: String(name || 'shot'), outDir: home, replaceClipId: clipId, prompt: '' }, mannimmateDir: settings.mannimmateDir, settings, send, estSec: kind === 'lips' ? 100 : 500 });
+    pumpJobQueue(); broadcastQueueStatus(); return { ok: true, id, queuePos };
+  });
+
   ipcMain.handle('ai:upscaleClips', (event, { clips = [], method = 'refmod-refine', quality = '640' } = {}) => {
     const settings = loadSettings();
     const mannimmateDir = settings.mannimmateDir;
@@ -2866,7 +2886,7 @@ function registerAiHandlers() {
 
   ipcMain.handle('project:save', (_e, folder, data) => {
     if (typeof folder !== 'string' || !folder) return { ok: false, error: 'No folder given.' };
-    return project.saveProject(folder, data, projectFolders());
+    return project.saveProject(folder, data, [...projectFolders(), ...zdSessionDirs]); // an opened .zd is kept in its unpacked folder
   });
 
   // Files dragged in from the file manager: remember their folders (so they still play after a
@@ -2992,14 +3012,23 @@ function registerAiHandlers() {
       targetPath = res.filePath.toLowerCase().endsWith('.zd') ? res.filePath : res.filePath + '.zd';
     }
     const sendProgress = (p) => { if (!event.sender.isDestroyed()) event.sender.send('zd:progress', p); };
-    return zdFormat.writeZdFile(targetPath, {
+    const readNotes = (folder) => { try { return fs.readFileSync(path.join(folder, 'zaude-notes.md'), 'utf8'); } catch { return ''; } };
+    const saved = await zdFormat.writeZdFile(targetPath, {
       name: input.name || path.basename(targetPath, '.zd'),
       format: input.format,
       resolution: input.resolution,
       clips: input.clips,
       media: input.media,
       set3d: input.set3d,
+      tracks: input.tracks,
+      beats: input.beats,
+      cast: input.cast,
+      projectRefmods: input.projectRefmods,
+      circle: input.circle,
+      notes: readNotes(input.projectFolder),
     }, sendProgress);
+    if (saved.ok && zdSessionDirs.has(input.projectFolder)) zdFormat.markSession(input.projectFolder, saved.filePath);
+    return saved;
   });
 
   ipcMain.handle('project:openZd', async (event, maybePath) => {

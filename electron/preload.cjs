@@ -102,6 +102,7 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   setSettings: (input) => ipcRenderer.invoke('ai:settings:set', input),
   startTextToVideo: (input) => ipcRenderer.invoke('ai:textToVideo:start', input),
   recipeRead: (file) => ipcRenderer.invoke('ai:recipe:read', file),
+  finishShot: (input) => ipcRenderer.invoke('ai:finishShot', input),
   recipeRun: (input) => ipcRenderer.invoke('ai:recipe:run', input),
   cancelTextToVideo: (id) => ipcRenderer.invoke('ai:textToVideo:cancel', id),
   mannimmateOptions: (dir) => ipcRenderer.invoke('ai:mannimmate:options', dir),

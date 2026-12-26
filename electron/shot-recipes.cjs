@@ -106,4 +106,4 @@ function run({ recipeFile, changes = {}, outDir, name = 'shot', onEvent = () => 
   return { promise, cancel() { cancelled = true; if (promptId) comfyLive.cancelComfyPrompt({ baseUrl, promptId }).catch(() => {}); } };
 }
 
-module.exports = { read, change, framesFor, run, promptOf: (file) => writers(read(file).graph)[0].inputs.prompt };
+module.exports = { upload, read, change, framesFor, run, promptOf: (file) => writers(read(file).graph)[0].inputs.prompt };

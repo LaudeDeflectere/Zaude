@@ -4090,7 +4090,11 @@ button.btn-purple:hover:not(:disabled) {
 .dub-list i.new { color: #f5b84b; }
 .dub-empty { padding: 1rem; color: var(--muted); }
 .dub-line, .dub-shot { flex: none; display: flex; flex-direction: column; gap: .55rem; padding: .6rem; border-top: 1px solid var(--line2); }
-.dub-line[hidden], .dub-slow[hidden], .dub-better[hidden] { display: none; }
+.dub-line[hidden], .dub-slow[hidden], .dub-better[hidden], .dub-lips[hidden] { display: none; }
+.dub-lips p { margin: 6px 0; }
+.mouth-layer { position: absolute; inset: 0; z-index: 30; cursor: crosshair; touch-action: none; }
+.mouth-box { position: absolute; border: 2px solid #ff8fc7; border-radius: 8px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 9999px rgba(0, 0, 0, .25); pointer-events: none; clip-path: none; }
+.mouth-box[hidden] { display: none; }
 .dub-time { color: var(--muted); }
 .dub-kind { display: inline-flex; }
 .dub-kind button:first-child { border-radius: 6px 0 0 6px; }
@@ -4152,7 +4156,11 @@ button.btn-purple:hover:not(:disabled) {
 .circle-box form { padding: .7rem; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: .5rem; }
 .circle-box form div { display: flex; gap: .5rem; } .circle-box form div span { flex: 1; }
 .circle-box textarea { width: 100%; resize: none; background: var(--field); border: 1px solid var(--line2); border-radius: 8px; padding: .5rem; line-height: 1.35; }
-.circle-box [data-c="mic"].on { background: #b91c1c; border-color: #ef4444; }
+.circle .circle-box [data-c="mic"].on { background: #b91c1c; border-color: #ef4444; }
 .circle-box.below { bottom: auto; top: 68px; } .circle-box.from-left { right: auto; left: 0; }
 .circle-btn { touch-action: none; }
+.circle-mic { position: absolute; right: 48px; bottom: -6px; width: 30px; height: 30px; padding: 0; border: 2px solid var(--panel, #1f2329); border-radius: 50%; background: #fff; color: #7c2d12; font-size: 14px; line-height: 1; display: grid; place-items: center; z-index: 1; }
+.circle-mic:hover { background: #ffe8dd; } .circle .circle-mic.on { background: #dc2626; color: #fff; animation: circle-talk 1.2s ease-in-out infinite; }
+@keyframes circle-talk { 50% { box-shadow: 0 0 0 7px rgba(220, 38, 38, .25); } }
+@media (prefers-reduced-motion: reduce) { .circle-mic.on { animation: none; } }
 .circle [hidden] { display: none !important; }
