@@ -203,8 +203,8 @@ test('saveMicRecordingToWav converts WebM/Opus bytes to 48kHz mono WAV and prelo
 test('ADR lip-sync recording pre-buffers video during 3-2-1, rolls playhead, mutes video audio, and keeps extra audio tracks audible', () => {
   const engineSrc = fs.readFileSync(path.resolve('src/engine.js'), 'utf8');
   assert.match(engineSrc, /async function prebufferAt\(/);
-  assert.match(engineSrc, /muteVideoIfNeeded\(videoGain, video, vc, Boolean\(s\.recordingMic\)\)/);
-  assert.match(engineSrc, /muteVideoIfNeeded\(entry\.gain, entry\.videoEl, oc, Boolean\(s\.recordingMic\)\)/);
+  assert.match(engineSrc, /setGain\(videoGain, video, vc, t, mustBeSilent\(vc, Boolean\(s\.recordingMic\)\)\)/);
+  assert.match(engineSrc, /setGain\(entry\.gain, entry\.videoEl, oc, t, mustBeSilent\(oc, Boolean\(s\.recordingMic\)\)\)/);
   assert.match(engineSrc, /c\.kind === 'video' && vsOn\(c\) && !s\.recordingMic/);
   assert.match(engineSrc, /prebufferAt,\s*sync/);
 

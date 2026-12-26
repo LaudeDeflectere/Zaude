@@ -1,6 +1,8 @@
 // Everything the editor can do: editing, playback, the bin, the project file, and the AI events.
 // Panels and keyboard shortcuts call these; they change the store and nothing else.
+import * as D from './dub.js';
 import * as T from './timeline.js';
+import { rampSource } from './time-ramp.js';
 
 const SNAP_PX = 8;
 export const PPS_MIN = 0.5;   // zoom out to see 1-minute, 2-minute, 3-minute+ intervals
@@ -126,7 +128,7 @@ export function createActions(store, engine) {
     flushGesture();
     const s = get();
     if (!Array.isArray(nextClips)) return;
-    const g = guardLocks(s.clips, nextClips, message);
+    const g = guardLocks(s.clips, D.afterEdit(s.clips, nextClips), message);
     if (g.noop) return log(g.message);
     const clips = g.clips;
     message = g.message;
@@ -145,7 +147,7 @@ export function createActions(store, engine) {
   function liveChange(key, nextClips, message) {
     const s = get();
     if (!Array.isArray(nextClips)) return;
-    const g = guardLocks(s.clips, nextClips, message);
+    const g = guardLocks(s.clips, D.afterEdit(s.clips, nextClips), message);
     if (g.noop) return log(g.message);
     const clips = g.clips;
     message = g.message;
@@ -499,7 +501,7 @@ export function createActions(store, engine) {
       .slice(0, 100).map((time) => ({
         id: `fx-${Math.random().toString(36).slice(2, 10)}`,
         kind,
-        sourceTime: Math.round(((Number(clip.srcIn) || 0) + (time - clip.start) * (Number(clip.speed) || 1)) * 1000) / 1000,
+        sourceTime: Math.round(((Number(clip.srcIn) || 0) + rampSource(clip, time - clip.start)) * 1000) / 1000,
         strength: Math.max(0.05, Math.min(1, Number(strength) || 0.5)),
         color: /^#[0-9a-f]{6}$/i.test(color) ? color.toUpperCase() : '#FFFFFF',
       }));
@@ -508,6 +510,37 @@ export function createActions(store, engine) {
     const next = s.clips.map((c) => c.id === videoId ? { ...c, danceFx: [...previous, ...hits].slice(-150) } : c);
     commit(next, `Added ${hits.length} ${kind === 'flash' ? 'color flash' : 'punch zoom'} hit${hits.length === 1 ? '' : 's'} to ${clip.name}`);
     return hits.length;
+  }
+
+  // Lays a Choreo Edit plan on the timeline: ramped clips on V1, the song on A1. Replaces the current
+  // timeline (undo brings it back) unless there is a locked clip in the way.
+  function applyChoreo(plan) {
+    const s = get();
+    if (!plan || !plan.ok || !plan.segments?.length) return { ok: false, error: 'There is no edit to place.' };
+    if (s.clips.some(T.isLocked)) return { ok: false, error: 'Unlock the locked clips first; a Choreo Edit replaces the timeline.' };
+    const base = (filePath) => filePath.split(/[\\/]/).pop();
+    const common = { transition: 0, volume: 1, opacity: 1 };
+    const taken = new Set(s.clips.map((c) => c.id));
+    const freshId = () => { let id = T.newId(); while (taken.has(id)) id = T.newId(); taken.add(id); return id; };
+    const known = new Map((s.media || []).map((m) => [m.path, m]));
+    const clips = plan.segments.map((seg) => ({
+      ...common, id: freshId(), track: 'V1', kind: 'video', name: base(seg.path), path: seg.path,
+      start: seg.start, dur: seg.dur, srcIn: seg.srcIn, srcDur: seg.srcDur,
+      speed: seg.ramp[seg.ramp.length - 1].s / seg.dur, ramp: seg.ramp, fill: true,
+      muted: true, hasAudio: Boolean(known.get(seg.path)?.hasAudio),
+      ...(seg.fx?.length ? { danceFx: seg.fx.map((fx) => ({ id: `fx-${freshId()}`, kind: fx.kind, sourceTime: Math.round((seg.srcIn + rampSource({ ramp: seg.ramp, dur: seg.dur, speed: 1 }, fx.t)) * 1000) / 1000, strength: fx.strength, color: '#FFFFFF' })) } : {}),
+      choreo: { lead: seg.lead, why: seg.why, pace: Number((seg.pace ?? 0).toFixed(2)) },
+    }));
+    clips.push({
+      ...common, id: freshId(), track: 'A1', kind: 'audio', name: base(plan.musicPath), path: plan.musicPath,
+      start: 0, dur: plan.duration, srcIn: plan.from, srcDur: plan.musicDuration, speed: 1, muted: false, hasAudio: true,
+      fadeIn: plan.from > 0.05 ? 0.03 : 0, fadeOut: 0.6,
+    });
+    commit(clips, `Choreo Edit: ${plan.segments.length} shots on ${base(plan.musicPath)} (${Math.round(plan.bpm)} BPM)`);
+    const markers = plan.beats.map((t) => ({ id: freshId(), time: t, kind: plan.bars.some((b) => Math.abs(b.start - t) < 0.03) ? 'downbeat' : 'beat' }));
+    store.set({ beats: T.setBeatGrid(T.defaultBeats(), { enabled: true, bpm: Math.round(plan.bpm * 10) / 10, offset: Math.max(0, plan.bars.find((b) => b.start >= -0.03)?.start || 0), markers }), playhead: 0, selected: null, selectedIds: [], exportCfg: { ...s.exportCfg, fps: T.FPS } }); // cuts sit on the 24 fps grid
+    scheduleSave();
+    return { ok: true, shots: plan.segments.length };
   }
 
   function clearDanceEffects(videoId) {
@@ -938,11 +971,18 @@ export function createActions(store, engine) {
     const api = projectApi();
     if (!api) return log('Importing folders needs the desktop app.');
     const folder = await api.pickFolder();
-    if (!folder) return;
+    if (folder) await openFolder(folder);
+  }
+
+  async function openFolder(folder) {
+    const api = projectApi();
+    if (!api || !folder) return;
+    log(`Scanning ${folder} and all of its subfolders…`);
     const scan = await api.scan(folder);
     if (!scan.ok) return log('Could not read that folder: ' + scan.error);
     const loaded = await api.load(folder);
     const data = loaded && loaded.ok ? loaded.data : null;
+    if (data && Array.isArray(data.clips)) T.reserveIds(data.clips); // new clips must not get a number that is taken
     store.set({
       projectFolder: folder,
       projectName: (data && data.name) || folder.split(/[\\/]/).pop(),
@@ -954,11 +994,27 @@ export function createActions(store, engine) {
       resolution: (data && data.resolution) || get().resolution,
       captions: (data && data.captions) || null,
       set3d: (data && data.set3d) || null,
+      cast: (data && data.cast) || null,
+      projectRefmods: (data && Array.isArray(data.refmods) && data.refmods) || null,
+      circle: (data && data.circle) || null,
+      zdFilePath: null, // saving must not go into the .zd that was open before
       past: [],
       future: [],
-      log: `Opened ${scan.media.length} files from ${folder}`,
+      log: `Opened ${scan.media.length} files from ${folder} (${scan.media.filter((m) => m.kind === 'video').length} videos, all subfolders scanned)`,
     });
     scheduleSave();
+  }
+
+  // A fresh start: a new folder with no clips, no characters and no RefMods of other stories.
+  async function newProject() {
+    const api = projectApi();
+    if (!api || !api.newProject) return log('New projects need the desktop app.');
+    if (get().projectFolder) { clearTimeout(saveTimer); await saveProject(); }
+    const res = await api.newProject();
+    if (res.cancelled) return undefined;
+    if (!res.ok) return log(res.error);
+    await openFolder(res.folder);
+    return log(`New project: ${get().projectName}`);
   }
 
   function selectBin(path) {
@@ -993,8 +1049,8 @@ export function createActions(store, engine) {
     const api = projectApi();
     if (!api || !api.importPaths) return log('Drag and drop needs the desktop app.');
     const list = (paths || []).filter(Boolean);
-    if (!list.length) return log('Nothing to import — drop video, audio or image files.');
-    log(`Importing ${list.length} file${list.length === 1 ? '' : 's'}…`);
+    if (!list.length) return log('Nothing to import — drop video, audio or image files, or folders of them.');
+    log(`Importing ${list.length} item${list.length === 1 ? '' : 's'}…`);
     const res = await api.importPaths(list);
     const media = (res && res.media) || [];
     const skipped = (res && res.skipped) || [];
@@ -1080,6 +1136,9 @@ export function createActions(store, engine) {
     };
     if (s.captions) data.captions = s.captions; // subtitle file (.ass/.srt) in the project folder, burned in on export
     if (s.set3d) data.set3d = s.set3d;
+    if (s.projectRefmods) data.refmods = s.projectRefmods; // only these RefMods are shown in this project
+    if (s.circle) data.circle = s.circle; // the conversation with the Claude circle
+    if (s.cast) data.cast = s.cast; // the characters and their voice samples
     const res = await api.save(s.projectFolder, data);
     log(res.ok ? 'Project saved' : 'Could not save the project: ' + res.error);
     return res;
@@ -1102,6 +1161,9 @@ export function createActions(store, engine) {
       beats: s.beats,
       media: s.media,
       set3d: s.set3d,
+      cast: s.cast,
+      projectRefmods: s.projectRefmods,
+      circle: s.circle,
     }).finally(() => {
       stopProgress();
       if (engine && engine.setLoading) engine.setLoading(null);
@@ -1172,6 +1234,7 @@ export function createActions(store, engine) {
 
   const scriptJobProjects = new Map();
 
+  let lastProgressDraw = 0;
   function generationEvent(d) {
     if (d?.shotNumber) {
       const s = get();
@@ -1206,7 +1269,18 @@ export function createActions(store, engine) {
     if (d && d.replaceClipId) {
       const targetId = d.replaceClipId;
       const s = get();
+      if (d.type === 'done' && d.path && d.recipe) { // made again from its recipe
+        const free = s.clips.map((c) => (c.id === targetId ? { ...c, upscaling: false, upscaleJobId: undefined, progress: undefined, queuePos: undefined } : c));
+        store.set({ clips: free });
+        commit(D.replacePicture(free, targetId, d), `Shot made again: ${(T.findClip(free, targetId) || {}).name}`);
+        window.dispatchEvent(new CustomEvent('zaude:shot-done', { detail: { id: d.id, clipId: targetId, ok: true } }));
+        if (engine && typeof engine.sync === 'function') engine.sync();
+        return;
+      }
+      if (['error', 'cancelled'].includes(d.type)) window.dispatchEvent(new CustomEvent('zaude:shot-done', { detail: { id: d.id, clipId: targetId, ok: false, error: d.message || d.type } }));
       if (d.type === 'start' || d.type === 'progress' || d.type === 'preview' || d.type === 'queue') {
+        // Hundreds of steps arrive per shot and each one redraws the timeline: two per second are enough to see it move.
+        if (d.type === 'progress' || d.type === 'preview') { const now = Date.now(); if (now - lastProgressDraw < 500) return; lastProgressDraw = now; }
         store.set({
           clips: s.clips.map((c) => (c.id === targetId ? {
             ...c,
@@ -1220,9 +1294,11 @@ export function createActions(store, engine) {
       } else if (d.type === 'done' && d.path) {
         const upName = d.path.split(/[\\/]/).pop();
         store.set({
-          clips: s.clips.map((c) => (c.id === targetId ? {
-            ...c,
+          clips: s.clips.map((c) => (c.id === targetId || (!d.srcOffset && c.kind === 'video' && c.path && c.path === (T.findClip(s.clips, targetId) || {}).path) ? {
+            ...D.shiftSource(c, d.srcOffset || 0),
+            other: d.srcOffset ? undefined : { path: c.path, name: c.name, srcDur: c.srcDur, latent: c.latent, ...(c.recipe ? { recipe: c.recipe } : {}) }, // the picture before, for comparing
             path: d.path,
+            srcDur: d.fileDur || c.srcDur,
             url: d.url || c.url,
             name: c.name.includes('✨') ? c.name : `${c.name} ✨`,
             latent: d.latent || c.latent || undefined,
@@ -1589,13 +1665,13 @@ export function createActions(store, engine) {
   }
 
   return {
-    undo, redo, split, trim, deleteSelected, selectForward, toggleLock, nudgeSelection, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, placeSyncedMusic, addDanceEffect, clearDanceEffects, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, setMaskShape, toggleMaskInvert, resetMask, applyCutoutMask, restoreUnmasked, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
+    undo, redo, split, trim, deleteSelected, selectForward, toggleLock, nudgeSelection, duplicate, ripple, slip, speed, setSpeed, matchAudioDuration, insertAudioClip, placeSyncedMusic, addDanceEffect, applyChoreo, clearDanceEffects, replaceClipWithSynced, dissolve, setTransition, toggleMirror, resetTransform, transformClip, setMaskShape, toggleMaskInvert, resetMask, applyCutoutMask, restoreUnmasked, toggleFill, resetFilters, resetHsl, addHslBand, removeHslBand, selectHslBand, setHslBandProp, setHslTarget, setEyedropper, detach,
     setProp, bumpVolume, select, selectMany, toggleSelect, seekTo, stepBy, togglePlay, zoomIn, zoomOut, fit, setZoom, toggleSnap, snapTime, addTrack, armTrack,
     detectBeats, setBeatGrid, addBeatMarker, moveBeatMarker, removeBeatMarker, clearBeats,
     setClipFade, upsertVolumeKeyframe, removeVolumeKeyframe, clearVolumeKeyframes,
     setClipRoomAcoustics, applyRoomAcousticsToAll, addRoomToneBed,
     setClipVoiceSpace, clearClipVoiceSpace, applyVoiceSpaceToAll,
-    setPage, importFolder, selectBin, addBinItem, importDroppedFiles, verifyAudioFlags, saveProject, saveZd, openZd, scheduleSave, generationEvent, runTool, exportProject, exportRender,
+    setPage, importFolder, openFolder, newProject, selectBin, addBinItem, importDroppedFiles, verifyAudioFlags, saveProject, saveZd, openZd, scheduleSave, generationEvent, runTool, exportProject, exportRender,
     openExport, closeExport, toggleExport, setExportCfg, applyExportPreset,
     selectedClip, log, commitClips, gesture: trackpadGesture, liveClips,
   };

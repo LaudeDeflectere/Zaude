@@ -9,7 +9,7 @@ const https = require('node:https');
 const path = require('node:path');
 const { URL } = require('node:url');
 
-const DEFAULT_HOST = process.env.ZAUDE_COMFY_URL || 'http://127.0.0.1:8189';
+const DEFAULT_HOST = process.env.ZAUDE_COMFY_URL || require('./comfy-live.cjs').comfyBaseUrl();
 const CLIP_NAME = 'qwen3vl_32b_minimax_h3_int8_convrot.safetensors';
 const VIDEO_VAE = 'minimax_h3_video_vae_int8_convrot.safetensors';
 const AUDIO_VAE = 'minimax_h3_audio_vae_fp32.safetensors';
@@ -325,7 +325,7 @@ function runCombatJob({
     });
 
     onEvent({ type: 'progress', progress: 0.05, label: `Submitting Combat H3 (${req.steps || 20}s, ${req.sampler || 'res_multistep'}/${req.scheduler || 'beta57'}, ${loras.length} LoRAs)…` });
-    const submitted = await httpJson(`${host}/prompt`, { prompt: graph });
+    const submitted = await httpJson(`${host}/prompt`, { prompt: await require('./comfy-live.cjs').useInstalledTextModel(graph, host) });
     activePromptId = submitted && submitted.prompt_id;
     if (!activePromptId) throw new Error('ComfyUI did not return prompt_id');
 

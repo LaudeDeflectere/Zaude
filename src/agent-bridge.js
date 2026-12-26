@@ -2,6 +2,8 @@
 import { presetPatch } from './voice-space-presets.js';
 import * as T from './timeline.js';
 import { getHslBands } from './color.js';
+import { buildChoreo } from './choreo-ui.js';
+import { isShotTool, runShotTool } from './shot-tools.js';
 
 export function buildAgentStateSnapshot(store) {
   const s = store.get();
@@ -23,6 +25,8 @@ export function buildAgentStateSnapshot(store) {
       dur: Number(c.dur.toFixed(3)),
       srcIn: Number((c.srcIn || 0).toFixed(3)),
       speed: c.speed || 1,
+      ...(c.ramp ? { ramp: c.ramp } : {}),
+      ...(c.choreo ? { choreo: c.choreo } : {}),
       muted: Boolean(c.muted),
       volume: T.propValue(c, 'volume'),
       opacity: T.propValue(c, 'opacity'),
@@ -48,6 +52,7 @@ function resolveClipId(store, clipId) {
 }
 
 export async function executeAgentTool({ tool, args = {} }, { store, actions, workspace }) {
+  if (isShotTool(tool)) return runShotTool(tool, args, { store, actions, workspace });
   const s = store.get();
   switch (tool) {
     case 'zaude_get_state':
@@ -69,18 +74,29 @@ export async function executeAgentTool({ tool, args = {} }, { store, actions, wo
     case 'zaude_import_media': {
       const paths = (Array.isArray(args.paths) ? args.paths : []).map(String).filter(Boolean);
       if (!paths.length) return { ok: false, error: 'Provide paths.' };
-      const kindOf = (p) => (/\.(png|jpe?g|webp|bmp|gif)$/i.test(p) ? 'image' : /\.(wav|mp3|m4a|flac|ogg|aac)$/i.test(p) ? 'audio' : 'video');
+      let incoming = [];
+      if (typeof window !== 'undefined' && window.zaudeProject && window.zaudeProject.importPaths) {
+        // Desktop: probe real files and scrape any folder paths (recursively, every subfolder).
+        const res = await window.zaudeProject.importPaths(paths);
+        incoming = (res && Array.isArray(res.media) ? res.media : []).map((m) => ({ ...m }));
+      } else {
+        const kindOf = (p) => (/\.(png|jpe?g|webp|bmp|gif)$/i.test(p) ? 'image' : /\.(wav|mp3|m4a|flac|ogg|aac)$/i.test(p) ? 'audio' : 'video');
+        incoming = paths.map((p) => {
+          const kind = kindOf(p);
+          return { path: p, name: p.split(/[\\/]/).pop(), kind, duration: kind === 'image' ? 5 : undefined, hasVideo: kind !== 'audio', hasAudio: kind === 'audio' };
+        });
+      }
+      if (!incoming.length) return { ok: false, error: 'No supported media files found in those paths.' };
       const media = [...(s.media || [])];
       let added = 0;
-      for (const p of paths) {
-        if (media.some((m) => m.path === p)) continue;
-        const kind = kindOf(p);
-        media.push({ path: p, name: p.split(/[\\/]/).pop(), kind, duration: kind === 'image' ? 5 : undefined, hasVideo: kind !== 'audio', hasAudio: kind === 'audio' });
+      for (const m of incoming) {
+        if (media.some((x) => x.path === m.path)) continue;
+        media.push(m);
         added += 1;
       }
       store.set({ media });
       if (actions.scheduleSave) actions.scheduleSave();
-      if (args.addToTimeline) actions.addBinItem(paths[0]);
+      if (args.addToTimeline) actions.addBinItem(incoming[0].path);
       return { ok: true, summary: `Added ${added} file(s) to the Bin${args.addToTimeline ? ' and placed the first at the playhead' : ''}` };
     }
 
@@ -91,6 +107,21 @@ export async function executeAgentTool({ tool, args = {} }, { store, actions, wo
       if (typeof args.time === 'number' && Number.isFinite(args.time)) actions.seekTo(Math.max(0, args.time));
       actions.addBinItem(file.path);
       return { ok: true, summary: `Added ${file.name} to timeline` };
+    }
+
+    case 'zaude_choreo_edit': {
+      const media = s.media || [];
+      const clipPaths = Array.isArray(args.clipPaths) && args.clipPaths.length
+        ? args.clipPaths.map(String) : media.filter((m) => m.kind === 'video').map((m) => m.path);
+      const plan = await buildChoreo({ actions }, { ...args, musicPath: String(args.musicPath || ''), clipPaths });
+      if (!plan.ok) return plan;
+      return {
+        ok: true,
+        summary: `Placed ${plan.segments.length} shots from ${plan.from.toFixed(2)} s of the song (${plan.bpm} BPM)`,
+        ai: plan.ai,
+        skipped: plan.skipped,
+        segments: plan.segments.map(({ start, dur, lead, why, hit, path, srcIn, label }) => ({ start, dur, lead, why, hit, path, srcIn, label })),
+      };
     }
 
     case 'zaude_split': {

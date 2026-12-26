@@ -2,12 +2,24 @@
 // and uses delegated listeners so it can be moved or rebuilt without losing state.
 import { allPresets, presetPatch, saveUserPreset, deleteUserPreset } from './voice-space-presets.js';
 import * as T from './timeline.js';
+import { binItems, binDetail } from './bin-view.js';
 import { TOOLS, PAGES, EXPORT_PRESETS, ASPECT_RATIOS, RES_TIERS, exportDimensions } from './actions.js';
 import { timelineThumbStages } from './thumbs.js';
 import { drawWaveform } from './waveform.js';
 import { hexToRgb, rgbToHsl, hslToRgb, rgbToHex, normalizeHex, getHslBands, isBandActive, MAX_HSL_BANDS } from './color.js';
 import { buildAgentStateSnapshot, executeAgentTool } from './agent-bridge.js';
 import { imageGenPanel } from './imagegen-ui.js';
+import { multiShotPanel } from './multishot-ui.js';
+import { dubPanel } from './dub-ui.js';
+import {
+  ZIDF_AUTHORING_PROMPT,
+  ZIDF_STARTER_TEMPLATE,
+  ZIDF_DENO_PROMPT_EXAMPLE,
+  ZIDF_MINIMAL_SAMPLE,
+  ZIDF_BACKEND_PROFILES,
+  ZIDF_PROMPT_META,
+} from './zidf-help.js';
+import agentGuide from './agent-guide.json' with { type: 'json' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const TRACKS = [
@@ -149,10 +161,28 @@ async function vsPreview(clip, bypass) {
 export function binPanel({ store, actions, engine, thumbs }) {
   const root = el(`<div class="panel bin">
     <div class="panel-bar">
-      <button data-act="import">Import folder</button>
+      <button data-act="import" title="Pick a folder and scrape it + all subfolders for videos, audio and images">Import folder</button>
       <button data-act="save">Save project</button>
     </div>
     <div class="bin-folder muted"></div>
+    <div class="bin-filters">
+      <select aria-label="Media type" class="bin-kind">
+        <option value="all">All media</option>
+        <option value="video">Video</option>
+        <option value="audio">Audio</option>
+        <option value="image">Images</option>
+      </select>
+      <select aria-label="Sort bin by" class="bin-order">
+        <option value="name:asc">Name · A–Z</option>
+        <option value="name:desc">Name · Z–A</option>
+        <option value="mtimeMs:desc">Modified · Newest first</option>
+        <option value="mtimeMs:asc">Modified · Oldest first</option>
+        <option value="sizeBytes:desc">Size · Largest first</option>
+        <option value="sizeBytes:asc">Size · Smallest first</option>
+        <option value="pixels:desc">Resolution · Highest first</option>
+        <option value="pixels:asc">Resolution · Lowest first</option>
+      </select>
+    </div>
     <div class="bin-grid" role="listbox" aria-label="Bin"></div>
     <div class="hint muted">Hover any video to scrub preview. Double-click or click + to add at playhead.</div>
   </div>`);
@@ -176,6 +206,13 @@ export function binPanel({ store, actions, engine, thumbs }) {
   let pendingFrac = null;
   let lastMediaRef = null;
   let lastSelected = null;
+  const kind = root.querySelector('.bin-kind');
+  const order = root.querySelector('.bin-order');
+  root.querySelector('.bin-filters').addEventListener('change', () => {
+    lastMediaRef = null;
+    grid.scrollTop = 0;
+    update(store.get());
+  });
 
   function applyHoverSeek(f) {
     hoverHead.style.left = (f * 100) + '%';
@@ -299,26 +336,33 @@ export function binPanel({ store, actions, engine, thumbs }) {
       return;
     }
 
-    grid.innerHTML = s.media.map((m) => {
+    const visible = binItems(s.media, kind.value, order.value);
+    if (!visible.length) {
+      grid.innerHTML = '<div class="bin-empty"><strong>No matching files</strong><span>Choose All media to see the full bin.</span></div>';
+      return;
+    }
+    grid.innerHTML = visible.map((m) => {
+      const detail = binDetail(m, order.value);
       const sel = s.binSelected === m.path ? ' sel' : '';
       const dur = formatDur(m.duration);
       const posterTime = m.duration ? Math.min(0.5, m.duration * 0.1) : 0;
       const cached = m.kind === 'video' && thumbs ? thumbs.getCached(m.path, posterTime) : null;
       const bgStyle = cached ? ` style="background-image:url('${cached}')"` : '';
       const audioBadge = m.kind === 'audio' ? '<span class="bin-audio-icon" aria-hidden="true">♪</span>' : '';
-      return `<div class="bin-card${sel}" role="option" aria-selected="${sel ? 'true' : 'false'}" data-bin="${esc(m.path)}" data-kind="${esc(m.kind)}" title="${esc(m.name)}">
+      return `<div class="bin-card${sel}" role="option" aria-selected="${sel ? 'true' : 'false'}" data-bin="${esc(m.path)}" data-kind="${esc(m.kind)}" title="${esc(m.relPath || m.name)}">
         <div class="bin-thumb${m.kind === 'audio' ? ' is-audio' : ''}"${bgStyle}>
           ${audioBadge}
           ${dur ? `<span class="bin-dur">${dur}</span>` : ''}
           <button type="button" class="bin-quick-add" data-act="add" data-path="${esc(m.path)}" title="Add to timeline at playhead">+</button>
         </div>
         <div class="bin-card-name">${esc(m.name)}</div>
+        ${detail ? `<div class="bin-card-name muted">${esc(detail)}</div>` : ''}
       </div>`;
     }).join('');
 
     // Request poster frames asynchronously for any uncached videos.
     if (thumbs) {
-      for (const m of s.media) {
+      for (const m of visible) {
         if (m.kind !== 'video') continue;
         const posterTime = m.duration ? Math.min(0.5, m.duration * 0.1) : 0;
         if (thumbs.getCached(m.path, posterTime)) continue;
@@ -332,7 +376,7 @@ export function binPanel({ store, actions, engine, thumbs }) {
     }
     // Still images (e.g. Krea 2 generations) use the image itself as the poster.
     if (engine && engine.getMediaUrl) {
-      for (const m of s.media) {
+      for (const m of visible) {
         if (m.kind !== 'image') continue;
         Promise.resolve(engine.getMediaUrl(m.path)).then((url) => {
           if (!url || lastMediaRef !== s.media) return;
@@ -1017,6 +1061,7 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       ${canFrameToFrame ? '<button role="menuitem" data-ctx="frame-to-frame" class="menu-ai">✨ FrameToFrame</button>' : ''}
       ${canFrameContinue ? `<button role="menuitem" data-ctx="frame-continue" class="menu-ai">✨ FrameContinue${clip.latent ? ' (latent)' : ''}</button>` : ''}
       ${(isVideo && clip.path) ? '<button role="menuitem" data-ctx="stylize-clip" class="menu-ai">🎨 Stylize / Edit Clip</button>' : ''}
+      ${(isVideo && clip.path && window.zaudeAI && window.zaudeAI.denoUpscaleTake) ? `<button role="menuitem" data-ctx="upscale-deno" class="menu-ai">🚀 Upscale / Refine (DENO Latent)…${clip.latent ? ' (latent)' : ''}</button>` : ''}
       ${canUpscale ? `<button role="menuitem" data-ctx="upscale-refmod" class="menu-ai">✨ Upscale &amp; Fix Faces · 640p${upSuffix}</button>` : ''}
       ${canUpscale ? `<button role="menuitem" data-ctx="upscale-esrgan" class="menu-ai">${fastUpLabel}${upSuffix}</button>` : ''}
       ${(canUpscale && upCaps.hasSeedVR2) ? `<button role="menuitem" data-ctx="upscale-seedvr2" class="menu-ai">💎 Hero Diffusion Upscale · SeedVR2 1080p${upSuffix}</button>` : ''}
@@ -1049,14 +1094,19 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
         if (window.__zaudeOpenXvaSynth) window.__zaudeOpenXvaSynth(clip);
         return;
       }
+      if (act === 'upscale-deno' && clip.path) {
+        const { openDenoUpscaleModal } = await import('./deno-upscale-ui.js');
+        await openDenoUpscaleModal({ clip, actions });
+        return;
+      }
       if ((act === 'upscale-refmod' || act === 'upscale-esrgan' || act === 'upscale-seedvr2') && upscaleTargets.length) {
         const method = act === 'upscale-esrgan' ? 'esrgan-2x' : (act === 'upscale-seedvr2' ? 'seedvr2-1080p' : 'refmod-refine');
         const quality = act === 'upscale-seedvr2' ? '1080' : '640';
         const payloadClips = upscaleTargets.map((c) => ({
           clipId: c.id,
           path: c.path,
-          start: Number(c.srcIn) || 0,
-          end: (Number(c.srcIn) || 0) + (Number(c.dur) || 5) * (c.speed || 1),
+          start: 0, // the whole file, so that trimmed ends can still be pulled out again afterwards
+          end: Number(c.srcDur) || (Number(c.srcIn) || 0) + (Number(c.dur) || 5) * (c.speed || 1),
         }));
         const modeLabel = method === 'esrgan-2x' ? 'Fast 2× Upscale' : (method === 'seedvr2-1080p' ? 'SeedVR2 1080p Diffusion VSR' : 'RefMod Face-Fix & Upscale (640p)');
         actions.log(`Queueing ${payloadClips.length} clip(s) for ${modeLabel}…`);
@@ -1606,7 +1656,7 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       const blocks = s.clips.filter((c) => c.track === tr.id).map((c) => {
         const kind = c.generating ? 'gen' : (c.kind === 'audio' ? 'audio' : c.kind === 'video' ? 'video' : 'title');
         const sel = selSet.has(c.id) ? ' sel' : '';
-        const speed = c.speed && c.speed !== 1 ? ` ×${c.speed}` : '';
+        const speed = c.speed && c.speed !== 1 ? ` ${c.ramp ? '⤴' : ''}×${Number(c.speed.toFixed(2))}` : '';
         const vol = c.kind === 'audio' || c.kind === 'video' ? (c.muted ? ' · muted' : ` · ${Math.round(T.propValue(c, 'volume') * 100)}%`) : '';
         const pct = Math.round((c.progress || 0) * 100);
         const clipPx = Math.max(8, c.dur * s.pps);
@@ -2572,7 +2622,7 @@ export function inspectorPanel({ store, actions }) {
 
       const curSpeed = Number(c.speed) || 1;
       const timeWarpHtml = isMedia ? `
-        <div class="lbl">⏱️ Time Warp · Speed <span class="muted">(${curSpeed.toFixed(2)}× · ${c.dur.toFixed(2)}s)</span></div>
+        <div class="lbl">⏱️ Time Warp · Speed <span class="muted">(${curSpeed.toFixed(2)}×${c.ramp ? ' average, speed ramp' : ''} · ${c.dur.toFixed(2)}s)</span></div>
         <div class="exp-two-col" style="align-items:center">
           <input type="range" min="0.25" max="4.0" step="0.05" value="${curSpeed.toFixed(2)}" data-timewarp-range="1" title="Drag to slow down (0.25×) or speed up (4.0×) to match dialogue audio">
           <input type="number" min="0.25" max="4.0" step="0.05" value="${curSpeed.toFixed(2)}" data-timewarp-num="1" style="width:72px" title="Exact speed multiplier">
@@ -2879,7 +2929,9 @@ export function helpPanel() {
   const root = el(`<div class="panel help-panel">
     <div class="tabs help-tabs" role="tablist">
       <button class="on" data-help-tab="guide">📖 Guide</button>
+      <button data-help-tab="agent-start">🧭 Agent Start Here</button>
       <button data-help-tab="ai">🤖 AI &amp; Prompts</button>
+      <button data-help-tab="zidf">📦 ZIDF</button>
       <button data-help-tab="imagegen">🎨 Image Gen</button>
       <button data-help-tab="voice">🎙️ Voice (TTS)</button>
       <button data-help-tab="combat">🥊 Combat &amp; Memory</button>
@@ -2898,6 +2950,13 @@ export function helpPanel() {
   let search = '';
   let agentInfo = null;
 
+  // Other panels (e.g. Multi-Shot) can ask the Help page to open a specific tab.
+  function onRequestedHelpTab(e) {
+    const next = e && e.detail && e.detail.tab;
+    if (typeof next === 'string' && next) { tab = next; render(); }
+  }
+  window.addEventListener('zaude:help-tab', onRequestedHelpTab);
+
   function copyText(text, btn) {
     navigator.clipboard?.writeText(text).then(() => {
       const prev = btn.textContent;
@@ -2908,6 +2967,29 @@ export function helpPanel() {
 
   function render() {
     root.querySelectorAll('[data-help-tab]').forEach((b) => b.classList.toggle('on', b.dataset.helpTab === tab));
+
+    if (tab === 'agent-start') {
+      body.innerHTML = `<div class="help-section help-manual">
+        <div class="help-hero">
+          <h3>🧭 ${esc(agentGuide.title)}</h3>
+          <p class="muted">${esc(agentGuide.summary)}</p>
+          <p class="muted">Guide revision <code>${esc(agentGuide.revision)}</code></p>
+        </div>
+        <h4>Optimized workflow for a consistent anime series</h4>
+        <ol class="help-list">${agentGuide.steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+        <h4>Series continuity playbook</h4>
+        <ul class="help-list">${agentGuide.seriesPlaybook.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>
+        <h4>Activation checkpoint</h4>
+        <div class="help-prompt-card">
+          <p><b>Question:</b> ${esc(agentGuide.checkpoint.question)}</p>
+          <p><b>Required answer phrase:</b> <code>${esc(agentGuide.checkpoint.answer)}</code></p>
+          <p class="muted">MCP: ${esc(agentGuide.access.mcp)}</p>
+          <p class="muted">HTTP bridge: ${esc(agentGuide.access.http)}</p>
+          <p class="muted">AI Chat: ${esc(agentGuide.access.editor)}</p>
+        </div>
+      </div>`;
+      return;
+    }
 
     if (tab === 'guide') {
       body.innerHTML = `<div class="help-section help-manual">
@@ -2936,6 +3018,7 @@ export function helpPanel() {
           <li><b>✨ Upscale &amp; Fix Faces · 640p</b> (select <b>1 or N clips</b> → right-click): Recovers each clip's RefMods + prompt from its sidecar JSON <i>or</i> embedded MP4 metadata (and falls back to an extracted keyframe for external clips), runs a MiniMax-H3 2nd-pass refine at 640p, and swaps the clip in-place.</li>
           <li><b>⚡ Fast 2× Upscale · NomosUni / RealESRGAN</b> (select <b>1 or N clips</b> → right-click): Auto-prefers <code>2x-NomosUni_span_multijpg.pth</code> (falling back to <code>RealESRGAN_x2plus.pth</code>) on Tranklena in seconds per clip while preserving exact original audio.</li>
           <li><b>✨ SeedVR2 Temporal Upscale</b> (when installed on Tranklena): 4-node temporal diffusion upscaler using <code>4n+1</code> batching, <code>temporal_overlap: 2</code>, and SageAttention 2 for flicker-free high-res detail.</li>
+          <li><b>🗡️ Anime Action-Shot Restore (CLI · MiniMax H3 Image → RIFE → Real-ESRGAN)</b>: For heavily smeared/blocky fight frames, <code>timing_engine/action_lock/workflows/anime_restore_minimax_rife_esrgan/restore_shot.py</code> redraws only difference-gated keyframes (on 2s/3s) with <code>MiniMax-H3-Image</code> + character ref, runs <code>RIFE v4.6</code> 2× and <code>realesr-animevideov3 -s 2</code>, then desmooths back to even <b>RIFE-midpoint on-2s</b> (1080p/1440p) to remove line-boil and uneven pacing without soap-opera smoothing.</li>
         </ul>
 
         <h4>3. AI Studio &amp; Production Consistency Tools</h4>
@@ -3108,6 +3191,57 @@ Only zaude_cast: and subject_definitions: are global. A character whose <Subject
       return;
     }
 
+    if (tab === 'zidf') {
+      const profileRows = ZIDF_BACKEND_PROFILES.map((p) => (
+        `<li><b>${esc(p.label)}</b> — <code>${esc(p.module)}</code><br><span class="muted">${esc(p.notes)}</span></li>`
+      )).join('');
+      body.innerHTML = `<div class="help-section help-manual">
+        <div class="help-hero">
+          <h3>📦 ZIDF (.zidf) — Episode Authoring</h3>
+          <p class="muted">Copy the short authoring prompt below and give it to an AI coding agent alongside your story, character references, and ETA timing report. The agent focuses on storytelling and DENO-style MiniMax H3 shot prompts; Zaude's Python API, validator, and reference docs handle the technical format.</p>
+        </div>
+        <div class="help-prompt-card">
+          <div class="help-prompt-head"><b>🤖 Canonical ZIDF Authoring Prompt (DENO-style)</b><button type="button" id="help-copy-zidfprompt" data-copy="${esc(ZIDF_AUTHORING_PROMPT)}">📋 Copy ZIDF Authoring Prompt</button></div>
+          <pre class="help-code" id="help-zidfprompt-pre" style="max-height:360px;overflow:auto;white-space:pre-wrap;word-break:break-word">${esc(ZIDF_AUTHORING_PROMPT)}</pre>
+          <div class="muted" style="font-size:11px">${ZIDF_PROMPT_META.words} words · ${ZIDF_PROMPT_META.lines} lines · ${ZIDF_PROMPT_META.chars} characters · single canonical source</div>
+        </div>
+        <h4>🚀 Quick workflow</h4>
+        <ul class="help-list">
+          <li><b>1. Copy &amp; paste</b> the prompt above into your AI coding agent along with your episode story, character references, and ETA timing report.</li>
+          <li><b>2. Agent outputs a validated <code>.zidf</code></b> using <code>timing_engine.zidf</code> (with 0 validation errors and a dry-run compile check).</li>
+          <li><b>3. Load in Multi-Shot</b> (toolbar <b>🎬 Multi-Shot</b>) to preview storyboards, recast characters, or render the episode.</li>
+        </ul>
+        <details class="help-prompt-card" style="padding:10px 12px;margin-top:10px">
+          <summary style="cursor:pointer;font-weight:600">📖 Technical Specification &amp; Validator Docs</summary>
+          <ul class="help-list" style="margin-top:8px">
+            <li><b>Full ZIDF Spec (v1.2):</b> <code>docs/ZIDF_SPEC.md</code></li>
+            <li><b>Pinned Dependencies, Edit Ops &amp; CLI Reference:</b> <code>docs/ZIDF_AUTHORING_REFERENCE.md</code></li>
+            <li><b>DENO Two-Stage Upscaling Profile:</b> <code>docs/DENO_TWO_STAGE.md</code></li>
+            <li><b>Reference Document (274 shots):</b> <code>timing_engine/projects/ep01_640p_master/ep01.zidf</code></li>
+            <li><b>Python API &amp; Validator:</b> <code>timing_engine/zidf/</code> · CLI <code>python3 -m timing_engine.zidf --help</code></li>
+          </ul>
+        </details>
+        <details class="help-prompt-card" style="padding:10px 12px;margin-top:8px">
+          <summary style="cursor:pointer;font-weight:600">⚙️ Generation Backend Profiles</summary>
+          <ul class="help-list" style="margin-top:8px">${profileRows}</ul>
+        </details>
+        <details class="help-prompt-card" style="padding:10px 12px;margin-top:8px">
+          <summary style="cursor:pointer;font-weight:600">🎬 DENO Prompting Example</summary>
+          <pre class="help-code" style="margin-top:8px;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word">${esc(ZIDF_DENO_PROMPT_EXAMPLE)}</pre>
+        </details>
+        <details class="help-prompt-card" style="padding:10px 12px;margin-top:8px">
+          <summary style="cursor:pointer;font-weight:600">📄 Minimal Sample .zidf</summary>
+          <pre class="help-code" style="margin-top:8px;max-height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word">${esc(ZIDF_MINIMAL_SAMPLE)}</pre>
+        </details>
+        <details class="help-prompt-card" style="padding:10px 12px;margin-top:8px">
+          <summary style="cursor:pointer;font-weight:600">🐍 Starter Python Script</summary>
+          <div class="help-prompt-head" style="margin-top:8px"><span class="muted">Optional reference script using <code>timing_engine.zidf.Document</code></span><button type="button" id="help-copy-zidfstarter" data-copy="${esc(ZIDF_STARTER_TEMPLATE)}">📋 Copy Starter Script</button></div>
+          <pre class="help-code" id="help-zidfstarter-pre" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-word">${esc(ZIDF_STARTER_TEMPLATE)}</pre>
+        </details>
+      </div>`;
+      return;
+    }
+
     if (tab === 'combat') {
       body.innerHTML = `<div class="help-section help-manual">
         <div class="help-hero">
@@ -3267,6 +3401,7 @@ krea2 --help</pre>
             <tr><td><b>🌐 Tranklena</b><br><span class="muted">RTX 3090 · 24 GB · Free</span></td><td>MiniMax-H3</td><td><b>320p–480p</b></td><td>5–7s (6 steps)</td><td><b>~1.5–3.5 min</b></td><td>Fast story blocking &amp; drafts (then right-click Upscale to 640p)</td></tr>
             <tr><td><b>🌐 Tranklena</b><br><span class="muted">RTX 3090 · 24 GB · Free</span></td><td>RefMod Master Extract</td><td>1024px (1–16 imgs)</td><td>Zero training</td><td><b>~10–25 sec</b></td><td>Creating character RefMods &amp; 8-view 3D Location RefMods</td></tr>
             <tr><td><b>🌐 Tranklena</b><br><span class="muted">RTX 3090 · 24 GB · Free</span></td><td>NomosUni 2× / RealESRGAN 2×</td><td>2× source</td><td>Any clip</td><td><b>~15–35 sec</b></td><td>Fast crisp multi-clip upscale preserving original audio (or SeedVR2 temporal upscale)</td></tr>
+            <tr><td><b>🌐 Tranklena</b><br><span class="muted">RTX 3090 · 24 GB · Free</span></td><td>MiniMax H3 Image + RIFE v4.6 + Real-ESRGAN</td><td><b>1080p–2720×1536</b></td><td>Difference-gated (on 2s/3s)</td><td><b>~20–30s / frame</b> (1080p)<br><span class="muted">~35–60s (4 MP) · +35s post</span></td><td>Restoring smeared/blocky anime action shots from character refs → even RIFE-midpoint on-2s</td></tr>
             <tr><td><b>☁️ Modal Fast</b><br><span class="muted">L40S · 48 GB · Snapshots</span></td><td>Singularity v2 INT8 + SageAttn</td><td><b>640p–720p</b></td><td>5–7s (6 steps)</td><td><b>~45–90 sec</b></td><td>Cloud drafts when L40S has capacity (note: L40S GPU snapshots can stall past 120s when capacity is tight — prefer Tranklena or Modal H100 if queued)</td></tr>
             <tr><td><b>☁️ Modal Balanced / Ultra</b><br><span class="muted">H100 80 GB / H200 141 GB</span></td><td>Singularity v2 (FP8 / Full BF16)</td><td><b>720p–1080p</b></td><td>5–10s (6–8 steps)</td><td><b>~45–110 sec</b></td><td>Hero shots, multi-character dialogue, max face &amp; texture fidelity</td></tr>
             <tr><td><b>💻 Rizzar (Local)</b><br><span class="muted">RTX 2070S Max-Q · 8 GB</span></td><td>LTX-Video 2B 0.9.8 GGUF</td><td><b>320p–480p</b></td><td>2–4s (8 steps, 24fps)</td><td><b>~35–85 sec</b></td><td>Offline B-roll, quick shot tests, local First/Last Frame (~5 GB VRAM)</td></tr>
@@ -3299,6 +3434,7 @@ krea2 --help</pre>
         { name: 'Local ComfyUI & Models (Rizzar)', path: '/home/laude/ComfyUI', desc: 'Local ComfyUI install: models/unet/ (LTX 0.9.8 GGUF), models/vae/, models/clip/ (T5-XXL GGUF), custom_nodes/.' },
         { name: 'Zaude User Data & Prompt DB', path: '/home/laude/.config/Zaude', desc: 'Persistent prompt-db.json (learning prompt database), ai-tips.json, latent-names.json, zaude-settings.json, and ai-previews/.' },
         { name: 'Mannimmate Backend CLI', path: '/home/laude/Documents/MeineProgramme/mannimmate', desc: 'mannimmate_cli.py and refmod_graph.py driving Tranklena MiniMax-H3 workflows.' },
+        { name: 'Anime Restore Workflow (MiniMax H3 → RIFE → Real-ESRGAN)', path: '/home/laude/Projects/Zaude/timing_engine/action_lock/workflows/anime_restore_minimax_rife_esrgan', desc: 'Resumable restore_shot.py CLI, README, and prompts (deployed on Tranklena at E:\\AI-Workspace\\anime_restore_minimax_rife_esrgan\\).' },
       ];
       body.innerHTML = `<div class="help-section help-manual">
         <h4>📂 Important Folders &amp; Configuration Files</h4>
@@ -3598,7 +3734,7 @@ ${esc(cmdStream)}</pre>
   return {
     el: root,
     update() {},
-    destroy() { if (offTips) offTips(); },
+    destroy() { if (offTips) offTips(); window.removeEventListener('zaude:help-tab', onRequestedHelpTab); },
   };
 }
 
@@ -3877,5 +4013,7 @@ export const PANEL_BUILDERS = {
   help: helpPanel,
   masking: maskingPanel,
   imagegen: imageGenPanel,
+  multishot: multiShotPanel,
+  dub: dubPanel,
   remote: remotePanel,
 };

@@ -19,11 +19,17 @@ const lightingRef = require('./lighting-reference.cjs');
 const combatAgent = require('./combat-agent.cjs');
 const layeredMemory = require('./layered-memory.cjs');
 const crystallizedMemory = require('./crystallized-memory.cjs');
+const { scenePlan } = require('./continuity-plan.cjs');
+const h3Research = require('./h3-research.json');
 const knowledgeRetrieval = require('./knowledge-retrieval.cjs');
 const { validateKnowledgePreflight } = require('./knowledge-preflight.cjs');
 const castVoice = require('./cast-voice.cjs');
 const acousticEngine = require('./acoustic-engine.cjs');
 const krea2 = require('./krea2.cjs');
+const shotComposer = require('./shot-composer.cjs');
+const motionSpeed = require('./motion-speed.cjs');
+const { createOnboarding, required } = require('./agent-onboarding.cjs');
+const agentGuide = require('../src/agent-guide.json');
 
 const ROOT_DIR = path.join(__dirname, '..');
 function resolveMusicPython() {
@@ -70,7 +76,29 @@ function zaudeOutDir() {
 const bridgeFile = () => process.env.ZAUDE_BRIDGE_FILE || path.join(configDir(), 'bridge.json');
 const tipsFile = () => process.env.ZAUDE_TIPS_FILE || path.join(configDir(), 'ai-tips.json');
 
+const shotTools = require('./shot-tools-mcp.cjs');
 const TOOLS = [
+  ...shotTools.TOOLS,
+  {
+    name: 'zaude_read_agent_guide',
+    description: 'Read Help & Tips -> Agent Start Here. Required before any other Zaude tool.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_acknowledge_agent_guide',
+    description: 'Answer the Agent Start Here checkpoint to unlock Zaude tools for this MCP connection.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string' },
+        revision: { type: 'string' },
+        answer: { type: 'string' },
+      },
+      required: ['sessionId', 'revision', 'answer'],
+    },
+  },
+  { name: 'zaude_episode_review', description: 'Read filtered Episode 1 state, cuts, trials, holds and validation. Search by shot or finding.',
+    inputSchema:{type:'object',properties:{view:{type:'string',enum:Object.keys(require('./episode-review.cjs').views)},query:{type:'string'},offset:{type:'integer'},limit:{type:'integer'}}}},
   {
     name: 'zaude_get_state',
     description: 'Read the live Zaude editor state: timeline clips, playhead time, selected clips, imported bin media, and export settings.',
@@ -96,6 +124,23 @@ const TOOLS = [
         time: { type: 'number', description: 'Optional start time in seconds (defaults to playhead)' },
       },
       required: ['nameOrPath'],
+    },
+  },
+  {
+    name: 'zaude_choreo_edit',
+    description: 'Build a dance-style music edit on the timeline (replaces it; undo restores). Cuts just after drum hits, on the 3rd/7th hi-hat, or with the vocals, and speed-ramps each clip to the curve of the leading part. Import the song and clips with zaude_import_media first. The first run takes minutes when a local vision model labels the shots.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        musicPath: { type: 'string' },
+        clipPaths: { type: 'array', items: { type: 'string' }, description: 'Default: every video in the Bin' },
+        duration: { type: 'number', description: 'Seconds, default 30' },
+        start: { type: 'number', description: 'Seconds into the song; omit to pick the most varied part' },
+        lead: { type: 'string', enum: ['auto', 'drums', 'hats', 'vocals'] },
+        delayMs: { type: 'number', description: 'Picture change after the hit, default 50' },
+        useAi: { type: 'boolean', description: 'Label shots with a local Ollama vision model, default true' },
+      },
+      required: ['musicPath'],
     },
   },
   {
@@ -591,7 +636,7 @@ const TOOLS = [
   },
   {
     name: 'zaude_import_media',
-    description: 'Import existing image/video/audio files into the running Zaude Media Bin (optionally placing the first at the playhead).',
+    description: 'Import existing image/video/audio files into the running Zaude Media Bin (optionally placing the first at the playhead). Folder paths are scraped recursively: every subfolder is searched for videos and other media.',
     inputSchema: {
       type: 'object',
       properties: { paths: { type: 'array', items: { type: 'string' } }, addToTimeline: { type: 'boolean' } },
@@ -603,6 +648,129 @@ const TOOLS = [
     name: 'zaude_memory_index',
     description: '[Layer 0 — Compact ~300 tokens] Start here! Overview of what Zaude can make, 5 golden rules, and available memory categories (combat, romance, intimacy, camera, lighting, dialogue, continuity, audio, refmods) without context overload.',
     inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_list_compositions',
+    description: '[Shot Composer] List Zaude curated shot compositions (framing, lens, depth layers, lighting, subject limits) and style anchors for cohesive prompting.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_list_motion_presets',
+    description: '[Motion Speed] List Zaude movement speed presets (quick_slide 0.5s, sprint_with_prerun, explosive_dash, vault_burst, punch_snap, aerial_kick, measured_walk) and speed profiles.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'zaude_build_motion_timing',
+    description: '[Motion Speed] Build deterministic pre-run -> core action -> recovery -> settle phase timings with exact 24fps frame counts and anti-stretch negative guards (e.g., a 0.5s slide inside a 4s shot, or a sprint starting with a quick pre-run).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', description: 'Movement description, e.g. "Ren slides under the pipe"' },
+        duration: { type: 'number', description: 'Total shot duration in seconds (default 4.0)' },
+        preset: { type: 'string', description: 'quick_slide | sprint_with_prerun | explosive_dash | vault_burst | punch_snap | aerial_kick | measured_walk' },
+        speed: { description: 'Speed profile (ultra_fast | fast | normal | deliberate | slow_motion) or numeric multiplier 0.25..4.0' },
+        preRunSec: { type: 'number', description: 'Override anticipation / pre-run duration in seconds' },
+        actionSec: { type: 'number', description: 'Override core action duration in seconds (e.g. 0.5 for half-second slide)' },
+        recoverySec: { type: 'number', description: 'Override recovery duration in seconds' },
+        fps: { type: 'number', description: 'Frame rate (default 24)' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'zaude_compose_shot',
+    description: '[Shot Composer] Build a validated, cohesive video prompt from a simple action + cast + scene. Locks style, one lens, one camera movement, foreground/midground/background depth layers, blocking, eyeline, lighting and negative rules. Optional remember:true saves the tested structure to the Prompt DB and memory/rules.json.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        compositionId: { type: 'string', description: 'Composition id (omit to auto-pick from action/mood; see zaude_list_compositions)' },
+        style: { type: 'string', description: 'preferred_anime | cinematic_live_action | ink_storybook' },
+        mode: { type: 'string', description: 'text-render (default) or refmod' },
+        subjects: { type: 'array', items: { type: 'string' }, description: 'Cast list, e.g. "Mira, a young woman with a short black bob and yellow raincoat" or "Mira — description"' },
+        action: { type: 'string', description: 'What physically happens in the shot' },
+        mood: { type: 'string' },
+        duration: { type: 'number' },
+        movementPreset: { type: 'string', description: 'Optional motion preset (quick_slide, sprint_with_prerun, explosive_dash, vault_burst, punch_snap, aerial_kick, measured_walk)' },
+        motionSpeed: { description: 'Optional speed profile (ultra_fast | fast | normal | deliberate | slow_motion) or multiplier 0.25..4.0' },
+        preRunSec: { type: 'number', description: 'Optional explicit pre-run/anticipation duration in seconds' },
+        actionSec: { type: 'number', description: 'Optional explicit core action duration in seconds (e.g. 0.5 for a half-second slide)' },
+        recoverySec: { type: 'number', description: 'Optional explicit recovery duration in seconds' },
+        scene: {
+          type: 'object',
+          properties: {
+            location: { type: 'string' }, timeOfDay: { type: 'string' }, weather: { type: 'string' },
+            props: { type: 'string' }, lighting: { type: 'string' }, practical: { type: 'string' }, palette: { type: 'string' },
+          },
+        },
+        beats: { type: 'array', description: 'Optional timed beats: strings or { start, end, action }' },
+        avoid: { type: 'array', items: { type: 'string' } },
+        remember: { type: 'boolean', description: 'Save the composed prompt to Prompt DB + memory/rules.json (use after a tested render)' },
+        title: { type: 'string' },
+        notes: { type: 'string' },
+        rating: { type: 'number' },
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'zaude_plan_shot_sequence',
+    description: '[Shot Composer] Plan a varied non-repeating composition for every shot in a sequence, sharing locked style and scene anchors for cohesive prompting. Shots accept action/subjects/scene/compositionId overrides.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        style: { type: 'string' },
+        mode: { type: 'string' },
+        duration: { type: 'number' },
+        subjects: { type: 'array', items: { type: 'string' } },
+        scene: { type: 'object' },
+        shots: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              action: { type: 'string' }, subjects: { type: 'array', items: { type: 'string' } },
+              compositionId: { type: 'string' }, scene: { type: 'object' }, duration: { type: 'number' },
+            },
+            required: ['action'],
+          },
+        },
+      },
+      required: ['shots'],
+    },
+  },
+  {
+    name: 'zaude_plan_continuity',
+    description: 'Translate English dialogue into 24 fps H3 prompts. Cast in screen order. Use script lines like [5s] Mira: Did you hear that? or structured turns. Supply a movement. Forest is the tested walk. Cross and teleport require explicit destination slots. Planning only.',
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    inputSchema: {
+      type: 'object', additionalProperties: false, required: ['characters','scene'],
+      properties: {
+        scene: {type:'string', maxLength:500},
+        movement: {type:'string', enum:['forest','walk','stand','sit','run'], default:'forest'},
+        characters: {type:'array', minItems:2, maxItems:8, items:{
+          type:'object', required:['id','appearance'], properties:{id:{type:'string'}, appearance:{type:'string'}}
+        }},
+        script: {type:'string', description:'One [Ns] Name: words line per turn, N from 1 to 5.'},
+        turns: {type:'array', minItems:1, maxItems:120, items:{
+          type:'object', required:['speaker','seconds','text'], properties:{
+            speaker:{type:'string'}, seconds:{type:'integer', minimum:1, maximum:5}, text:{type:'string'},
+            event:{type:'object',required:['kind','actor','description'],properties:{
+              kind:{type:'string',enum:['gesture','power','cross','teleport']},actor:{type:'string'},
+              description:{type:'string'},toSlot:{type:'integer',minimum:1,description:'One-based final slot from left'},
+              after:{type:'string',description:'Persistent visible state of actor, empty to clear'}
+            }}
+          }
+        }}
+      }
+    }
+  },
+  {
+    name: 'zaude_h3_research',
+    description: 'Read the dated MiniMax H3 research snapshot and evaluation guidance. Optional problem P01 lighting, P02 topology, P03 materials, P04 occlusion, P05 contact, P06 walking dialogue or P07 expressions. Advisory only.',
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    inputSchema: { type: 'object', additionalProperties: false, properties: {
+      problem: { type: 'string', enum: Object.keys(h3Research.topics) },
+    } },
   },
   {
     name: 'zaude_knowledge_preflight',
@@ -812,11 +980,9 @@ function readBridge() {
   return null;
 }
 
-function callBridge(method, urlPath, bodyObj = null) {
-  const bridge = readBridge();
-  if (!bridge) {
-    return Promise.resolve({ ok: false, error: 'Zaude desktop app is not running (no active bridge). Launch Zaude first.' });
-  }
+let bridgeSession = null;
+
+function requestBridge(bridge, method, urlPath, bodyObj = null, sessionId = undefined) {
   return new Promise((resolve) => {
     const payload = bodyObj ? Buffer.from(JSON.stringify(bodyObj), 'utf8') : null;
     const req = http.request({
@@ -826,9 +992,10 @@ function callBridge(method, urlPath, bodyObj = null) {
       method,
       headers: {
         'X-Zaude-Token': bridge.token,
+        ...(sessionId ? { 'X-Zaude-Agent-Session': sessionId } : {}),
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}),
       },
-      timeout: 15000,
+      timeout: bodyObj && bodyObj.tool === 'zaude_choreo_edit' ? 900000 : 15000,
     }, (res) => {
       let data = '';
       res.on('data', (c) => { data += c; });
@@ -847,7 +1014,45 @@ function callBridge(method, urlPath, bodyObj = null) {
   });
 }
 
+async function connectBridgeSession(bridge) {
+  const entry = await requestBridge(bridge, 'GET', '/api/agent/guide');
+  if (!entry || !entry.ok || !entry.sessionId) {
+    return entry && entry.ok === false ? entry : { ok: false, error: 'Could not load the Zaude agent guide.' };
+  }
+  const ack = await requestBridge(bridge, 'POST', '/api/agent/acknowledge', {
+    sessionId: entry.sessionId,
+    revision: agentGuide.revision,
+    answer: agentGuide.checkpoint.answer,
+  });
+  if (!ack || !ack.ok) return ack || { ok: false, error: 'Could not acknowledge the Zaude agent guide.' };
+  return { ok: true, sessionId: entry.sessionId };
+}
+
+async function callBridge(method, urlPath, bodyObj = null) {
+  const bridge = readBridge();
+  if (!bridge) {
+    return { ok: false, error: 'Zaude desktop app is not running (no active bridge). Launch Zaude first.' };
+  }
+  if (!bridgeSession || bridgeSession.token !== bridge.token) {
+    bridgeSession = { token: bridge.token, connection: connectBridgeSession(bridge) };
+  }
+  const session = await bridgeSession.connection;
+  if (!session.ok) {
+    if (bridgeSession?.token === bridge.token) bridgeSession = null;
+    return session;
+  }
+  const result = await requestBridge(bridge, method, urlPath, bodyObj, session.sessionId);
+  if (result && result.code !== required.code) return result;
+  // The bridge rejected the request before dispatch, so retrying cannot repeat work.
+  if (bridgeSession?.token === bridge.token) bridgeSession = null;
+  const renewed = await connectBridgeSession(bridge);
+  if (!renewed.ok) return renewed;
+  bridgeSession = { token: bridge.token, connection: Promise.resolve(renewed) };
+  return requestBridge(bridge, method, urlPath, bodyObj, renewed.sessionId);
+}
+
 async function handleToolCall(name, args = {}) {
+  if (shotTools.TOOLS.some((t) => t.name === name)) return shotTools.call(name, args, callBridge);
   if (name === 'zaude_list_tips') {
     const tips = tipsStore.loadTips(tipsFile());
     return { ok: true, count: tips.length, tips };
@@ -1024,6 +1229,46 @@ async function handleToolCall(name, args = {}) {
   if (name === 'zaude_add_rule') {
     return { ok: true, rule: shotMemory.upsertRule(ROOT_DIR, args || {}) };
   }
+  if (name === 'zaude_list_compositions') {
+    return {
+      ok: true,
+      count: shotComposer.COMPOSITIONS.length,
+      compositions: shotComposer.listCompositions(),
+      styles: Object.values(shotComposer.STYLE_ANCHORS).map((a) => ({ id: a.id, label: a.label, tags: a.tags })),
+    };
+  }
+  if (name === 'zaude_list_motion_presets') {
+    return {
+      ok: true,
+      presets: motionSpeed.listPresets(),
+      speedProfiles: motionSpeed.listSpeedProfiles(),
+      defaultFps: motionSpeed.DEFAULT_FPS,
+    };
+  }
+  if (name === 'zaude_build_motion_timing') {
+    return motionSpeed.buildMotionTiming(args || {});
+  }
+  if (name === 'zaude_compose_shot') {
+    const composed = shotComposer.composeShot(args || {});
+    if (!composed.ok || !(args && args.remember)) return composed;
+    const dbFile = process.env.ZAUDE_PROMPT_DB || path.join(configDir(), 'prompt-db.json');
+    const saved = shotComposer.rememberTestedPrompt({
+      dbFilePath: dbFile,
+      rulesFile: path.join(ROOT_DIR, 'memory', 'rules.json'),
+      compositionId: composed.compositionId,
+      title: (args && args.title) || `Composed Shot — ${composed.compositionName}`,
+      originalDraft: composed.originalDraft,
+      prompt: composed.prompt,
+      notes: (args && args.notes) || 'Composed via Zaude Shot Composer.',
+      rating: Number(args && args.rating) || 5,
+      tags: composed.tags,
+      mode: args && args.mode ? args.mode : 'text-render',
+    });
+    return { ...composed, remembered: { ok: Boolean(saved.ok), exampleId: saved.example && saved.example.id, ruleId: saved.rule && saved.rule.id } };
+  }
+  if (name === 'zaude_plan_shot_sequence') {
+    return shotComposer.planSequence(args || {});
+  }
   if (name === 'zaude_music_recognize') {
     return music.recognize(args.videoPath, resolveMusicPython(), { startSec: args.startSec, durationSec: args.durationSec });
   }
@@ -1084,6 +1329,18 @@ async function handleToolCall(name, args = {}) {
   }
   if (name === 'zaude_memory_index') {
     return layeredMemory.getMemoryIndex();
+  }
+  if (name === 'zaude_plan_continuity') {
+    try { return { ok: true, ...scenePlan(args) }; }
+    catch (error) { return { ok: false, error: error.message }; }
+  }
+  if (name === 'zaude_h3_research') {
+    const { problem } = args;
+    const { topics, ...summary } = h3Research;
+    if (problem !== undefined && (typeof problem !== 'string' || !Object.hasOwn(topics, problem))) {
+      return { ok: false, error: 'Choose P01 through P07 or omit problem for all topics.' };
+    }
+    return { ok: true, ...summary, topics: problem ? { [problem]: topics[problem] } : topics };
   }
   if (name === 'zaude_knowledge_preflight') {
     return validateKnowledgePreflight(args);
@@ -1239,6 +1496,7 @@ else:
   if (name === 'zaude_resolve_feedback') {
     return agentFeedback.resolveFeedback(args.id, { resolution: args.resolution, status: args.status });
   }
+  if (name === 'zaude_episode_review') return require('./episode-review.cjs').readReview(args);
   if (name === 'zaude_get_state') {
     return callBridge('GET', '/api/state');
   }
@@ -1261,7 +1519,11 @@ async function handleRpcMessage(msg) {
           capabilities: { tools: {} },
           serverInfo: { name: 'zaude-mcp', version: '0.2.0' },
           instructions: [
+            'REQUIRED FIRST: call zaude_read_agent_guide, then zaude_acknowledge_agent_guide with its checkpoint answer before any other Zaude tool. Help & Tips -> Agent Start Here contains the optimized workflow for a consistent anime series.',
             'Zaude MCP Server (CLI-first, Crystallized Short-Term Memory, Composable 3D Modifiers, Script Detail Analyzer, Printer-Style GPU Spooler).',
+            'For multi-character English dialogue, use zaude_plan_continuity with cast in screen order, then check actual movement, transitions and speaker identity.',
+            'For stronger shot composition, call zaude_list_compositions / zaude_compose_shot / zaude_plan_shot_sequence to lock style, one lens, one motivated camera move, foreground-midground-background depth, blocking, lighting and negative rules.',
+            'For MiniMax H3 troubleshooting, zaude_h3_research offers dated findings and evaluation checks. These are advisory only.',
             'CRYSTALLIZED CORE: Always load zaude_crystallized_memory({}) or zaude_goal_guide({ goal, characters }) first, and run zaude_analyze_script({ script }) before generating.',
             'HARD RULES: NEVER generate 12 fps (always 24 fps; use 1s 24fps clips + lip-dub for A/B dialogue). Use continue_latent when background stays the same; generate fresh when background changes, then chain latents. Follow 1m QUALITY -> 2-3m ECONOMY -> 1m QUALITY hook cadence. Track characters in 3D space via zaude_modifiers. Answer new questions via zaude_explore_question (Codex/Claude/Antigravity) -> 320p test -> zaude_score_320p_preview (Codex -> Antigravity -> Claude).',
             'GPU WAITLIST & FEEDBACK: Never manage GPU leases manually (use zaude_queue_story / zaude_generate_shot), and call zaude_leave_feedback whenever you hit friction.',
@@ -1273,7 +1535,7 @@ async function handleRpcMessage(msg) {
       return { jsonrpc: '2.0', id, result: {} };
     }
     if (method === 'tools/list') {
-      return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+      return { jsonrpc: '2.0', id, result: { tools: process.env.ZAUDE_CIRCLE === '1' ? TOOLS.filter((x) => !/agent_guide$/.test(x.name)) : TOOLS } };
     }
     if (method === 'tools/call') {
       const toolName = params && params.name;
@@ -1286,7 +1548,7 @@ async function handleRpcMessage(msg) {
         jsonrpc: '2.0',
         id,
         result: {
-          content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+          content: Array.isArray(res && res.pictures) ? shotTools.content(res) : [{ type: 'text', text: JSON.stringify(res, null, 2) }],
           isError: res && res.ok === false,
         },
       };
@@ -1297,7 +1559,38 @@ async function handleRpcMessage(msg) {
   }
 }
 
+function createAgentRpcHandler() {
+  const onboarding = createOnboarding();
+  let activeSessionId = null;
+  return async (msg) => {
+    if (msg?.method !== 'tools/call' || msg.id === undefined) return handleRpcMessage(msg);
+    const { name, arguments: args } = msg.params || {};
+    if (!TOOLS.some((t) => t.name === name)) return handleRpcMessage(msg);
+    let result;
+    if (name === 'zaude_read_agent_guide') {
+      result = onboarding.read();
+    } else if (name === 'zaude_acknowledge_agent_guide') {
+      result = onboarding.acknowledge(args || {});
+      if (result.ok) activeSessionId = result.sessionId;
+    } else if (onboarding.allows(activeSessionId)) {
+      return handleRpcMessage(msg);
+    } else {
+      result = required;
+    }
+    return {
+      jsonrpc: '2.0',
+      id: msg.id,
+      result: {
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+        isError: !result.ok,
+      },
+    };
+  };
+}
+
 function startStdioServer() {
+  // The Claude circle gets its guide from Zaude itself at the start (electron/knowledge/circle.md); every other agent has to read the guide first.
+  const handleAgentRpc = process.env.ZAUDE_CIRCLE === '1' ? handleRpcMessage : createAgentRpcHandler();
   let buffer = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', async (chunk) => {
@@ -1309,7 +1602,7 @@ function startStdioServer() {
       if (!line) continue;
       try {
         const msg = JSON.parse(line);
-        const reply = await handleRpcMessage(msg);
+        const reply = await handleAgentRpc(msg);
         if (reply) process.stdout.write(JSON.stringify(reply) + '\n');
       } catch {
         process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }) + '\n');
@@ -1322,4 +1615,4 @@ if (require.main === module) {
   startStdioServer();
 }
 
-module.exports = { TOOLS, handleRpcMessage, handleToolCall };
+module.exports = { TOOLS, handleRpcMessage, handleToolCall, createAgentRpcHandler };

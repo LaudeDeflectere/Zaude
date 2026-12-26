@@ -56,8 +56,8 @@ function projectRequest(request) {
   for (const key of textFields) {
     const value = cleanText(request[key]);
     if (value === undefined) continue;
-    if (key === 'mode' && !['text-render', 'refmod', 'auto', 'stylize', 'coverage', 'continue', 'upscale-esrgan', 'upscale-seedvr2', 'upscale-refmod'].includes(value)) continue;
-    if (key === 'backend' && !['local', 'modal', 'tranklena', 'remote', 'mannimmate'].includes(value)) continue;
+    if (key === 'mode' && !['text-render', 'refmod', 'auto', 'stylize', 'coverage', 'continue', 'upscale-esrgan', 'upscale-seedvr2', 'upscale-refmod', 'upscale-deno'].includes(value)) continue;
+    if (key === 'backend' && !['local', 'modal', 'tranklena', 'remote', 'mannimmate', 'worker'].includes(value)) continue;
     if (key === 'refmodMode' && !['generate', 'continue'].includes(value)) continue;
     out[key] = value;
   }

@@ -6,13 +6,17 @@ const { spawn } = require('node:child_process');
 const PROJECT_FILE = 'zaude-project.json';
 const VIDEO_EXT = ['.mp4', '.mov', '.webm', '.mkv', '.m4v'];
 const AUDIO_EXT = ['.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg'];
-const MAX_FILES = 500;
-const MAX_DEPTH = 2;
+const MAX_FILES = 2000;
+const MAX_DEPTH = 24;
+const PROBE_CONCURRENCY = 16;
+// Folders that never contain user media and can be huge or permission-locked.
+const SKIP_DIRS = new Set(['node_modules', '$RECYCLE.BIN', 'System Volume Information']);
 
 function kindOf(name) {
   const lower = String(name).toLowerCase();
   if (VIDEO_EXT.some((e) => lower.endsWith(e))) return 'video';
   if (AUDIO_EXT.some((e) => lower.endsWith(e))) return 'audio';
+  if (/\.(png|jpe?g|webp)$/i.test(lower)) return 'image';
   return null;
 }
 
@@ -54,9 +58,61 @@ function probeFile(file) {
   });
 }
 
-// Lists media files in a folder (up to MAX_DEPTH levels down) and probes each one.
+// Recursively scrapes a folder and ALL of its subfolders for media files.
+// Follows symlinks safely (realpath loop guard), skips hidden/junk folders and caps the total.
+// opts.videosOnly limits the result to video files. Returns [{ path, name, kind, relDir, relPath }].
+function collectMediaFiles(folder, { videosOnly = false } = {}) {
+  const files = [];
+  const seenDirs = new Set();
+  const walk = (dir, depth, relDir) => {
+    if (files.length >= MAX_FILES || depth > MAX_DEPTH) return;
+    let real;
+    try { real = fs.realpathSync(dir); } catch { return; }
+    if (seenDirs.has(real)) return;
+    seenDirs.add(real);
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (files.length >= MAX_FILES) break;
+      if (e.name.startsWith('.') || SKIP_DIRS.has(e.name)) continue;
+      const full = path.join(dir, e.name);
+      let isDir = e.isDirectory();
+      let isFile = e.isFile();
+      if (e.isSymbolicLink()) {
+        try {
+          const st = fs.statSync(full);
+          isDir = st.isDirectory();
+          isFile = st.isFile();
+        } catch { continue; }
+      }
+      if (isDir) {
+        walk(full, depth + 1, relDir ? `${relDir}/${e.name}` : e.name);
+      } else if (isFile) {
+        const kind = kindOf(e.name);
+        if (!kind || (videosOnly && kind !== 'video')) continue;
+        files.push({
+          path: full,
+          name: e.name,
+          kind,
+          relDir,
+          relPath: relDir ? `${relDir}/${e.name}` : e.name,
+        });
+      }
+    }
+  };
+  walk(folder, 0, '');
+  return files;
+}
+
+// Convenience scraper: only the video files inside a folder and all its subfolders.
+function scrapeVideoFiles(folder) {
+  return collectMediaFiles(folder, { videosOnly: true });
+}
+
+// Lists media files in a folder (recursively, through every subfolder) and probes each one.
 // probe is injectable for tests. Returns { ok, media } or { ok: false, error }.
-async function scanFolder(folder, probe = probeFile) {
+async function scanFolder(folder, probe = probeFile, opts = {}) {
   let stat;
   try {
     stat = fs.statSync(folder);
@@ -65,42 +121,77 @@ async function scanFolder(folder, probe = probeFile) {
   }
   if (!stat.isDirectory()) return { ok: false, error: 'That is not a folder.' };
 
-  const files = [];
-  const walk = (dir, depth) => {
-    if (files.length >= MAX_FILES || depth > MAX_DEPTH) return;
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (files.length >= MAX_FILES) break;
-      if (e.name.startsWith('.')) continue;
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) walk(full, depth + 1);
-      else if (e.isFile() && kindOf(e.name)) files.push({ path: full, name: e.name, kind: kindOf(e.name) });
+  const files = collectMediaFiles(folder, opts);
+  const media = new Array(files.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      const f = files[i];
+      const [info, stats] = await Promise.all([
+        probe(f.path), fs.promises.stat(f.path).catch(() => null),
+      ]);
+      media[i] = {
+        ...f,
+        sizeBytes: stats?.size ?? null,
+        mtimeMs: stats?.mtimeMs ?? null,
+        duration: f.kind === 'image' ? 5 : (info ? info.duration : null),
+        hasVideo: f.kind === 'image' || (info ? info.hasVideo : f.kind === 'video'),
+        hasAudio: f.kind === 'image' ? false : (info ? info.hasAudio : null),
+        width: info ? info.width : null,
+        height: info ? info.height : null,
+      };
     }
   };
-  walk(folder, 0);
-
-  const media = [];
-  for (const f of files) {
-    const info = await probe(f.path);
-    media.push({
-      ...f,
-      duration: info ? info.duration : null,
-      hasVideo: info ? info.hasVideo : f.kind === 'video',
-      hasAudio: info ? info.hasAudio : null,
-      width: info ? info.width : null,
-      height: info ? info.height : null,
-    });
-  }
-  media.sort((a, b) => a.name.localeCompare(b.name));
+  await Promise.all(Array.from({ length: Math.min(PROBE_CONCURRENCY, files.length) }, worker));
+  media.sort((a, b) => a.name.localeCompare(b.name) || a.relPath.localeCompare(b.relPath));
   return { ok: true, media };
+}
+
+// Every text inside a project value, changed by fn (used for file paths at any depth).
+function mapStrings(value, fn) {
+  if (typeof value === 'string') return fn(value);
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, fn)]));
+  return value;
+}
+
+const isFullPath = (s) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(s) && !s.includes('\n');
+
+// The folder was copied or moved, maybe from Linux to Windows: files that lie inside it are found at their new place.
+function relocate(data, folder, exists = fs.existsSync) {
+  if (!data || typeof data !== 'object') return data;
+  const known = new Map();
+  const here = path.resolve(folder);
+  const find = (s) => {
+    if (!isFullPath(s) || s.startsWith(here + path.sep)) return s;
+    const parts = s.split(/[\\/]/);
+    for (let i = 1; i < parts.length; i += 1) { // the longest tail that exists in this folder wins
+      const there = path.join(here, ...parts.slice(i));
+      if (exists(there)) return there;
+    }
+    return s;
+  };
+  return mapStrings(data, (s) => { if (!isFullPath(s)) return s; if (!known.has(s)) known.set(s, find(s)); return known.get(s); });
+}
+
+// recipes/NAME.json belongs to shots/NAME.mp4: with it the shot can be made again.
+function addRecipes(data, folder) {
+  const dir = path.join(folder, 'recipes');
+  if (!data || !Array.isArray(data.clips) || !fs.existsSync(dir)) return data;
+  for (const c of data.clips) {
+    if (c.kind !== 'video' || !c.path || c.recipe) continue;
+    const file = path.join(dir, `${path.basename(c.path).replace(/\.\w+$/, '')}.json`);
+    if (fs.existsSync(file)) c.recipe = file;
+  }
+  return data;
 }
 
 function loadProject(folder) {
   const file = path.join(folder, PROJECT_FILE);
   if (!fs.existsSync(file)) return { ok: true, data: null };
   try {
-    return { ok: true, data: JSON.parse(fs.readFileSync(file, 'utf8')) };
+    return { ok: true, data: addRecipes(relocate(JSON.parse(fs.readFileSync(file, 'utf8')), folder), folder) };
   } catch (e) {
     return { ok: false, error: 'The project file is damaged: ' + e.message };
   }
@@ -123,4 +214,4 @@ function saveProject(folder, data, allowedFolders) {
   }
 }
 
-module.exports = { PROJECT_FILE, kindOf, parseProbe, probeFile, scanFolder, loadProject, saveProject };
+module.exports = { mapStrings, isFullPath, relocate, PROJECT_FILE, kindOf, parseProbe, probeFile, collectMediaFiles, scrapeVideoFiles, scanFolder, loadProject, saveProject };

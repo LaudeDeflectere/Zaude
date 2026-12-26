@@ -475,7 +475,29 @@ function runSeedVR2Upscale({
   return { promise, cancel };
 }
 
+// A better picture must not change anything else: the sound of the old file is put back, and the colours of the shot when it was
+// drawn again from its saved data (sidecar "grade" = ffmpeg filter). Only when the whole file was made anew.
+function keepSoundAndColour({ oldPath, newPath, fromLatent = false, ffmpeg = 'ffmpeg' }) {
+  const probe = (f, kind) => Number(spawnSync('ffprobe', ['-v', 'error', '-select_streams', `${kind}:0`, '-show_entries', 'stream=duration', '-of', 'csv=p=0', f], { encoding: 'utf8', timeout: 15000 }).stdout) || 0;
+  const [before, after] = [probe(oldPath, 'v'), probe(newPath, 'v')];
+  if (!before || !after || Math.abs(before - after) > 0.25) return { ok: false, before, after };
+  const side = (f) => f.replace(/\.[^.]+$/, '.json');
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(side(f), 'utf8')); } catch { return null; } };
+  const grade = fromLatent ? (read(oldPath) || {}).grade || '' : '';
+  const sound = probe(oldPath, 'a') > 0;
+  if (!sound && !grade) return { ok: true };
+  const tmp = newPath.replace(/(\.[^.]+)$/, '.keep$1');
+  const args = ['-v', 'error', '-y', '-i', newPath, '-i', oldPath, '-map', '0:v:0', '-map', sound ? '1:a:0' : '0:a:0?',
+    ...(grade ? ['-vf', grade, '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', 'copy', '-movflags', '+faststart', tmp];
+  const r = spawnSync(ffmpeg, args, { encoding: 'utf8', timeout: 120000, windowsHide: true });
+  if (r.status !== 0) { try { fs.unlinkSync(tmp); } catch { /* none */ } return { ok: false, error: (r.stderr || '').slice(-200) }; }
+  fs.renameSync(tmp, newPath);
+  if (grade) { const mine = read(newPath); if (mine) fs.writeFileSync(side(newPath), JSON.stringify({ ...mine, grade }, null, 2)); }
+  return { ok: true, before, after };
+}
+
 module.exports = {
+  keepSoundAndColour,
   DEFAULT_SPAN_MODEL,
   DEFAULT_ESRGAN_MODEL,
   DEFAULT_SEEDVR2_DIT,

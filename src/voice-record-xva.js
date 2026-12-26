@@ -1,5 +1,7 @@
 // Top-bar Microphone Record (Ctrl+Shift+R with 3-2-1 countdown into highlighted audio channel)
 // + Microphone Device Picker + xVASynth Voice Profile Conversion & Mic Voice Cloning dialog.
+import { refmodsList } from './project-refmods.js';
+
 const $ = (id) => document.getElementById(id);
 
 export const MIC_STORAGE_KEY = 'zaude.selectedMicDeviceId';
@@ -607,7 +609,7 @@ export function initVoiceRecordAndXva({ store, actions, engine = null }) {
       return;
     }
     const [refRes, sRes, cRes] = await Promise.all([
-      aiApi && aiApi.refmodsList ? aiApi.refmodsList().catch(() => null) : Promise.resolve(null),
+      aiApi && aiApi.refmodsList ? refmodsList(aiApi).catch(() => null) : Promise.resolve(null),
       xvaApi && xvaApi.getSettings ? xvaApi.getSettings().catch(() => null) : Promise.resolve(null),
       xvaApi && xvaApi.listCharacters ? xvaApi.listCharacters().catch(() => null) : Promise.resolve(null),
     ]);

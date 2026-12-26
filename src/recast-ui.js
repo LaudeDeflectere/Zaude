@@ -1,4 +1,5 @@
 // Interactive Motion Analysis & Character A/B Cast Picker UI inside AI Studio's Stylize tab.
+import { listKey, refmodsList } from './project-refmods.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -12,14 +13,14 @@ const PIN_COLORS = { A: '#38bdf8', B: '#f472b6', C: '#34d399', D: '#fbbf24' };
 
   let characters = []; // [{ id, label, x, y, description, refmod, refmodName, refImage, outfit, strength }]
   let activePinId = 'A';
-  let refmodList = [];
+  let refmodList = []; let readFor = '';
   let analyzedMeta = null;
 
   async function ensureRefmods() {
-    if (refmodList.length || !api || !api.refmodsList) return;
+    if ((refmodList.length && readFor === listKey()) || !api || !api.refmodsList) return;
     try {
-      const res = await api.refmodsList();
-      if (res && res.ok && Array.isArray(res.refmods)) refmodList = res.refmods;
+      const res = await refmodsList(api);
+      if (res && res.ok && Array.isArray(res.refmods)) { refmodList = res.refmods; readFor = listKey(); }
     } catch { /* ignore */ }
   }
 

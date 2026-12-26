@@ -1,5 +1,6 @@
 // Pure timeline model for Zaude. No DOM, so it can be tested with `node --test`.
 import { getHslBands, makeHslBand, normalizeHex, MAX_HSL_BANDS } from './color.js';
+import { hasRamp, rampSlice, rampScale } from './time-ramp.js';
 
 export const FPS = 24;
 export const SPEEDS = [0.5, 1, 2, 4];
@@ -79,6 +80,11 @@ export function isTrackCompatible(clip, trackId) {
 const EPS = 1e-6;
 
 let seq = 0;
+// Clips loaded from a project keep their numbers; counting goes on behind them.
+export function reserveIds(clips) {
+  for (const c of clips) { const m = /^c(\d+)$/.exec(String(c.id)); if (m) seq = Math.max(seq, Number(m[1])); }
+}
+
 export function newId() {
   seq += 1;
   return 'c' + seq;
@@ -214,6 +220,11 @@ export function splitAt(clips, t, track = null) {
     const eligible = (track === null || c.track === track) && !isLocked(c);
     if (eligible && t > c.start + EPS && t < clipEnd(c) - EPS) {
       const leftDur = t - c.start;
+      if (hasRamp(c)) {
+        out.push({ ...c, ...rampSlice(c, 0, leftDur) });
+        out.push({ ...c, ...rampSlice(c, leftDur, c.dur), id: newId(), start: t, transition: 0 });
+        continue;
+      }
       out.push({ ...c, dur: leftDur });
       out.push({ ...c, id: newId(), start: t, dur: c.dur - leftDur, srcIn: c.srcIn + leftDur * c.speed, transition: 0 });
     } else {
@@ -231,7 +242,7 @@ export function shiftFrom(clips, track, t, delta) {
 export function trimEnd(clips, id, t) {
   const c = findClip(clips, id);
   if (!c || !(t > c.start + EPS && t < clipEnd(c) - EPS)) return null;
-  return clips.map((x) => (x.id === id ? { ...x, dur: t - c.start } : { ...x }));
+  return clips.map((x) => (x.id === id ? { ...x, dur: t - c.start, ...(hasRamp(c) ? rampSlice(c, 0, t - c.start) : {}) } : { ...x }));
 }
 
 export function deleteClip(clips, id) {
@@ -278,7 +289,7 @@ export function setSpeed(clips, id, targetSpeed) {
   const delta = newDur - c.dur;
   const end = clipEnd(c);
   return clips.map((x) => {
-    if (x.id === id) return { ...x, speed, dur: newDur };
+    if (x.id === id) return { ...x, speed, dur: newDur, ...(hasRamp(c) ? { ramp: rampScale(c, newDur), speed: sourceUsed(c) / newDur } : {}) };
     if (x.track === c.track && x.start >= end - EPS) return { ...x, start: Math.max(0, x.start + delta) };
     return { ...x };
   });
@@ -294,7 +305,7 @@ export function changeSpeed(clips, id) {
   const delta = newDur - c.dur;
   const end = clipEnd(c);
   return clips.map((x) => {
-    if (x.id === id) return { ...x, speed, dur: newDur };
+    if (x.id === id) return { ...x, speed, dur: newDur, ...(hasRamp(c) ? { ramp: rampScale(c, newDur) } : {}) };
     if (x.track === c.track && x.start >= end - EPS) return { ...x, start: x.start + delta };
     return { ...x };
   });
@@ -383,12 +394,15 @@ export function adjustStart(clips, id, deltaSec) {
   const prevEnd = clips
     .filter((x) => x.track === c.track && x.id !== id && clipEnd(x) <= c.start + EPS)
     .reduce((m, x) => Math.max(m, clipEnd(x)), 0);
-  const minBySrc = -((c.srcIn || 0) / (c.speed || 1));
+  const minBySrc = hasRamp(c) ? 0 : -((c.srcIn || 0) / (c.speed || 1)); // a ramp has no speed to extend before its start
   const minByPrev = Math.max(-c.start, prevEnd - c.start);
   const maxByDur = c.dur - MIN_CLIP_DUR;
   const applied = Math.max(minBySrc, minByPrev, Math.min(deltaSec, maxByDur));
   const nextStart = Math.max(0, c.start + applied);
   const actualDelta = nextStart - c.start;
+  if (hasRamp(c)) {
+    return clips.map((x) => (x.id === id ? { ...x, start: nextStart, ...rampSlice(c, actualDelta, c.dur) } : { ...x }));
+  }
   const nextSrcIn = Math.max(0, (c.srcIn || 0) + actualDelta * (c.speed || 1));
   const nextDur = Math.max(MIN_CLIP_DUR, c.dur - actualDelta);
   return clips.map((x) => (x.id === id ? { ...x, start: nextStart, srcIn: nextSrcIn, dur: nextDur } : { ...x }));
@@ -401,10 +415,10 @@ export function adjustEnd(clips, id, deltaSec) {
   const nextStart = clips
     .filter((x) => x.track === c.track && x.id !== id && x.start > c.start + EPS)
     .reduce((m, x) => Math.min(m, x.start), Infinity);
-  const maxBySource = (c.srcDur - c.srcIn) / c.speed;
+  const maxBySource = hasRamp(c) ? c.dur : (c.srcDur - c.srcIn) / c.speed;
   const maxByNeighbour = nextStart - c.start;
   const dur = Math.max(MIN_CLIP_DUR, Math.min(c.dur + deltaSec, maxBySource, maxByNeighbour));
-  return clips.map((x) => (x.id === id ? { ...x, dur } : { ...x }));
+  return clips.map((x) => (x.id === id ? { ...x, dur, ...(hasRamp(c) ? rampSlice(c, 0, dur) : {}) } : { ...x }));
 }
 
 // Move the clip's start along its track without overlapping its neighbours or going before 0.
@@ -798,15 +812,15 @@ export function transitionState(clip, t) {
   const elapsed = t - clip.start;
   const remaining = clipEnd(clip) - t;
   let progress = 1; // 1 = fully visible, 0 = fully transitioned
-  if (elapsed >= 0 && elapsed < dur) {
+  if (elapsed >= 0 && elapsed < dur && type !== 'fade-out-black') {
     progress = Math.min(1, Math.max(0, elapsed / dur));
-  } else if (remaining >= 0 && remaining < dur && (type === 'fade-black' || type === 'fade-white')) {
+  } else if (remaining >= 0 && remaining < dur && (type === 'fade-black' || type === 'fade-white' || type === 'fade-out-black')) {
     progress = Math.min(1, Math.max(0, remaining / dur));
   }
   if (progress >= 1) return base;
 
   if (type === 'dissolve') return { ...base, opacityMul: progress };
-  if (type === 'fade-black') return { ...base, overlayColor: '#000000', overlayOpacity: 1 - progress };
+  if (type === 'fade-black' || type === 'fade-in-black' || type === 'fade-out-black') return { ...base, overlayColor: '#000000', overlayOpacity: 1 - progress };
   if (type === 'fade-white') return { ...base, overlayColor: '#ffffff', overlayOpacity: 1 - progress };
   if (type === 'slide-left') return { ...base, translateX: (1 - progress) * 100 };
   return base;

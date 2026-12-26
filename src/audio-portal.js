@@ -3,6 +3,7 @@
 // Step 1B: Voice Changer (record your own voice or pick a clip -> transform to a Character RefMod's voice).
 // Step 2: Manually Time Warp (0.25x..4.0x) a video clip so its duration matches the dialogue audio.
 // Step 3: Select the video + audio clips and 1-click Lip-Sync on Tranklena (baking Time Warp + trims).
+import { listKey, refmodsList } from './project-refmods.js';
 import * as T from './timeline.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,7 +17,7 @@ export function initAudioPortal({ store, actions }) {
   let mediaRecorder = null;
   let recChunks = [];
   let recStream = null;
-  let refmodsLoaded = false;
+  let refmodsLoaded = '';
   let refmodCache = [];
   let voicePreviewAudio = null;
   let vcSourceAudioPath = '';
@@ -106,15 +107,15 @@ export function initAudioPortal({ store, actions }) {
   }
 
   async function loadRefmodVoices() {
-    if (refmodsLoaded || !api || !api.refmodsList) return;
+    if (refmodsLoaded === listKey() || !api || !api.refmodsList) return;
     try {
-      const res = await api.refmodsList();
+      const res = await refmodsList(api);
       const sel = $('ap-refmod');
       if (res && res.ok && Array.isArray(res.refmods) && sel) {
         refmodCache = res.refmods;
         sel.innerHTML = '<option value="">— Generic Studio Voice —</option>' +
           res.refmods.map((m) => `<option value="${m.file}" data-name="${m.name || m.firstName || m.file}">${m.name || m.firstName || m.file}${m.hasVoice ? ' 🔊' : ' (no voice)'}</option>`).join('');
-        refmodsLoaded = true;
+        refmodsLoaded = listKey();
         updateHearVoiceButton();
       }
     } catch { /* ignore */ }

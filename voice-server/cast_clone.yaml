@@ -1,0 +1,327 @@
+# Zaude cloned voice cast. voice = weighted blend of reference speaker embeddings (refs/<id>.mp3, x-vector)
+# + DSP transform (semitones, formant 0.9-1.12, eq [[Hz,dB,q]], fx). Male refs -> male chars, female -> female.
+language: English
+references:
+  elena: Elena Kämpfer (f, 317 Hz, energetic fighter)
+  theresa: Theresa (f, 249 Hz, defiant)
+  karen: Mutter Karen (f, 381 Hz, shrill mother)
+  meili: Hexe Meili (f, 246 Hz, chanting witch)
+  konrad: Soldat Konrad (m, 94 Hz, deep soldier)
+  doctor: Mad Doctor (m, 134 Hz)
+  luke: Gnome Luke (m, 190 Hz)
+characters:
+  kenji:
+    name: Kenji Sato
+    anchor_lines:
+    - Before I sign anything, let's review the compensation package and the reporting structure.
+    - No. Absolutely not. A level one employee does not fight a dragon before lunch.
+    - Executive veto. Motion denied.
+    variants:
+      A:
+        mix:
+          doctor: 0.7
+          luke: 0.3
+        transform:
+          semitones: 0
+          formant: 1.0
+          eq:
+          - - 180
+            - 1.5
+            - 1.0
+          - - 3200
+            - 1.5
+            - 1.2
+          lufs: -16
+      B:
+        mix:
+          doctor: 0.5
+          luke: 0.3
+          konrad: 0.2
+        transform:
+          semitones: 0
+          formant: 0.98
+          eq:
+          - - 200
+            - 1.0
+            - 1.0
+          - - 3000
+            - 2.0
+            - 1.2
+          lufs: -16
+      C:
+        mix:
+          luke: 0.6
+          doctor: 0.4
+        transform:
+          semitones: -1.0
+          formant: 0.98
+          eq:
+          - - 3200
+            - 1.5
+            - 1.2
+          lufs: -16
+  elara:
+    name: Elara
+    anchor_lines:
+    - Kenji, wait! You can't just walk into a dungeon with a briefcase!
+    - Um, I'm Elara. I can do light magic. A little. Okay, a lot, when I'm not nervous.
+    - Hehe. You saved me twice now. That means I owe you dinner, right?
+    variants:
+      A:
+        mix:
+          theresa: 0.7
+          meili: 0.3
+        transform:
+          semitones: 0
+          formant: 1.0
+          eq:
+          - - 3500
+            - 1.5
+            - 1.0
+          lufs: -16
+      B:
+        mix:
+          meili: 0.6
+          elena: 0.4
+        transform:
+          semitones: 0
+          formant: 1.02
+          eq:
+          - - 3500
+            - 2.0
+            - 1.0
+          lufs: -16
+      C:
+        mix:
+          theresa: 0.5
+          meili: 0.3
+          karen: 0.2
+        transform:
+          semitones: 0.5
+          formant: 1.0
+          eq:
+          - - 250
+            - -1.5
+            - 1.0
+          - - 4000
+            - 1.5
+            - 1.0
+          lufs: -16
+  lyra:
+    name: Lyra
+    anchor_lines:
+    - Stay sharp. Shadow wolves ahead and something huge behind that pillar.
+    - Take that! Ha, too slow!
+    - Touch Elara and I'll take your hands off. Got it?
+    variants:
+      A:
+        mix:
+          elena: 0.8
+          theresa: 0.2
+        transform:
+          semitones: 0
+          formant: 1.0
+          eq:
+          - - 2500
+            - 1.5
+            - 1.0
+          lufs: -16
+      B:
+        mix:
+          elena: 0.5
+          karen: 0.5
+        transform:
+          semitones: -0.5
+          formant: 1.0
+          eq:
+          - - 2500
+            - 1.5
+            - 1.0
+          lufs: -16
+      C:
+        mix:
+          karen: 0.6
+          theresa: 0.4
+        transform:
+          semitones: -1.0
+          formant: 0.99
+          eq:
+          - - 200
+            - 1.0
+            - 1.0
+          - - 2500
+            - 1.5
+            - 1.0
+          lufs: -16
+  mina:
+    name: Mina
+    anchor_lines:
+    - Welcome to the Eldoria Adventurers Guild! Are you here to register?
+    - Level one, zero mana, and a passive skill called aggressive emailing. Oh dear.
+    - Guild dues are deducted every Friday. Please sign here, and here, and here.
+    variants:
+      A:
+        mix:
+          karen: 0.5
+          elena: 0.5
+        transform:
+          semitones: 0.5
+          formant: 1.02
+          eq:
+          - - 3500
+            - 1.5
+            - 1.0
+          lufs: -16
+  aurelia:
+    name: Goddess Aurelia
+    anchor_lines:
+    - Welcome, mortal! You have been chosen for a glorious reincarnation!
+    - My divine finger slipped on the reincarnation button. It happens!
+    - Sign here, and your new life begins. The fine print is, um, mostly fine.
+    variants:
+      A:
+        mix:
+          meili: 0.6
+          theresa: 0.4
+        transform:
+          semitones: 0
+          formant: 1.0
+          eq:
+          - - 4000
+            - 1.5
+            - 1.0
+          fx: aecho=0.8:0.6:40:0.15
+          lufs: -16
+  angel:
+    name: Angel
+    anchor_lines:
+    - Technically, Your Divinity, the paperwork was never completed.
+    - According to the divine terms and conditions, I cannot do that.
+    - Shall I file the incident report, or will you?
+    variants:
+      A:
+        mix:
+          karen: 0.6
+          meili: 0.4
+        transform:
+          semitones: 1.5
+          formant: 1.05
+          eq:
+          - - 4000
+            - 2.0
+            - 1.0
+          lufs: -16
+  guild_master:
+    name: Guild Master
+    anchor_lines:
+    - Welcome back, adventurers. The Sunken Dungeon has swallowed braver men than you.
+    - I see great potential in you, young man. Great potential.
+    - I have a special assignment for you. Sit down.
+    variants:
+      A:
+        mix:
+          konrad: 0.8
+          doctor: 0.2
+        transform:
+          semitones: 0
+          formant: 0.95
+          eq:
+          - - 150
+            - 2.5
+            - 1.0
+          lufs: -16
+  old_boss:
+    name: Kenji's Old Boss
+    anchor_lines:
+    - Sato! Good news. I see great potential in you.
+    - These reports are due tomorrow morning. You don't mind staying late, do you?
+    - Teamwork means you do the work, and the team takes the credit.
+    variants:
+      A:
+        mix:
+          doctor: 0.6
+          luke: 0.4
+        transform:
+          semitones: 1.0
+          formant: 1.0
+          eq:
+          - - 1000
+            - 1.5
+            - 1.0
+          lufs: -16
+  village_elder:
+    name: Village Elder
+    anchor_lines:
+    - Please, adventurers, you must help us. Our fields are ruined.
+    - Every night they come. Every single night.
+    - We are simple farmers. We only want to grow our turnips in peace.
+    variants:
+      A:
+        mix:
+          luke: 0.7
+          konrad: 0.3
+        transform:
+          semitones: 0
+          formant: 0.98
+          eq:
+          - - 2500
+            - 1.0
+            - 1.0
+          fx: vibrato=f=5:d=0.08
+          lufs: -16
+  goblin_chief:
+    name: Goblin Chief
+    anchor_lines:
+    - Human! You come to die? Goblins strong! Goblins many!
+    - Humans attack when we ask for food. So we take food.
+    - What about holidays? Goblins also want holidays.
+    variants:
+      A:
+        mix:
+          luke: 1.0
+        transform:
+          semitones: 4.0
+          formant: 1.12
+          eq:
+          - - 1500
+            - 3.0
+            - 1.0
+          lufs: -16
+  demon_lord:
+    name: Demon Lord
+    anchor_lines:
+    - Report. And choose your words carefully.
+    - Kneel. The darkness does not forgive failure.
+    - Then why have they deserted?
+    variants:
+      A:
+        mix:
+          konrad: 1.0
+        transform:
+          semitones: -2.0
+          formant: 0.9
+          eq:
+          - - 100
+            - 3.0
+            - 1.0
+          fx: aecho=0.8:0.7:60|110:0.22|0.12
+          lufs: -16
+  demon_general:
+    name: Demon General
+    anchor_lines:
+    - My lord, the goblin tribe near Eldoria has abandoned its post.
+    - No, my lord. They were not defeated. Not exactly.
+    - They have... um... unionized.
+    variants:
+      A:
+        mix:
+          doctor: 0.6
+          konrad: 0.4
+        transform:
+          semitones: -0.5
+          formant: 0.96
+          eq:
+          - - 150
+            - 1.5
+            - 1.0
+          lufs: -16

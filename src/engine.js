@@ -1,10 +1,12 @@
 // Playback engine: one video element for the picture and sound of the topmost video clip,
 // one audio element per audio clip, and a clock that moves the playhead while playing.
 // Media files are played through the desktop app's media route (window.zaudeAI.mediaUrl).
+import { voiceOffGain } from './dub.js';
 import * as T from './timeline.js';
 import { hasSelectiveHsl, rgbToHex } from './color.js';
 import { createHslRenderer } from './hsl-gl.js';
 import { effectsAt } from './dance-fx.js';
+import { hasRamp, rampSource, rampSpeed } from './time-ramp.js';
 
 const EPS_SEEK_PAUSED = 0.04;      // precision when scrubbing/paused
 const EPS_SEEK_VIDEO_PLAY = 0.75;  // generous drift tolerance during video playback to avoid GOP seek thrashing
@@ -191,7 +193,7 @@ export function createEngine(store) {
     return gain;
   }
 
-  const srcTime = (c, t) => c.srcIn + (t - c.start) * (c.speed || 1);
+  const srcTime = (c, t) => c.srcIn + rampSource(c, t - c.start);
 
   // ---- Voice Space during playback -------------------------------------------------------------
   // The export runs Voice Space inside its ffmpeg graph; the live player cannot, so it plays a
@@ -224,16 +226,21 @@ export function createEngine(store) {
   }
   // Mutes a video element's own sound while its processed Voice Space copy plays on an audio element,
   // or while the user is recording ADR/lip-sync microphone audio over the video.
-  function muteVideoIfNeeded(gainHolder, el, c, recordingMic) {
-    if (recordingMic || (vsOn(c) && vsProxyUrl(c))) {
-      el.muted = true;
-      if (gainHolder && gainHolder.node) gainHolder.node.gain.value = 0;
-    }
-  }
+  const mustBeSilent = (c, recordingMic) => Boolean(recordingMic || (vsOn(c) && vsProxyUrl(c)));
   const isActive = (c, t) => t >= c.start - 1e-6 && t < c.start + c.dur - 1e-6;
 
-  function setGain(gainHolder, el, clip, timelineTime) {
-    const vol = T.volumeAt(clip, timelineTime);
+  // `silent` is decided before anything is set: switching mute off and on again with every picture disturbs the clock of the video.
+  function setGain(gainHolder, el, clip, timelineTime, silent = false) {
+    if (silent) {
+      if (!el.muted) el.muted = true;
+      if (gainHolder.node) gainHolder.node.gain.value = 0;
+      return;
+    }
+    let vol = T.volumeAt(clip, timelineTime);
+    // words that were recorded anew are silent in the original; so is the line that is being recorded right now
+    const over = store.get().recordingOver;
+    const off = over && over.path === clip.path ? [...(clip.voiceOff || []), [over.in, over.out]] : clip.voiceOff;
+    if (off && off.length) vol *= voiceOffGain({ voiceOff: off }, srcTime(clip, timelineTime));
     // Only route through WebAudio GainNode when boosting above 100% volume.
     // Keeping normal 0..100% playback on native <video>/<audio> avoids Chromium's
     // suspended-AudioContext silence trap on Linux PipeWire/ALSA.
@@ -252,8 +259,9 @@ export function createEngine(store) {
     }
   }
 
-  function setRate(el, clip) {
-    const rate = clip.speed || 1;
+  function setRate(el, clip, t) {
+    // Chromium accepts 0.0625x to 16x
+    const rate = hasRamp(clip) ? Math.max(0.0625, Math.min(16, rampSpeed(clip, t - clip.start))) : (clip.speed || 1);
     if (el.playbackRate !== rate) {
       try { el.playbackRate = rate; } catch { /* unsupported rate */ }
     }
@@ -394,9 +402,8 @@ export function createEngine(store) {
         fxOverlay.style.background = nextFxBg;
         styleCache.fxBg = nextFxBg;
       }
-      setGain(videoGain, video, vc, t);
-      muteVideoIfNeeded(videoGain, video, vc, Boolean(s.recordingMic));
-      setRate(video, vc);
+      setGain(videoGain, video, vc, t, mustBeSilent(vc, Boolean(s.recordingMic)));
+      setRate(video, vc, t);
       if (loadedVideoPath === vc.path && video.readyState >= 1) {
         const want = srcTime(vc, t);
         seek(video, want, playing, true, videoClipNeedsSeek);
@@ -510,9 +517,8 @@ export function createEngine(store) {
         entry.videoEl.style.maskRepeat = 'no-repeat';
         entry.videoEl.style.webkitMaskRepeat = 'no-repeat';
         if (entry.videoEl.hidden) entry.videoEl.hidden = false;
-        setGain(entry.gain, entry.videoEl, oc, t);
-        muteVideoIfNeeded(entry.gain, entry.videoEl, oc, Boolean(s.recordingMic));
-        setRate(entry.videoEl, oc);
+        setGain(entry.gain, entry.videoEl, oc, t, mustBeSilent(oc, Boolean(s.recordingMic)));
+        setRate(entry.videoEl, oc, t);
         if (entry.loadedPath === oc.path && entry.videoEl.readyState >= 1) {
           seek(entry.videoEl, srcTime(oc, t), playing, true, entry.needsSeek);
           entry.needsSeek = false;
@@ -538,11 +544,14 @@ export function createEngine(store) {
     // Audio sources: audio clips (processed copy when Voice Space is on) plus the processed sound of
     // video clips with Voice Space on, which plays on its own element while the video is muted.
     const activeTracks = new Set();
+    const over = s.recordingOver;
     const sources = [];
     for (const c of s.clips) {
       if (!c.path) continue;
       if (vsOn(c) && c.start > t && c.start - t < 12) vsProxyUrl(c); // prefetch the next clips
       if (!isActive(c, t)) continue;
+      if (s.recordingMic === 'silent') continue; // no headphones: nothing may reach the microphone
+      if (over && c.dub && c.dub.line === over.line) continue;
       if (c.kind === 'audio') {
         const url = vsProxyUrl(c);
         sources.push({ c, key: c.track || c.id, url });

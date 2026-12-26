@@ -104,6 +104,8 @@ function buildCriticPrompt({ stage, shot, sheetPath, framePaths = [], activeRule
     '2. BACKGROUND PARALLAX & MOTION DIRECTION: When a character runs, walks, or moves forward, verify the background scrolls strictly OPPOSITE to their travel direction (correct parallax/optical flow) — flag any reverse-scrolling background, moonwalking, or contradictory camera/subject motion.',
     '3. LIGHTING: Check light direction, warm vs cool color temperature motivation, rim lighting on hair/face, and contact shadows — flag flat, mismatched, or flickering lighting across frames.',
     '4. HELD OBJECTS & HAND CONTINUITY: Verify ONLY props belonging to THIS shot appear (zero leftover props from earlier scenes), held cleanly in the named hand without morphing, melting, or teleporting.',
+    '5a. FACE: Compare each visible face with its canonical plates and the preceding approved frame. Inspect individual fringe tufts, hair hue, eye shape and spacing, jaw, nose and apparent age. A smooth helmet fringe replacing a layered silhouette fails identity. Check every sampled tile.',
+    '5b. ART STYLE: Independently judge line weight, shadow shape and number of cel tones, highlight size, palette, facial proportions and painted backgrounds. Distinguish relighting from redrawing. Give the first offending frame and reason in issues. If a required comparison is impossible, use tweak_retry. Overall quality cannot excuse drift.',
     '5. ART STYLE FIDELITY: Respect the native art style of the RefMods (e.g. 2D anime illustration if the RefMods are 2D anime) — do NOT penalize 2D anime RefMods for being 2D.',
   ].join('\n');
 
@@ -121,12 +123,14 @@ function buildCriticPrompt({ stage, shot, sheetPath, framePaths = [], activeRule
     `Shot mode: ${shot.mode || 'refmod'} | Resolution: ${shot.resolution || 640}p | FPS: ${shot.fps || 24} | Duration: ${shot.seconds || 5}s`,
     `Cast RefMods: ${(shot.refmods || []).map((r) => `${r.name || r.file} (id=${r.identityStrength ?? 1})`).join(', ') || 'None'}`,
     `Shot Prompt:\n${shot.prompt || ''}`,
+    'Set criticalFailure true for wrong location, identity or wardrobe, inherited opening frames, incomplete action, or a repeated completed action. Explain the visible evidence and time in issues.',
     rulesBlock,
     'Return ONLY a single valid JSON object wrapped in ```json ... ``` with this exact schema:',
     '```json',
     '{',
-    '  "scores": { "framing": 8, "identity": 8, "motion": 8, "dynamicMotion": 8, "backgroundParallax": 8, "temporalConsistency": 8, "lighting": 8, "promptAdherence": 8, "overall": 8.0 },',
+    '  "scores": { "framing": 8, "identity": 8, "artStyle": 8, "motion": 8, "dynamicMotion": 8, "backgroundParallax": 8, "temporalConsistency": 8, "lighting": 8, "promptAdherence": 8, "overall": 8.0 },',
     '  "verdict": "pass" | "tweak_retry" | "fail",',
+    '  "criticalFailure": false,',
     '  "issues": ["concise issue #1 if any"],',
     '  "promptPatch": "improved full prompt if verdict is tweak_retry, else empty string",',
     '  "settingsPatch": { "identityStrength": null, "steps": null },',
@@ -190,6 +194,7 @@ function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
   const scores = {
     framing: clamp(s.framing),
     identity: clamp(s.identity),
+    artStyle: Number.isFinite(s.artStyle) ? clamp(s.artStyle) : null,
     motion: clamp(s.motion),
     dynamicMotion: s.dynamicMotion != null ? clamp(s.dynamicMotion) : clamp(s.motion),
     backgroundParallax: s.backgroundParallax != null ? clamp(s.backgroundParallax) : clamp(s.motion),
@@ -200,10 +205,15 @@ function parseCriticJson(rawText, agentId, stage, passThreshold = 7.5) {
       ? Math.round(clamp(s.overall) * 10) / 10
       : Math.round(((clamp(s.framing) + clamp(s.identity) + clamp(s.motion) + clamp(s.lighting) + clamp(s.promptAdherence)) / 5) * 10) / 10,
   };
+  const below = (v) => !Number.isFinite(v) || v < passThreshold || v > 10;
   let verdict = String(parsed.verdict || '').toLowerCase();
   if (!['pass', 'tweak_retry', 'fail'].includes(verdict)) {
-    verdict = scores.overall >= passThreshold ? 'pass' : 'tweak_retry';
+    verdict = 'tweak_retry';
   }
+  if (verdict === 'pass' && ((stage === 'final' && (below(s.artStyle) || below(s.identity))) ||
+      (s.artStyle != null && below(s.artStyle)) || (s.identity != null && below(s.identity)))) verdict = 'fail';
+  if (verdict === 'pass' && (scores.overall < passThreshold || parsed.criticalFailure === true ||
+      !Number.isFinite(s.overall) || s.overall > 10 || parsed.severity === 'critical')) verdict = 'fail';
   return {
     ok: true,
     agentId,
@@ -223,12 +233,12 @@ function runCliAgent(agentId, prompt, { cwd, sheetPath = null, framePaths = [], 
   if (!cmd) return Promise.resolve({ ok: false, error: `Unknown critic agent: ${agentId}`, stdout: '' });
   const args = [...cmd.args];
   const images = (Array.isArray(framePaths) && framePaths.length)
-    ? framePaths.slice(0, 8)
+    ? framePaths
     : (sheetPath ? [sheetPath] : []);
   if (images.length) {
     if (agentId === 'codex') {
       // Pass the entire sequential frame array via Codex's variadic `-i <f1> <f2> ... --` flag
-      args.splice(args.length - 1, 0, '-i', ...images, '--');
+      args.splice(args.length - 1, 0, ...images.flatMap(img => ['-i', img]), '--');
     } else if (agentId === 'opencode') {
       const fArgs = [];
       for (const img of images) fArgs.push('-f', img);
@@ -286,11 +296,37 @@ async function critiqueStage({ appRoot, agentId = 'claude', stage = 'framing', s
     castCount: (shot.refmods || []).length,
     limit: 6,
   });
-  const prompt = buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, framePaths: sheet.framePaths || [], activeRules, passThreshold });
-  const run = await cliRunner(agentId, prompt, { cwd, sheetPath: sheet.sheetPath, framePaths: sheet.framePaths || [] });
+  const faces = shot.canonicalCharacterRefs || shot.canonical_character_refs || [];
+  const styles = shot.canonicalStyleRefs || shot.canonical_style_refs || [];
+  const prev = shot.previousApprovedFrame || shot.prev_shot_last_frame;
+  const refs = [...faces, ...styles, ...(prev ? [prev] : [])];
+  let images = sheet.framePaths || [];
+  let legend = '';
+  if (refs.length || shot.requireLookReview) {
+    const hold = error => ({ ok: false, verdict: 'fail', error, issues: [error], agentId, stage });
+    if (!styles.length || (!faces.length && shot.faceRequired !== false) ||
+        refs.some(f => !fs.existsSync(f) || !fs.statSync(f).isFile())) return hold('Missing approved face or style evidence');
+    const dir = fs.mkdtempSync(path.join(path.dirname(sheet.sheetPath), 'look-'));
+    const dense = spawnSync('ffmpeg', ['-v', 'error', '-xerror', '-i', videoPath,
+      '-vf', "select='not(mod(n,5))',scale=320:180,tile=4x6", '-fps_mode', 'passthrough',
+      '-q:v', '2', path.join(dir, '%06d.jpg')], {encoding: 'utf8'});
+    const pages = fs.readdirSync(dir).sort().map(f => path.join(dir, f));
+    if (dense.status !== 0 || !pages.length) return hold('Missing 120-frame review blocks');
+    images = [...refs, ...pages];
+    legend = [
+      'Attached images in order. Reference plates are separate from animation samples.',
+      'Face references ' + JSON.stringify(faces), 'Style references ' + JSON.stringify(styles),
+      'Previous approved frame ' + (prev || 'none'),
+      'Review page paths ' + JSON.stringify(pages),
+      'Remaining images are chronological blocks of 120 source frames. Read 4 columns by 6 rows, every fifth frame from zero. Ignore unused tail cells.',
+      'Check continuity within each block and across cuts. For a face-free shot, identity means correct subject and absence of unexpected faces.'
+    ].join('\n');
+  }
+  const prompt = legend + '\n' + buildCriticPrompt({ stage, shot, sheetPath: sheet.sheetPath, framePaths: refs.length ? [] : images, activeRules, passThreshold });
+  const run = await cliRunner(agentId, prompt, { cwd, sheetPath: sheet.sheetPath, framePaths: images });
   const critique = parseCriticJson(run.stdout || run.stderr || '', agentId, stage, passThreshold);
   critique.sheetPath = sheet.sheetPath;
-  critique.framePaths = sheet.framePaths || [];
+  critique.framePaths = images;
   critique.visualHash = sheet.visualHash;
   critique.duration = sheet.duration;
   return critique;

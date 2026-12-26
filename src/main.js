@@ -9,12 +9,15 @@ import { installDialogFocus } from './dialog-focus.js';
 import { installScrub } from './scrub.js';
 import { createThumbCache } from './thumbs.js';
 import { createWaveformCache } from './waveform.js';
+import { initCircle } from './circle.js';
 import { installAgentBridge } from './agent-bridge.js';
 import { initAudioPortal } from './audio-portal.js';
 import { initQwenVoice } from './qwen-voice-ui.js';
 import { initMusicSync } from './music-sync.js';
 import { initDanceFx } from './dance-fx-ui.js';
+import { initChoreo } from './choreo-ui.js';
 import { initVoiceRecordAndXva } from './voice-record-xva.js';
+import { initGpuManager } from './gpu-manager-ui.js';
 import { validSetState } from './set3d-state.js';
 
 const store = createStore(initialState());
@@ -62,11 +65,41 @@ initAudioPortal({ store, actions });
 initQwenVoice({ actions });
 initMusicSync({ store, actions });
 initDanceFx({ store, actions, engine });
+initChoreo({ store, actions });
 initVoiceRecordAndXva({ store, actions, engine });
+initGpuManager();
+initCircle({ store, actions, engine });
 
-document.getElementById('windows-open').addEventListener('click', (e) => {
-  workspace.openWindowsMenu(e.currentTarget);
+// Recording lines has its own keys (Space, R, N, B) while the Voice Lines window is open. It is asked before all other shortcuts.
+window.addEventListener('keydown', (e) => {
+  if (!ctx.dubKeys || !ctx.dubKeys(e)) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}, true);
+
+const appMenu = document.getElementById('app-menu');
+const menuTrigger = document.getElementById('menu-trigger');
+appMenu.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (button && button.id !== 'modal-usage-btn') appMenu.hidePopover();
+}, true);
+for (const el of [menuTrigger, appMenu]) {
+  el.addEventListener('keydown', (event) => {
+    if ([' ', 'Enter', 'Escape'].includes(event.key)) event.stopPropagation();
+  });
+}
+document.getElementById('windows-open').addEventListener('click', () => {
+  workspace.openWindowsMenu(menuTrigger);
 });
+document.getElementById('dub-open').addEventListener('click', () => workspace.ensurePanel('dub'));
+document.getElementById('new-project').addEventListener('click', () => actions.newProject());
+document.getElementById('open-folder').addEventListener('click', () => actions.importFolder());
+// The project that was open last is one click away.
+const recentBtn = document.getElementById('open-recent');
+const lastProject = () => { try { return localStorage.getItem('zaude.lastProject') || ''; } catch { return ''; } };
+const showRecent = () => { const p = lastProject(); recentBtn.hidden = !p; recentBtn.textContent = `Open again: ${p.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ')}`; };
+recentBtn.addEventListener('click', () => actions.openFolder(lastProject()));
+showRecent();
+store.subscribe((s) => { if (s.projectFolder && s.projectFolder !== lastProject()) { try { localStorage.setItem('zaude.lastProject', s.projectFolder); } catch { /* full */ } showRecent(); } });
 document.getElementById('open-zd').addEventListener('click', () => actions.openZd());
 document.getElementById('save-zd').addEventListener('click', (e) => actions.saveZd(e.shiftKey));
 // Floating AI Chat window (draggable, resizable, toggleable from top bar)
@@ -112,7 +145,12 @@ if (chatFloatHead && chatFloat) {
   });
 }
 document.getElementById('help-open').addEventListener('click', () => workspace.ensurePanel('help'));
+window.addEventListener('zaude:open-help', (e) => {
+  workspace.ensurePanel('help');
+  window.dispatchEvent(new CustomEvent('zaude:help-tab', { detail: { tab: (e.detail && e.detail.tab) || 'guide' } }));
+});
 document.getElementById('imagegen-open').addEventListener('click', () => workspace.ensurePanel('imagegen'));
+document.getElementById('multishot-open').addEventListener('click', () => workspace.ensurePanel('multishot'));
 document.getElementById('export-top').addEventListener('click', () => {
   workspace.ensurePanel('inspector');
   actions.toggleExport();

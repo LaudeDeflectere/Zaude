@@ -32,11 +32,14 @@ function getCrystallizedCore({ appRoot = DEFAULT_APP_ROOT } = {}) {
   const modifiers = loadModifiers(appRoot);
   const qaCache = loadQaCache(appRoot);
 
+  const preference = (readJsonSafe(memoryPath(appRoot, 'rules.json'), {})?.rules || [])
+    .find(r => r.id === 'rule_user_preferred_zaude_shots' && r.active !== false);
   return {
     version: '1.0.0',
     kind: 'zaude_crystallized_short_term_memory',
     systemPrompt: [
       'ZAUDE CRYSTALLIZED CORE (ALWAYS KEEP IN SHORT-TERM CONTEXT):',
+      ...(preference ? [`USER SHOT DEFAULTS override conflicting RefMod, chaining and budget guidance below. ${preference.fix}`] : []),
       '1) REFMODS: Always call zaude_list_refmods({}) first. Max <=2 RefMods at 720p/8 steps (<=5s) to avoid VRAM spill; <=2-3 at 640p/8-10 steps. Include ONLY visibleCharacters[] on camera; omit off-screen characters. To change clothes while keeping face identity, lock face/identity weight 0.85-1.0, lower cloth/style strength to 0.35-0.50, and attach a wardrobe_override modifier.',
       '2) THREE CONSISTENCY PILLARS: Enforce (a) Background consistency (lock lightingPreset + environment anchor tokens; never leak modern/car tokens into fantasy or tavern tokens into caves), (b) Character consistency (locked v3_bundle RefMods + Qwen3-TTS mode:"clone" voice identities), and (c) Logic consistency (causality, eye-lines, and 3D spatial continuity).',
       '3) 3D SPATIAL TRACKING VIA MODIFIERS: Zaude memory is composed of modifiers (zaude_modifiers). Track every character in 3D space (x, y, z, yawDeg, street/room axis: perpendicular vs parallel, left/center/right side, facing target). Mutate modifiers to rotate or reposition characters cleanly.',
@@ -677,8 +680,10 @@ function adaptScriptToAnime({
     .join('\n');
 
   const adaptedScenes = (analysis.transitions || []).map((tr, idx) => {
-    const isInterior = /(office|room|inside|indoors|hall|guild|tavern|dungeon|inn|bedroom|bus|train|carriage|castle|throne)/i.test(tr.heading + ' ' + tr.location);
-    const prevWasExterior = idx > 0 && !/(office|room|inside|indoors|hall|guild|tavern|dungeon|inn|bedroom|bus|train|carriage|castle|throne)/i.test(
+    const isExteriorText = (txt) => /\b(ext\.|outside|street|bus stop|sidewalk|courtyard|road|alley|forest|village|square)\b/i.test(txt) && !/\bint\./i.test(txt);
+    const isInteriorText = (txt) => /\bint\./i.test(txt) || (!isExteriorText(txt) && /\b(office|room|inside|indoors|hall|guild|tavern|dungeon|inn|bedroom|bus|train|carriage|castle|throne)\b/i.test(txt));
+    const isInterior = isInteriorText(tr.heading + ' ' + tr.location);
+    const prevWasExterior = idx > 0 && isExteriorText(
       (analysis.transitions[idx - 1].heading || '') + ' ' + (analysis.transitions[idx - 1].location || '')
     );
     const lightingCarryover = (isInterior && prevWasExterior)

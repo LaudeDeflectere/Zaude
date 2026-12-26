@@ -8,7 +8,7 @@ const path = require('node:path');
 function comfyBaseUrl() {
   const explicit = String(process.env.MANNIMMATE_HOST || '').trim();
   if (explicit) return explicit.replace(/\/+$/, '');
-  return 'http://127.0.0.1:8189';
+  return require('./on-tranklena.cjs').here() ? 'http://127.0.0.1:8190' : 'http://127.0.0.1:8189';
 }
 
 function toWsUrl(baseUrl, clientId = '') {
@@ -176,4 +176,19 @@ async function cancelComfyPrompt({ baseUrl = comfyBaseUrl(), promptId = null } =
   await post('/interrupt');
 }
 
-module.exports = { comfyBaseUrl, toWsUrl, parseComfyBinaryPreview, watchComfyJob, cancelComfyPrompt };
+// The same H3 text model exists in several sizes (int8, nvfp4, bf16). Use the one that is installed.
+async function useInstalledTextModel(graph, baseUrl) {
+  const loaders = Object.values(graph).filter((n) => n && n.class_type === 'CLIPLoader');
+  if (!loaders.length) return graph;
+  try {
+    const info = await (await fetch(`${baseUrl}/object_info/CLIPLoader`, { signal: AbortSignal.timeout(15000) })).json();
+    const list = info.CLIPLoader.input.required.clip_name; const have = Array.isArray(list[0]) ? list[0] : (list[1] && list[1].options) || [];
+    for (const { inputs } of loaders) {
+      const family = /^qwen3vl_32b_minimax_h3/.exec(inputs.clip_name || '');
+      if (family && have.length && !have.includes(inputs.clip_name)) inputs.clip_name = have.find((x) => x.startsWith(family[0])) || inputs.clip_name;
+    }
+  } catch { /* ComfyUI itself says what is missing */ }
+  return graph;
+}
+
+module.exports = { useInstalledTextModel, comfyBaseUrl, toWsUrl, parseComfyBinaryPreview, watchComfyJob, cancelComfyPrompt };

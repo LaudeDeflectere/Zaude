@@ -12,6 +12,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const { mapStrings, isFullPath } = require('./project.cjs');
+
 const MAGIC = Buffer.from('ZAUDEZD1', 'ascii');
 const HEADER_LEN = 16;
 
@@ -63,7 +65,7 @@ function readHead(filePath, start, len = 16) {
 
 // Collects all unique existing media files referenced by clips and bin media,
 // and returns { assets, pathToAssetId }.
-function collectAssets(clips, media) {
+function collectAssets(clips, media, cast = []) {
   const pathToAssetId = new Map();
   const assets = [];
   let idx = 0;
@@ -97,7 +99,24 @@ function collectAssets(clips, media) {
   for (const m of Array.isArray(media) ? media : []) {
     if (m && m.path) register(m.path, m.name);
   }
+  // recordings of the lines, their character voices, the picture before an improvement, the characters themselves
+  mapStrings([clips, cast], (s) => { if (isFullPath(s) && KNOWN_EXT.test(s)) register(s); return s; });
   return { assets, pathToAssetId };
+}
+
+// The recipes of the shots (how to make them again) with the pictures and voices they use.
+const RECIPE = /[\\/]recipes[\\/][^\\/]+\.json$/;
+function collectRecipes(clips) {
+  const recipes = new Map();
+  mapStrings(clips, (s) => {
+    if (!isFullPath(s) || !RECIPE.test(s) || recipes.has(s)) return s;
+    try {
+      const recipe = JSON.parse(fs.readFileSync(s, 'utf8'));
+      recipes.set(s, { ...recipe, inputs: Object.fromEntries(Object.entries(recipe.inputs || {}).map(([k, f]) => [k, path.resolve(path.dirname(s), f)])) });
+    } catch { /* without a recipe the shot is still a shot */ }
+    return s;
+  });
+  return recipes;
 }
 
 // Writes a self-contained .zd archive atomically via streaming.
@@ -107,10 +126,12 @@ async function writeZdFile(outPath, projectData, onProgress = null) {
 
   const clips = Array.isArray(projectData.clips) ? projectData.clips : [];
   const media = Array.isArray(projectData.media) ? projectData.media : [];
-  const { assets, pathToAssetId } = collectAssets(clips, media);
+  const recipes = collectRecipes(clips);
+  const { assets, pathToAssetId } = collectAssets(clips, media, [projectData.cast || [], [...recipes.values()].map((x) => x.inputs)]);
 
   const mapPath = (p) => {
-    if (!p || typeof p !== 'string') return p;
+    if (!p || typeof p !== 'string' || !isFullPath(p)) return p;
+    if (recipes.has(p)) return `zd-recipe://${path.basename(p)}`;
     const id = pathToAssetId.get(path.resolve(p));
     return id ? `zd://${id}` : p;
   };
@@ -129,10 +150,14 @@ async function writeZdFile(outPath, projectData, onProgress = null) {
       name: projectData.name || path.basename(resolvedOut, '.zd') || 'Untitled',
       format: projectData.format || 'MP4',
       resolution: projectData.resolution || '1920 × 1080',
-      clips: clips.map((c) => (c && c.path ? { ...c, path: mapPath(c.path) } : { ...c })),
+      clips: mapStrings(clips, mapPath),
       media: media.map((m) => (m && m.path ? { ...m, path: mapPath(m.path) } : { ...m })),
       ...(projectData.set3d ? { set3d: projectData.set3d } : {}),
+      ...(projectData.cast ? { cast: mapStrings(projectData.cast, mapPath) } : {}),
+      ...(projectData.projectRefmods ? { refmods: projectData.projectRefmods } : {}),
+      ...(projectData.circle ? { circle: projectData.circle } : {}),
     },
+    ...(recipes.size ? { recipes: Object.fromEntries([...recipes].map(([file, x]) => [path.basename(file), { ...x, inputs: mapStrings(x.inputs, mapPath) }])) } : {}),
     assets: manifestAssets,
   };
 
@@ -258,8 +283,13 @@ async function readZdFile(zdPath, extractRoot, onProgress = null) {
     }
 
     const unmapPath = (p) => (typeof p === 'string' && idToPath.has(p) ? idToPath.get(p) : p);
+    for (const [name, recipe] of Object.entries(manifest.recipes || {})) {
+      const file = path.join(sessionDir, 'recipes', sanitizeAssetName(name, 'recipe.json')); fs.mkdirSync(path.dirname(file), { recursive: true });
+      if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ ...recipe, inputs: mapStrings(recipe.inputs || {}, unmapPath) }));
+      idToPath.set(`zd-recipe://${name}`, file);
+    }
     const proj = manifest.project;
-    const clips = (Array.isArray(proj.clips) ? proj.clips : []).map((c) => (c && c.path ? { ...c, path: unmapPath(c.path) } : { ...c }));
+    const clips = mapStrings(Array.isArray(proj.clips) ? proj.clips : [], unmapPath);
     const media = (Array.isArray(proj.media) ? proj.media : []).map((m) => (m && m.path ? { ...m, path: unmapPath(m.path) } : { ...m }));
 
     return {
@@ -273,6 +303,9 @@ async function readZdFile(zdPath, extractRoot, onProgress = null) {
         clips,
         media,
         ...(proj.set3d ? { set3d: proj.set3d } : {}),
+        ...(proj.cast ? { cast: mapStrings(proj.cast, unmapPath) } : {}),
+        ...(proj.refmods ? { refmods: proj.refmods } : {}),
+        ...(proj.circle ? { circle: proj.circle } : {}),
       },
       assetCount: manifest.assets.length,
     };
