@@ -13,6 +13,8 @@ export const WINDOW_TYPES = [
   { id: 'help', label: 'Help & Tips', desc: 'Shortcuts, MCP setup & AI tips notebook' },
   { id: 'masking', label: 'Masking', desc: 'AI subject rotoscoping & cutout (soon)' },
   { id: 'imagegen', label: 'Image Gen', desc: 'Krea 2 text-to-image on the tranklena GPU' },
+  { id: 'multishot', label: 'Multi-Shot', desc: 'Upload a .zidf episode definition and render every shot' },
+  { id: 'dub', label: 'Voice Lines', desc: 'Record lines over the picture, character voices, slow shots' },
   { id: 'remote', label: 'Remote machines', desc: 'SSH GPU server & ComfyUI status' },
 ];
 

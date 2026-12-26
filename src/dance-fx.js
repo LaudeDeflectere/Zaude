@@ -1,7 +1,7 @@
+import { rampLocal } from './time-ramp.js';
 // Source-anchored dance hits stay attached when a clip moves, trims, or splits.
 export function effectTime(clip, effect) {
-  const speed = Number(clip?.speed) || 1;
-  return (Number(clip?.start) || 0) + (Number(effect?.sourceTime) - (Number(clip?.srcIn) || 0)) / speed;
+  return (Number(clip?.start) || 0) + rampLocal(clip || {}, Number(effect?.sourceTime) - (Number(clip?.srcIn) || 0));
 }
 
 export function effectsAt(clip, timelineTime) {

@@ -11,35 +11,56 @@
   <header class="topbar">
     <div class="command-row" role="group" aria-label="Project and workspace">
       <b class="brand"><img class="brand-logo" src="assets/icon.png" alt="" aria-hidden="true">Zaude</b>
-      <button id="open-zd" title="Open a self-contained .zd project (Ctrl+O)">Open .zd</button>
-      <button id="save-zd" title="Save self-contained .zd project with all media (Ctrl+S · Shift+Ctrl+S for Save As)">Save .zd</button>
-      <button id="windows-open" class="windows-tab" title="Add a window">Windows</button>
-      <div class="grow"></div>
-      <button id="help-open" title="Open Help, Shortcuts, MCP Setup &amp; AI Tips">Help &amp; Tips</button>
-      <button id="update-btn" title="Check for updates">Check for updates</button>
-      <button id="export-top" class="primary" data-action="export">Export</button>
-      <span class="record-group">
-        <select id="mic-device-select" class="mic-select" aria-label="Select microphone input" title="Choose which microphone to record from">
-          <option value="">🎙️ Default Mic</option>
-        </select>
-        <button id="record-top" class="record-btn" title="Record microphone audio into highlighted audio channel (Ctrl+Shift+R)">⏺ Record</button>
-      </span>
-    </div>
-    <div class="studio-row" role="group" aria-label="Studios and machines">
-      <button id="t2v-open" class="ai" title="Open Mannimmate AI Studio (Text to Video, RefMod, Restyle, Coverage)">AI Studio</button>
-      <button id="imagegen-open" class="ai" title="Image Gen — Krea 2 text-to-image on the tranklena GPU">Image Gen</button>
-      <button id="audio-portal-open" class="ai" title="Audio-First Studio: Generate/Record Dialogue Audio → Time Warp Clip → Lip-Sync">Audio &amp; Lip-Sync</button>
-      <button id="music-sync-open" class="ai" title="Identify, download and align music with a selected video">Music Sync</button>
-      <button id="music-auto-sync" class="ai" title="1-click: Find the music playing in the selected clip, sync it in the background, and keep room voice at 10%">♫ Auto Sync 10%</button>
-      <button id="dance-fx-open" class="ai" title="Beat flashes, punch zooms and AI scene recipes for dance clips">Dance FX</button>
-      <button id="aichat-open" class="ai" title="Open AI Chat assistant (Claude, Codex, OpenCode, MCP)">AI Chat</button>
-      <div class="grow"></div>
-      <button id="advisor-open" class="ai" title="Analyze local GPU, RAM &amp; Storage, search newest AI video models, and 1-click install">Local GPU</button>
-      <button id="remote-open">Remote machines</button>
-      <span class="modal-usage-group" id="modal-usage-group" title="Live Modal.com cloud GPU usage &amp; billing (click to refresh)">
-        <button type="button" id="modal-usage-btn" class="modal-usage-pill"><span class="modal-dot" id="modal-usage-dot"></span><span id="modal-usage-text">☁️ Modal: …</span></button>
-        <button type="button" id="modal-stop-all" class="danger modal-stop-btn" title="Immediately cancel all Modal jobs and terminate every running Modal GPU container ($0/hr)">⏹ Stop All</button>
-      </span>
+      <button id="menu-trigger" popovertarget="app-menu"><span aria-hidden="true">☰</span> Menu</button>
+      <span class="record-status">Recording controls active</span>
+      <span class="gpu-status">Cloud GPU active</span>
+      <nav id="app-menu" popover aria-label="Zaude commands">
+        <details name="commands"><summary>File</summary>
+          <button id="new-project" title="An empty project with its own characters and voices">New project…</button>
+          <button id="open-folder" title="Open a project folder">Open project folder</button>
+          <button id="open-recent" hidden></button>
+          <button id="open-zd" title="Open a self-contained .zd project (Ctrl+O)">Open .zd</button>
+          <button id="save-zd" title="Save self-contained .zd project with all media (Ctrl+S · Shift+Ctrl+S for Save As)">Save .zd</button>
+          <button id="export-top" class="primary" data-action="export">Export</button>
+        </details>
+        <details name="commands"><summary>Workspace</summary>
+          <button id="windows-open" class="windows-tab" title="Add a window">Windows</button>
+          <button id="episode-open">Episode review</button>
+        </details>
+        <details name="commands"><summary>AI tools</summary>
+          <button id="t2v-open" class="ai" title="Open Mannimmate AI Studio (Text to Video, RefMod, Restyle, Coverage)">AI Studio</button>
+          <button id="imagegen-open" class="ai" title="Image Gen — Krea 2 text-to-image on the tranklena GPU">Image Gen</button>
+          <button id="multishot-open" class="ai" title="Multi-Shot — upload a .zidf episode definition and render every shot">🎬 Multi-Shot</button>
+          <button id="dance-fx-open" class="ai" title="Beat flashes, punch zooms and AI scene recipes for dance clips">Dance FX</button>
+          <button id="aichat-open" class="ai" title="Open AI Chat assistant (Claude, Codex, OpenCode, MCP)">AI Chat</button>
+        </details>
+        <details name="commands"><summary>Audio &amp; music</summary>
+          <button id="dub-open" class="ai" title="Record the lines of the episode yourself: 3-2-1, speak over the picture, get the voice of the character">🎙️ Voice Lines</button>
+          <button id="audio-portal-open" class="ai" title="Audio-First Studio: Generate/Record Dialogue Audio → Time Warp Clip → Lip-Sync">Audio &amp; Lip-Sync</button>
+          <button id="music-sync-open" class="ai" title="Identify, download and align music with a selected video">Music Sync</button>
+          <button id="choreo-open" class="ai" title="Cut your clips to a song the way a dancer hears it: drums, hi-hats, vocals">💃 Choreo Edit</button>
+          <button id="music-auto-sync" class="ai" title="1-click: Find the music playing in the selected clip, sync it in the background, and keep room voice at 10%">♫ Auto Sync 10%</button>
+          <span class="record-group">
+            <select id="mic-device-select" class="mic-select" aria-label="Select microphone input" title="Choose which microphone to record from">
+              <option value="">🎙️ Default Mic</option>
+            </select>
+            <button id="record-top" class="record-btn" title="Record microphone audio into highlighted audio channel (Ctrl+Shift+R)">⏺ Record</button>
+          </span>
+        </details>
+        <details name="commands"><summary>GPU &amp; machines</summary>
+          <button id="advisor-open" class="ai" title="Analyze local GPU, RAM &amp; Storage, search newest AI video models, and 1-click install">Local GPU</button>
+          <button id="gpu-manager-open" class="ai" title="GPU Management — host GPU, Tranklena RTX 3090, and remote MiniMax H3 workers (telemetry, routing, test)">GPU Management</button>
+          <button id="remote-open">Remote machines</button>
+          <span class="modal-usage-group" id="modal-usage-group" title="Live Modal.com cloud GPU usage &amp; billing (click to refresh)">
+            <button type="button" id="modal-usage-btn" class="modal-usage-pill"><span class="modal-dot" id="modal-usage-dot"></span><span id="modal-usage-text">☁️ Modal: …</span></button>
+            <button type="button" id="modal-stop-all" class="danger modal-stop-btn" title="Immediately cancel all Modal jobs and terminate every running Modal GPU container ($0/hr)">⏹ Stop All</button>
+          </span>
+        </details>
+        <details name="commands"><summary>Help &amp; info</summary>
+          <button id="help-open" title="Open Help, Shortcuts, MCP Setup &amp; AI Tips">Help &amp; Tips</button>
+          <button id="update-btn" title="Check for updates">Check for updates</button>
+        </details>
+      </nav>
     </div>
   </header>
   <main id="workspace" class="workspace"></main>
@@ -262,6 +283,48 @@
         <button type="button" data-dance-ai="club">🪩 Retro club</button>
       </div>
       <div id="dance-fx-status" role="status" class="muted">For repeated effects, first detect beats from the music track using ♫ Beats on the timeline.</div>
+    </div>
+  </div>
+</div>
+
+<div id="choreo-dialog" class="modal" hidden>
+  <div class="modal-card compact-card" role="dialog" aria-modal="true" aria-labelledby="choreo-title">
+    <div class="modal-head">
+      <h2 id="choreo-title">💃 Choreo Edit</h2>
+      <button type="button" id="choreo-close">Close</button>
+    </div>
+    <div class="dialog-fields">
+      <label>Song
+        <select id="choreo-song" style="width:100%"></select>
+      </label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" id="choreo-add-song">Add a song…</button>
+        <button type="button" id="choreo-add-clips">Add a clip folder…</button>
+        <button type="button" id="choreo-toggle">All / none</button>
+      </div>
+      <div id="choreo-clips" class="choreo-clips"></div>
+      <div id="choreo-count" class="muted"></div>
+      <div class="choreo-row">
+        <label>Length (s) <input id="choreo-duration" type="number" min="5" max="300" value="30"></label>
+        <label>Song start (s) <input id="choreo-start" type="number" min="0" step="0.1" placeholder="auto"></label>
+        <label>Cut after hit (ms) <input id="choreo-delay" type="number" min="0" max="200" step="10" value="50"></label>
+        <label>Follow
+          <select id="choreo-lead">
+            <option value="auto">Whatever leads</option>
+            <option value="drums">Drums</option>
+            <option value="hats">Hi-hats (3rd / 7th)</option>
+            <option value="vocals">Vocals</option>
+          </select>
+        </label>
+      </div>
+      <label class="choreo-check"><input id="choreo-ai" type="checkbox" checked> Let a local AI model look at each shot (slower the first time)</label>
+      <button type="button" id="choreo-build" class="primary">Build edit</button>
+      <canvas id="choreo-path" class="choreo-path" hidden aria-label="3D path of the song"></canvas>
+      <div id="choreo-legend" class="muted" hidden>
+        <span style="color:#ff7a45">━ drums</span> <span style="color:#ffd34d">━ hi-hats</span>
+        <span style="color:#5cc8ff">━ vocals</span> <span style="color:#7ee0a1">━ chords</span> <span style="color:#b58cff">━ suspended chord</span> · dots are cuts · drag to turn
+      </div>
+      <div id="choreo-status" role="status" class="muted">Building replaces the current timeline. Undo brings it back.</div>
     </div>
   </div>
 </div>
@@ -719,6 +782,7 @@
           <span>Prompt</span>
           <span class="ai-prompt-helpers">
             <button type="button" class="ai-btn-purple" id="ai-prompt-advance-btn" data-prompt-advance-target="prompt" title="Ask a connected AI to upgrade this prompt using your Prompt Database and Shot Library">Advance Prompt</button>
+            <button type="button" id="ai-shot-compose-btn" title="Build a cohesive shot composition prompt (framing, lens, depth layers, blocking, lighting) or plan a varied sequence">🎞️ Compose Shot</button>
             <button type="button" id="ai-angle-gizmo-toggle" title="Orbit a 3D mannequin with 2-finger trackpad gestures (like Blender) to pick exact camera angle">🎥 3D Angle</button>
             <button type="button" data-minimax-only="1" id="ai-shot-lib-btn" data-shot-library-toggle="prompt" title="Browse 30 proven character-swappable shots &amp; background templates with visual squares">🎬 Shot Library</button>
             <button type="button" id="ai-prompt-db-btn" data-prompt-db-toggle="prompt" title="Open Prompt Database of proven working examples">📚 Prompt DB</button>
@@ -738,6 +802,64 @@
               <button type="button" class="primary" id="ai-angle-gizmo-apply">✓ Insert Angle into Prompt</button>
               <button type="button" id="ai-angle-gizmo-reset">Reset Front</button>
             </div>
+          </div>
+        </div>
+        <!-- Inline Shot Composer Panel -->
+        <div class="t2v-wide pa-panel" id="sc-panel" hidden>
+          <div class="pa-head">
+            <strong>🎞️ Shot Composer <span class="muted" style="font-weight:400">· curated framing, depth, blocking &amp; lighting</span></strong>
+            <span class="pa-status muted" id="sc-status">Ready</span>
+            <div class="pa-head-right">
+              <select id="sc-mode" title="Composer mode">
+                <option value="single">Single Shot</option>
+                <option value="sequence">Sequence Planner</option>
+              </select>
+              <button type="button" id="sc-close" title="Close">✕</button>
+            </div>
+          </div>
+          <div id="sc-single" style="display:grid;gap:6px">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:6px">
+              <label style="font-size:11px">Composition
+                <select id="sc-composition" style="width:100%"></select>
+              </label>
+              <label style="font-size:11px">Style Anchor
+                <select id="sc-style" style="width:100%"></select>
+              </label>
+              <label style="font-size:11px">Duration (s)
+                <input id="sc-duration" type="number" min="1" max="60" step="1" value="2" style="width:100%">
+              </label>
+            </div>
+            <label style="font-size:11px">Action / physical beat
+              <textarea id="sc-action" rows="2" placeholder="e.g. Mira waits under a cafe awning holding a parcel, then turns screen-right as a tram bell rings" style="width:100%;resize:vertical"></textarea>
+            </label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px">
+              <label style="font-size:11px">Location<input id="sc-location" type="text" placeholder="rain-slicked neon city street" style="width:100%"></label>
+              <label style="font-size:11px">Time of day<input id="sc-time" type="text" placeholder="night" style="width:100%"></label>
+              <label style="font-size:11px">Weather / air<input id="sc-weather" type="text" placeholder="steady light rain" style="width:100%"></label>
+              <label style="font-size:11px">Props / set dressing<input id="sc-props" type="text" placeholder="wet glass, pendant lamp, abstract signs" style="width:100%"></label>
+              <label style="font-size:11px">Lighting<input id="sc-lighting" type="text" placeholder="warm amber key, cool cyan rim" style="width:100%"></label>
+              <label style="font-size:11px">Practical sources<input id="sc-practical" type="text" placeholder="awning lamp, street sign spill" style="width:100%"></label>
+              <label style="font-size:11px">Palette<input id="sc-palette" type="text" placeholder="cyan/magenta neon with warm amber" style="width:100%"></label>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="ai-btn-purple" id="sc-compose-btn">✨ Compose Prompt</button>
+              <button type="button" class="primary" id="sc-use-btn" hidden>✓ Use This Prompt</button>
+              <button type="button" class="ai-btn-purple" id="sc-remember-btn" hidden>⭐ Use &amp; Remember</button>
+              <button type="button" id="sc-clear-btn" title="Clear scene fields">Clear</button>
+            </div>
+            <div id="sc-result" hidden style="display:grid;gap:4px">
+              <div id="sc-result-meta" class="muted" style="font-size:11px"></div>
+              <textarea id="sc-result-prompt" aria-label="Composed shot prompt" rows="5" readonly style="width:100%;font-family:monospace;font-size:11px"></textarea>
+            </div>
+          </div>
+          <div id="sc-sequence" hidden style="display:grid;gap:6px">
+            <div class="muted" style="font-size:11px">Plan a cohesive sequence: each line is one shot's action. Shared style/scene/cast stay locked while neighboring compositions are automatically varied. Uses the selected RefMods from the form as cast.</div>
+            <textarea id="sc-seq-actions" rows="4" placeholder="Mira waits under a cafe awning holding a parcel as rain streaks the window&#10;Mira walks down a narrow symmetrical covered arcade&#10;Mira stops in profile and looks screen-right as a tram light glides past" style="width:100%;font-size:11px;resize:vertical"></textarea>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="ai-btn-purple" id="sc-plan-btn">🗺️ Plan Varied Sequence</button>
+              <button type="button" id="sc-seq-clear-btn">Clear Lines</button>
+            </div>
+            <div id="sc-seq-results" style="display:grid;gap:6px;max-height:360px;overflow:auto"></div>
           </div>
         </div>
         <textarea aria-label="Shot prompt" name="prompt" rows="3" maxlength="4000" placeholder="Describe the shot, subject, motion, and lighting…"></textarea>
@@ -825,6 +947,7 @@
         <div class="ai-prompt-head">
           <span>Characters &amp; Sets (RefMod) <span class="muted">· Hover to preview · Click to cast · 🏷️ categorize · ✕ delete</span></span>
           <span class="ai-prompt-helpers">
+            <button type="button" id="ai-refmod-scope" hidden></button>
             <button type="button" class="ai-btn-purple" id="ai-refmod-create-open" title="Open the full RefMod Creator window with Tony Sheen example guide">🧬 Create RefMod</button>
             <button type="button" id="ai-refmods-gen-missing" title="Queue headshot &amp; walk preview generation for all RefMods missing a preview">✨ Generate missing</button>
             <button class="danger" type="button" id="ai-refmods-stop-queue" hidden title="Cancel queued RefMod previews">Stop queue</button>
@@ -933,10 +1056,21 @@
       <span class="muted">Engine:</span>
       <div class="ai-backend-switch" role="group" aria-label="Generation Engine">
         <button type="button" class="on" data-ai-backend="remote" id="ai-backend-remote" title="Draft on remote Tranklena RTX 3090 (MiniMax-H3 · RefMod + Audio)">🌐 Tranklena · Draft</button>
+        <button type="button" data-ai-backend="worker" id="ai-backend-worker" title="MiniMax H3 FL2VA 320p previews on the laptop RTX 2070 worker (Q3_K_M + 4-step Turbo LoRA)">💻 Razer Blade · RTX 2070</button>
         <button type="button" data-ai-backend="local" id="ai-backend-local" title="Sketch locally on this laptop GPU using your installed ComfyUI model">💻 Local · Detecting…</button>
         <button type="button" data-ai-backend="modal" id="ai-backend-modal" title="Cloud Final Pass on Modal.com serverless GPUs (L40S / A100 / H100) with AI auto-picked GPU &amp; settings">☁️ Modal · Cloud Final</button>
       </div>
       <select id="ai-local-model" class="ai-local-model-sel" hidden title="Choose installed local video model"></select>
+    </div>
+    <div class="ai-worker-bar" id="ai-worker-bar" hidden>
+      <div class="ai-worker-row">
+        <label class="ai-sm">Worker
+          <select id="ai-worker-select" title="Select remote GPU worker"><option value="">Auto (first enabled worker)</option></select>
+        </label>
+        <label class="tm-chk" title="If the laptop worker cannot execute this job, use Tranklena · Draft instead (explicit fallback)"><input type="checkbox" id="ai-worker-fallback"> Fallback to Tranklena if worker can't run</label>
+        <button type="button" id="ai-worker-open-gpu" title="Open GPU Management">GPU Management</button>
+      </div>
+      <div id="ai-worker-route-status" class="ai-worker-route muted">Checking worker eligibility…</div>
     </div>
     <div class="ai-modal-bar" id="ai-modal-bar" hidden>
       <div class="ai-modal-row">
@@ -983,6 +1117,11 @@
         <button type="button" data-local-only="1" hidden data-ai-preset="ltx-fast" title="Ultra-fast LTX sketch: 320p, 4 steps, 2s">⚡ LTX Fast Sketch (320p · 4 steps · 2s)</button>
         <button type="button" data-local-only="1" hidden data-ai-preset="ltx-480" title="Balanced LTX clip: 480p, 8 steps, 4s">🎬 LTX 480p (480p · 8 steps · 4s)</button>
         <button type="button" data-local-only="1" hidden data-ai-preset="ltx-portrait" title="Portrait LTX clip: 9:16, 480p, 8 steps, 3s">📱 LTX Portrait (9:16 · 480p · 8 steps)</button>
+      </div>
+      <div class="t2v-wide ai-preset-bar" id="ai-worker-preset-bar" hidden>
+        <span class="muted">Worker presets:</span>
+        <button type="button" data-ai-preset="worker-320-2s" title="RTX 2070 FL2VA preview: 320p (576×320), 4 steps with the 4-step Turbo LoRA, 2 s (56 frames ≈ 2.33 s), seed auto">⚡ RTX 2070 Preview (320p · 4 steps · 2s)</button>
+        <button type="button" data-ai-preset="worker-320-3s" title="RTX 2070 FL2VA preview: 320p, 4 steps, 3 s (73 frames ≈ 3.04 s)">🎬 RTX 2070 3s (320p · 4 steps)</button>
       </div>
           </div>
           <div class="zd-power-group">
@@ -1215,6 +1354,21 @@
       </div>
       <pre class="ai-debug-log" id="adv-install-log"></pre>
     </div>
+  </div>
+</div>
+
+<!-- GPU Management: local host GPU, Tranklena RTX 3090, and remote MiniMax H3 workers -->
+<div id="gpu-manager-dialog" class="modal studio-window" hidden>
+  <div class="modal-card gpu-mgr-window" role="dialog" aria-modal="true" aria-labelledby="gpu-mgr-title">
+    <div class="modal-head">
+      <h2 id="gpu-mgr-title">🎛️ GPU Management</h2>
+      <div class="ai-head-btns">
+        <span id="gpu-mgr-status" class="muted gpu-mgr-status">Loading…</span>
+        <button type="button" id="gpu-mgr-refresh">↻ Refresh</button>
+        <button type="button" id="gpu-mgr-close">Close</button>
+      </div>
+    </div>
+    <div id="gpu-mgr-body" class="gpu-mgr-body"></div>
   </div>
 </div>
 
@@ -1498,10 +1652,20 @@
   <div class="aichat-float-body" id="aichat-float-body"></div>
 </div>
 
+<dialog id="episode-review">
+  <form method="dialog"><strong>Episode 1 &nbsp; / &nbsp; Production review</strong><button>Close</button></form>
+  <div class="episode-controls">
+    <select aria-label="Review section"></select><input type="search" placeholder="Search shots, actions or issues">
+    <button id="ep-prev">Previous</button><button id="ep-next">Next</button><span aria-live="polite"></span>
+  </div>
+  <section></section>
+</dialog>
+<script type="module" src="src/episode-review.js"></script>
 <script type="module" src="src/main.js"></script>
 <script type="module" src="src/remote-ui.js"></script>
 <script type="module" src="src/ai-ui.js"></script>
 <script type="module" src="src/prompt-advancer-ui.js"></script>
+<script type="module" src="src/shot-composer-ui.js"></script>
 <script type="module" src="src/set3d-ui.js"></script>
 <script src="src/quality-showcase-ui.js"></script>
 <script src="src/memory-testing-ui.js"></script>

@@ -4,10 +4,37 @@
 // - Closes automatically on Generate and supports queuing multiple generations with live step previews & ETA
 // - Full Debug Console (command preview, stdout, stderr, dry-run, doctor)
 
+import { isOwn, ownList, pickFrom, setOwn, showAll, showsAll } from './project-refmods.js';
 import { createFlowWorkspace, downloadFlowBundle } from './flow-workspace.js';
 
 const api = window.zaudeAI || null;
 const modalApi = window.zaudeModal || null;
+const workerApi = window.zaudeWorker || null;
+const FRAME_STEP = 17;
+const FRAME_OFFSET = 5;
+
+// Mirrors the worker's H3 17k+5 frame-grid snapping so the timeline placeholder uses the real duration.
+function framesForDuration(seconds, maximum = 107) {
+  const target = (Number(seconds) || 2) * 24;
+  const candidates = [];
+  for (let n = FRAME_OFFSET; n <= Math.max(Number(maximum) || 107, FRAME_OFFSET); n += FRAME_STEP) candidates.push(n);
+  let best = candidates[0];
+  let bestDiff = Infinity;
+  for (const c of candidates) {
+    const diff = Math.abs(c - target);
+    if (diff < bestDiff || (diff === bestDiff && c < best)) { best = c; bestDiff = diff; }
+  }
+  return best;
+}
+function workerDims(resolution, aspect) {
+  if (Number(resolution) === 320) {
+    if (aspect === '1:1') return { width: 320, height: 320 };
+    if (aspect === '9:16') return { width: 320, height: 576 };
+    return { width: 576, height: 320 };
+  }
+  const n = Number(resolution) || 320;
+  return { width: n, height: n };
+}
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -17,6 +44,10 @@ let currentModalTier = 'balanced'; // 'fast' | 'balanced' | 'ultra'
 let localSetup = null;
 let modalStatus = null;
 let lastModalPlan = null;
+let workerSnapshots = [];
+let selectedWorkerId = '';
+let workerRouteSeq = 0;
+let workerRouteTimer = null;
 let stylizeAction = 'both'; // 'replace' | 'object' | 'both'
 let stylizeSrcDur = 15;
 let pendingInsertAt = null;
@@ -24,6 +55,7 @@ let pendingSeedVideo = '';
 let pendingClipLatent = null; // { value, label, quality } pinned for the clip being continued
 let latentNames = {}; // latent filename -> friendly "E+N · short scene desc"
 let refmodEntries = [];
+const shownRefmods = () => pickFrom(refmodEntries); // a project shows only its own characters
 let selectedRefmods = []; // selected refmod file slugs: [Subject 1, Subject 2, ...]
 const refmodOutfits = {}; // refmod file slug -> custom clothes / hair / state override text
 const refmodStrengths = {}; // refmod file slug -> per-subject RefMod lock strength (0.35..1.0)
@@ -115,7 +147,7 @@ function populateBackgroundRefmodSelect() {
   if (!sel) return;
   const prev = sel.value;
   sel.innerHTML = `<option value="">— None (prompt / picture only) —</option>` +
-    refmodEntries.map((m) => `<option value="${esc(m.file)}">${esc(m.name || m.firstName || m.file)} (${esc(m.file)})</option>`).join('');
+    shownRefmods().map((m) => `<option value="${esc(m.file)}">${esc(m.name || m.firstName || m.file)} (${esc(m.file)})</option>`).join('');
   if (prev && refmodEntries.some((m) => m.file === prev)) sel.value = prev;
 }
 
@@ -156,8 +188,8 @@ function ensureRefmodFilter() {
 
 function applyRefmodFilterText(raw) {
   const v = String(raw || '').replace(/\s+\(\d+\)$/, '').trim();
-  const folders = new Set(refmodEntries.map((m) => m.folder || 'General'));
-  const cats = new Set(refmodEntries.map((m) => m.category || 'Characters'));
+  const folders = new Set(shownRefmods().map((m) => m.folder || 'General'));
+  const cats = new Set(shownRefmods().map((m) => m.category || 'Characters'));
   activeRefmodFolder = 'All';
   activeRefmodCat = 'All';
   refmodQuery = '';
@@ -171,7 +203,11 @@ function applyRefmodFilterText(raw) {
 const REFMOD_CAT_ORDER = ['Photoreal', '2D / Anime', 'Characters', 'Locations', 'Styles', 'Voices'];
 const REFMOD_FOLDER_ORDER = ['Stories/Salabin', 'Stories/Changebang', 'Styles/2D', 'Styles/Photoreal', 'Locations', 'General'];
 
+const projectOpen = () => Boolean(window.zaudeEditor && window.zaudeEditor.store.get().projectFolder);
+
 function renderRefModGrid() {
+  const scope = $('ai-refmod-scope');
+  if (scope) { scope.hidden = !projectOpen(); scope.textContent = !ownList() ? 'Whole library' : showsAll() ? `Whole library (${refmodEntries.length})` : `This project (${shownRefmods().length})`; scope.title = 'Changes between the characters of this project and the whole library. ☆ on a tile puts a character into the project.'; }
   populateBackgroundRefmodSelect();
   const grid = $('ai-refmod-grid');
   if (!grid) return;
@@ -182,7 +218,7 @@ function renderRefModGrid() {
   const filterInput = ensureRefmodFilter();
   const fCounts = new Map();
   const cCounts = new Map();
-  for (const m of refmodEntries) {
+  for (const m of shownRefmods()) {
     const f = m.folder || 'General';
     const c = m.category || 'Characters';
     fCounts.set(f, (fCounts.get(f) || 0) + 1);
@@ -195,7 +231,7 @@ function renderRefModGrid() {
     const orderedFolders = Array.from(new Set([...REFMOD_FOLDER_ORDER, ...fCounts.keys()])).filter((f) => fCounts.get(f) > 0);
     const orderedCats = Array.from(new Set([...REFMOD_CAT_ORDER, ...cCounts.keys()])).filter((c) => cCounts.get(c) > 0);
     list.innerHTML = [
-      `<option value="All folders">${refmodEntries.length} characters</option>`,
+      `<option value="All folders">${shownRefmods().length} characters</option>`,
       ...orderedFolders.map((f) => `<option value="${esc(f)}">Folder · ${fCounts.get(f)}</option>`),
       ...orderedCats.filter((c) => !fCounts.has(c)).map((c) => `<option value="${esc(c)}">Category · ${cCounts.get(c)}</option>`),
     ].join('');
@@ -204,7 +240,7 @@ function renderRefModGrid() {
   const catsEl = $('ai-refmod-cats');
   if (catsEl) { catsEl.innerHTML = ''; catsEl.hidden = true; }
 
-  const visibleEntries = refmodEntries.filter((m) => {
+  const visibleEntries = shownRefmods().filter((m) => {
     if (activeRefmodFolder !== 'All' && (m.folder || 'General') !== activeRefmodFolder) return false;
     if (activeRefmodCat !== 'All' && (m.category || 'Characters') !== activeRefmodCat) return false;
     if (refmodQuery) {
@@ -233,7 +269,9 @@ function renderRefModGrid() {
     const voiceBtn = item.hasVoice && item.voiceUrl
       ? `<button type="button" class="refmod-mini-btn" data-voice-refmod="${esc(item.voiceUrl)}" title="Hear ${esc(label)}'s voice">🔊</button>`
       : `<button type="button" class="refmod-mini-btn no-voice" disabled style="opacity:.35;cursor:not-allowed" title="No voice in this RefMod">🔇</button>`;
+    const own = isOwn(item.slug);
     const manageBtns = `<span class="refmod-tile-actions">
+      ${ownList() || projectOpen() ? `<button type="button" class="refmod-mini-btn" data-own-refmod="${esc(item.slug)}" title="${own ? 'Take out of this project (stays in the library)' : 'Use in this project'}">${own ? '★' : '☆'}</button>` : ''}
       ${voiceBtn}
       <button type="button" class="refmod-mini-btn" data-folder-refmod="${esc(item.slug)}" title="Move to folder (current: ${esc(item.folder || 'General')})">📁</button>
       <button type="button" class="refmod-mini-btn" data-cat-refmod="${esc(item.slug)}" title="Change category (current: ${esc(item.category || 'Characters')})">🏷️</button>
@@ -248,6 +286,10 @@ function renderRefModGrid() {
   const addTile = `<button type="button" class="refmod-tile refmod-add-tile" id="ai-refmod-add-btn" title="Open Create RefMod window (with Tony Sheen example guide)">
     <span class="refmod-plus">+</span>
     <span class="refmod-name">Create</span>
+  </button>
+  <button type="button" class="refmod-tile refmod-add-tile" id="ai-refmod-batch-btn" title="Batch RefMod Builder: pick a character folder, write evolving-ruleset prompts for Codex CLI or Antigravity, optionally pick voices, and build RefMods">
+    <span class="refmod-plus">🤖</span>
+    <span class="refmod-name">Batch</span>
   </button>`;
 
   grid.innerHTML = cards + addTile;
@@ -446,8 +488,16 @@ function applyStylizeActionVisibility() {
 function applyModeVisibility() {
   const form = $('t2v-form');
   const isLocal = currentBackend === 'local';
+  const isWorker = currentBackend === 'worker';
+  if (isWorker && currentMode !== 'text-render') currentMode = 'text-render';
   const tabs = $('ai-mode-tabs');
-  if (tabs) tabs.hidden = isLocal;
+  if (tabs) tabs.hidden = isLocal || isWorker;
+  const presetBar = $('ai-preset-bar');
+  if (presetBar) presetBar.hidden = isWorker;
+  const workerPresetBar = $('ai-worker-preset-bar');
+  if (workerPresetBar) workerPresetBar.hidden = !isWorker;
+  const workerBar = $('ai-worker-bar');
+  if (workerBar) workerBar.hidden = !isWorker;
   document.querySelectorAll('#t2v-dialog [data-ai-mode]').forEach((btn) => {
     const on = btn.dataset.aiMode === currentMode;
     btn.classList.toggle('on', on);
@@ -471,6 +521,21 @@ function applyModeVisibility() {
   form.querySelectorAll('[data-local-only]').forEach((el) => {
     el.hidden = !isLocal;
   });
+  form.querySelectorAll('[data-modes]').forEach((el) => {
+    const allowed = el.dataset.modes.split(',');
+    let hidden = !allowed.includes(currentMode);
+    if (isWorker && !allowed.includes('text-render')) hidden = true;
+    el.hidden = hidden;
+  });
+  if (isWorker) {
+    // The FL2VA worker consumes only an optional first and/or last frame — hide reference/background/video slots.
+    form.querySelectorAll('.ai-square-slot[data-slot]').forEach((el) => {
+      const slot = el.dataset.slot || '';
+      if (!['firstFrame', 'lastFrame'].includes(slot)) el.hidden = true;
+      else el.hidden = false;
+    });
+    form.querySelectorAll('.ai-bg-refmod-box').forEach((el) => { el.hidden = true; });
+  }
   const refmodMode = form.elements.refmodMode ? form.elements.refmodMode.value : 'generate';
   const latentWrap = $('ai-latent-wrap');
   if (latentWrap) latentWrap.hidden = isLocal || !(currentMode === 'refmod' && refmodMode === 'continue');
@@ -501,7 +566,7 @@ function collectRequest() {
   const second = refmods[1] || null;
   const rawLatent = String(fd.get('latent') || '').trim();
   const isSeedSentinel = rawLatent === '__seed_video__';
-  const reqQuality = String(fd.get('resolution') || (currentBackend === 'local' ? '480' : '640'));
+  const reqQuality = String(fd.get('resolution') || (currentBackend === 'local' ? '480' : (currentBackend === 'worker' ? '320' : '640')));
   // If user intentionally changed resolution from the saved latent's resolution (e.g. 480p -> 640p),
   // switch cleanly to --seed-video (pixel-space re-encode) instead of crashing ComfyUI on latent size mismatch.
   const latentResMismatch = Boolean(
@@ -510,6 +575,8 @@ function collectRequest() {
   );
   return {
     backend: currentBackend,
+    workerId: selectedWorkerId || '',
+    workerFallback: Boolean($('ai-worker-fallback') && $('ai-worker-fallback').checked),
     localModelId: ($('ai-local-model') && $('ai-local-model').value) || (localSetup && localSetup.defaultModel ? localSetup.defaultModel.id : ''),
     localLora: String(fd.get('localLora') || '').trim(),
     localLoraStrength: Number(fd.get('localLoraStrength') || 1.0),
@@ -518,8 +585,8 @@ function collectRequest() {
     mode: currentMode,
     mannimmateDir: String(fd.get('mannimmateDir') || '').trim(),
     prompt: String(fd.get('prompt') || '').trim(),
-    seconds: Number(fd.get('seconds') || (currentBackend === 'local' ? 4 : 7)),
-    resolution: Number(fd.get('resolution') || (currentBackend === 'local' ? 480 : 640)),
+    seconds: Number(fd.get('seconds') || (currentBackend === 'local' ? 4 : (currentBackend === 'worker' ? 2 : 7))),
+    resolution: Number(fd.get('resolution') || (currentBackend === 'local' ? 480 : (currentBackend === 'worker' ? 320 : 640))),
     quality: reqQuality,
     preset: String(fd.get('quality') || 'normal'),
     aspect: String(fd.get('aspect') || '16:9'),
@@ -589,6 +656,25 @@ function updateCommandPreview() {
     if (req.lastFrame) parts.push('--last-frame', req.lastFrame.split(/[\\/]/).pop());
     const el = $('ai-cmd-preview');
     if (el) el.textContent = parts.join(' ');
+    return;
+  }
+  if (req.backend === 'worker') {
+    const snap = selectedWorkerSnapshot();
+    const w = snap && snap.config ? { ...snap, ...snap.config } : snap;
+    const frames = framesForDuration(req.seconds);
+    const dims = workerDims(req.resolution, req.aspect);
+    const steps = req.steps || 4;
+    const quant = w && w.capabilities && w.capabilities.quantization ? w.capabilities.quantization.diffusion : 'Q3_K_M';
+    const badge = $('ai-route-badge');
+    if (badge) {
+      badge.textContent = `Route: 💻 ${w ? w.name : 'RTX 2070 worker'}${w && w.online === false ? ' (OFFLINE)' : (w ? '' : ' (not configured)')} · MiniMax H3 ${quant} · FL2VA · ${dims.width}×${dims.height} · ${frames}f (${(frames / 24).toFixed(2)}s) · ${steps} steps`;
+    }
+    const parts = [`POST ${(w && w.url) || 'http://worker'}/jobs`, '--conditioning fl2va', `--width ${dims.width}`, `--height ${dims.height}`, `--frames ${frames}`, `--steps ${steps}`, `--seed ${req.seed ?? 'auto'}`];
+    if (req.firstFrame) parts.push('--first-frame', req.firstFrame.split(/[\\/]/).pop());
+    if (req.lastFrame) parts.push('--last-frame', req.lastFrame.split(/[\\/]/).pop());
+    const el = $('ai-cmd-preview');
+    if (el) el.textContent = parts.join(' ');
+    scheduleWorkerRouteCheck();
     return;
   }
   const parts = ['python3', 'mannimmate_cli.py', req.mode];
@@ -757,7 +843,7 @@ async function applyModalPlan(useAi = false) {
 }
 
 function setBackend(next) {
-  currentBackend = next === 'local' ? 'local' : (next === 'modal' ? 'modal' : 'remote');
+  currentBackend = next === 'local' ? 'local' : (next === 'modal' ? 'modal' : (next === 'worker' ? 'worker' : 'remote'));
   document.querySelectorAll('[data-ai-backend]').forEach((b) => {
     b.classList.toggle('on', b.dataset.aiBackend === currentBackend);
   });
@@ -772,6 +858,20 @@ function setBackend(next) {
     refreshModalInfo();
     applyModalPlan(false);
     setStatus('Switched to ☁️ Modal Cloud Final Pass — click "🤖 AI Pick GPU & Settings" or run at 720p.');
+  } else if (currentBackend === 'worker') {
+    currentMode = 'text-render';
+    if (form) {
+      form.elements.resolution.value = '320';
+      form.elements.seconds.value = '2';
+      form.elements.steps.value = '4';
+      form.elements.aspect.value = '16:9';
+      form.elements.fps.value = '24';
+      form.elements.quality.value = 'draft';
+    }
+    const grp = $('ai-aspect-toggle');
+    if (grp) grp.querySelectorAll('[data-ai-aspect]').forEach((b) => b.classList.toggle('on', b.dataset.aiAspect === '16:9'));
+    refreshWorkerInfo();
+    setStatus('Switched to 💻 Razer Blade · RTX 2070 worker (MiniMax H3 FL2VA · 320p · 4 steps · 2s).');
   } else if (currentBackend === 'local') {
     currentMode = 'text-render';
     const def = (localSetup && localSetup.defaultModel);
@@ -795,9 +895,91 @@ function setBackend(next) {
   applyModeVisibility();
 }
 
+function selectedWorkerSnapshot() {
+  if (!workerSnapshots.length) return null;
+  return workerSnapshots.find((w) => w.id === selectedWorkerId)
+    || workerSnapshots.find((w) => w.enabled !== false)
+    || workerSnapshots[0];
+}
+
+function applyWorkerSelect() {
+  const sel = $('ai-worker-select');
+  if (!sel) return;
+  const current = selectedWorkerId || sel.value || '';
+  const options = ['<option value="">Auto (first enabled worker)</option>'];
+  for (const w of workerSnapshots) {
+    const cfg = w.config || w;
+    const state = w.online ? '' : ' · offline';
+    const enabled = cfg.enabled === false ? ' · disabled' : '';
+    options.push(`<option value="${esc(w.id)}">${esc(cfg.name || w.name || w.id)}${w.gpu_label ? ` (${esc(w.gpu_label)})` : ''}${state}${enabled}</option>`);
+  }
+  sel.innerHTML = options.join('');
+  if (current && workerSnapshots.some((w) => w.id === current)) sel.value = current;
+  selectedWorkerId = sel.value || '';
+}
+
+async function refreshWorkerInfo() {
+  if (!workerApi || !workerApi.list) return;
+  try {
+    const data = await workerApi.list();
+    workerSnapshots = Array.isArray(data.workers) ? data.workers : [];
+    applyWorkerSelect();
+  } catch {
+    workerSnapshots = [];
+  }
+  if (currentBackend === 'worker') {
+    updateCommandPreview();
+    scheduleWorkerRouteCheck(0);
+  }
+}
+
+function scheduleWorkerRouteCheck(delay = 300) {
+  if (workerRouteTimer) {
+    clearTimeout(workerRouteTimer);
+    workerRouteTimer = null;
+  }
+  workerRouteTimer = setTimeout(() => { workerRouteTimer = null; updateWorkerRouteStatus(); }, Math.max(0, delay));
+}
+
+async function updateWorkerRouteStatus() {
+  const status = $('ai-worker-route-status');
+  if (!status) return;
+  if (currentBackend !== 'worker') { status.textContent = ''; return; }
+  if (!workerApi || !workerApi.route) {
+    status.textContent = 'Worker API unavailable in this window.';
+    status.className = 'ai-worker-route err';
+    return;
+  }
+  const seq = ++workerRouteSeq;
+  const req = collectRequest();
+  status.textContent = 'Checking worker eligibility…';
+  status.className = 'ai-worker-route muted';
+  let res;
+  try {
+    res = await workerApi.route(req);
+  } catch (err) {
+    res = { ok: false, evaluation: { ok: false, errors: [{ code: 'route_failed', message: err.message || String(err) }], notes: [] } };
+  }
+  if (seq !== workerRouteSeq) return;
+  const ev = res.evaluation || {};
+  if (res.ok) {
+    const r = ev.requirements || {};
+    const w = res.worker || {};
+    const notes = (ev.notes || []).join(' · ');
+    status.textContent = `✓ Eligible on ${w.name || 'worker'}${w.gpu_label ? ` (${w.gpu_label})` : ''}: ${r.width}×${r.height} · ${r.frames} frames (${Number(r.duration_seconds).toFixed(2)}s) · ${r.steps} steps${notes ? ` · ${notes}` : ''}`;
+    status.className = 'ai-worker-route ok';
+  } else {
+    const errs = (ev.errors || []).map((e) => e.message).filter(Boolean);
+    const fallback = Boolean($('ai-worker-fallback') && $('ai-worker-fallback').checked);
+    status.textContent = `✗ Not supported on this worker: ${errs.join(' · ')}${fallback ? ' → will use Tranklena · Draft fallback.' : ''}`;
+    status.className = 'ai-worker-route err';
+  }
+}
+
 async function loadOptionsAndRefMods() {
   refreshLocalInfo();
   refreshModalInfo();
+  refreshWorkerInfo();
   if (!api || !api.refmodsList) return;
   const dir = $('t2v-form').elements.mannimmateDir.value.trim();
   setStatus('Loading RefMods & Mannimmate models…');
@@ -863,6 +1045,7 @@ async function open() {
   }
   applyModeVisibility();
   renderRefModGrid();
+  refreshWorkerInfo();
   if (!refmodEntries.length && !cachedOptions.models.length) {
     loadOptionsAndRefMods();
   }
@@ -924,6 +1107,21 @@ async function onSubmit() {
     if (modalApi && modalApi.saveConfig) {
       await modalApi.saveConfig({ endpointUrl: req.modalEndpoint, gpu: req.modalGpu });
     }
+  } else if (req.backend === 'worker') {
+    if (!req.prompt) {
+      return setStatus('Write a prompt first.', true);
+    }
+    if (req.mode !== 'text-render') {
+      return setStatus('The RTX 2070 worker only runs FL2VA text-to-video previews. Switch to Tranklena · Draft for RefMod / restyle / coverage.', true);
+    }
+    const snap = selectedWorkerSnapshot();
+    const w = snap && snap.health ? snap.health : null;
+    if (w && w.checks && w.checks.battery && w.checks.battery.ok === false) {
+      return setStatus(w.checks.battery.reason || 'The laptop worker is paused on battery. Plug it in and retry.', true);
+    }
+    if (w && w.checks && w.checks.memory_preflight && w.checks.memory_preflight.ok === false && w.checks.memory_preflight.fatal) {
+      return setStatus(w.checks.memory_preflight.message || 'The laptop worker memory preflight failed.', true);
+    }
   } else if (req.backend === 'local') {
     if (!req.prompt && !req.objectPrompt) {
       return setStatus('Write a prompt first.', true);
@@ -966,9 +1164,11 @@ async function onSubmit() {
     return;
   }
 
-  const secs = req.mode === 'auto'
-    ? Math.max(1, Math.round(req.end - req.start))
-    : (Number(req.seconds) || 7);
+  const secs = req.backend === 'worker'
+    ? framesForDuration(Number(req.seconds) || 2) / 24
+    : (req.mode === 'auto'
+      ? Math.max(1, Math.round(req.end - req.start))
+      : (Number(req.seconds) || 7));
   trackedJobs.set(result.id, { mode: req.mode, dryRun: req.dryRun, seconds: secs });
   const insertAt = pendingInsertAt;
   pendingInsertAt = null;
@@ -983,13 +1183,15 @@ async function onSubmit() {
     insertAt,
     queuePos: result.queuePos || 1,
     etaSec: result.etaSec || 60,
-    totalSteps: Number(req.steps) || 6,
+    totalSteps: Number(req.steps) || (req.backend === 'worker' ? 4 : 6),
     previewUrl: initialPreviewUrl,
-    label: (req.firstFrame || req.lastFrame)
-      ? (req.refmodMode === 'continue' ? 'FrameContinue' : 'FrameToFrame')
-      : (req.mode === 'refmod' && req.refmodMode === 'continue'
-        ? 'FrameContinue'
-        : (req.mode === 'refmod' ? (req.refmodName || 'RefMod') : req.mode)),
+    label: req.backend === 'worker'
+      ? 'RTX 2070 Worker'
+      : ((req.firstFrame || req.lastFrame)
+        ? (req.refmodMode === 'continue' ? 'FrameContinue' : 'FrameToFrame')
+        : (req.mode === 'refmod' && req.refmodMode === 'continue'
+          ? 'FrameContinue'
+          : (req.mode === 'refmod' ? (req.refmodName || 'RefMod') : req.mode))),
   });
   appendLog('QUEUE', `Queued job #${result.queuePos || 1} (${req.mode}, ~${Math.round((result.etaSec || 60) / 60)}m)`);
 
@@ -1034,6 +1236,10 @@ function onJob(payload) {
     return;
   }
   notifyEditor({ ...payload, dryRun: Boolean(info && info.dryRun) });
+  if (payload.type === 'done' && payload.worker) {
+    const w = payload.worker;
+    appendLog('WORKER', `${w.worker_name || w.worker_id} · ${w.checkpoint || ''}${w.quantization ? ` ${w.quantization}` : ''}${w.lora ? ` + ${w.lora}` : ''} · ${w.width}×${w.height} ${w.frames}f · seed ${w.seed ?? '—'}${w.worker_generation_seconds ? ` · ${Math.round(w.worker_generation_seconds)}s gen` : ''}`);
+  }
   if (payload.type === 'done' || payload.type === 'cancelled' || payload.type === 'error') {
     if (payload.type === 'done' && payload.latent && payload.latentLabel) {
       latentNames[payload.latent] = payload.latentLabel;
@@ -1060,7 +1266,12 @@ function init() {
     pendingClipLatent = null;
     const form = $('t2v-form');
     if (form && form.elements.refmodMode) form.elements.refmodMode.value = 'generate';
-    if (form && form.elements.steps) form.elements.steps.value = currentBackend === 'local' ? '8' : '6';
+    if (form && form.elements.steps) form.elements.steps.value = currentBackend === 'local' ? '8' : (currentBackend === 'worker' ? '4' : '6');
+    if (currentBackend === 'worker' && form) {
+      if (form.elements.resolution) form.elements.resolution.value = '320';
+      if (form.elements.seconds) form.elements.seconds.value = '2';
+      form.elements.steps.value = '4';
+    }
     updateSquarePreview('firstFrame', '', null, false);
     updateSquarePreview('lastFrame', '', null, false);
     await open();
@@ -1068,6 +1279,13 @@ function init() {
     updateCommandPreview();
   });
   $('t2v-close').addEventListener('click', close);
+  $('ai-worker-select')?.addEventListener('change', (e) => {
+    selectedWorkerId = e.target.value || '';
+    if (currentBackend === 'worker') { updateCommandPreview(); scheduleWorkerRouteCheck(0); }
+  });
+  $('ai-worker-fallback')?.addEventListener('change', () => { if (currentBackend === 'worker') scheduleWorkerRouteCheck(0); });
+  $('ai-worker-open-gpu')?.addEventListener('click', () => { const g = $('gpu-manager-open'); if (g) g.click(); });
+  window.__zaudeSetAiBackend = (b) => { if (['remote', 'local', 'modal', 'worker'].includes(b)) setBackend(b); };
   $('ai-refresh').addEventListener('click', loadOptionsAndRefMods);
   $('ai-doctor').addEventListener('click', runDoctor);
   $('tranklena-connection-retry').addEventListener('click', checkTranklenaConnection);
@@ -1121,7 +1339,7 @@ function init() {
     const file = $('ai-new-refmod-file').value.trim();
     const res = await api.refmodsAdd({ name, file });
     if (res && res.ok && res.entry) {
-      refmodEntries.push(res.entry);
+      refmodEntries.push(res.entry); if (ownList()) setOwn(res.entry.slug, true);
       $('ai-new-refmod-name').value = '';
       $('ai-new-refmod-file').value = '';
       $('ai-refmod-add-form').hidden = true;
@@ -1475,6 +1693,22 @@ function init() {
         form.elements.seconds.value = '3';
         form.elements.aspect.value = '9:16';
         setStatus('Applied LTX Portrait preset (9:16 · 480p · 8 steps · 3s).');
+      } else if (id === 'worker-320-2s') {
+        form.elements.resolution.value = '320';
+        form.elements.steps.value = '4';
+        form.elements.seconds.value = '2';
+        form.elements.aspect.value = '16:9';
+        form.elements.fps.value = '24';
+        form.elements.quality.value = 'draft';
+        setStatus('Applied RTX 2070 Preview preset (320p · 4 steps · 2s → 56 frames).');
+      } else if (id === 'worker-320-3s') {
+        form.elements.resolution.value = '320';
+        form.elements.steps.value = '4';
+        form.elements.seconds.value = '3';
+        form.elements.aspect.value = '16:9';
+        form.elements.fps.value = '24';
+        form.elements.quality.value = 'draft';
+        setStatus('Applied RTX 2070 3s preset (320p · 4 steps · 3s → 73 frames).');
       }
       const grp = $('ai-aspect-toggle');
       if (grp && form && form.elements.aspect) {
@@ -1856,15 +2090,15 @@ function init() {
     if (bgRmSel) {
       const prev = bgRmSel.value;
       bgRmSel.innerHTML = '<option value="">— None —</option>' +
-        refmodEntries.map((m) => `<option value="${esc(m.file)}">${esc(m.name || m.firstName || m.file)}</option>`).join('');
+        shownRefmods().map((m) => `<option value="${esc(m.file)}">${esc(m.name || m.firstName || m.file)}</option>`).join('');
       if (prev) bgRmSel.value = prev;
     }
     if (!chipsEl) return;
-    if (!refmodEntries.length) {
+    if (!shownRefmods().length) {
       chipsEl.innerHTML = '<span class="muted" style="font-size:11px">Loading RefMods…</span>';
       return;
     }
-    chipsEl.innerHTML = refmodEntries.map((m) => {
+    chipsEl.innerHTML = shownRefmods().map((m) => {
       const idx = msSelectedCast.indexOf(m.file);
       const onCls = idx >= 0 ? ' on' : '';
       const numBadge = idx >= 0 ? `<b style="background:#8b5cf6;color:#fff;border-radius:999px;padding:0 5px;margin-right:4px">${idx + 1}</b>` : '';
@@ -2407,6 +2641,8 @@ function init() {
       window.__zaudeRefmodVoiceAudio.play().catch(() => {});
       return;
     }
+    const ownBtn = e.target.closest('[data-own-refmod]');
+    if (ownBtn) { e.preventDefault(); e.stopPropagation(); if (!ownList()) showAll(true); setOwn(ownBtn.dataset.ownRefmod, !isOwn(ownBtn.dataset.ownRefmod)); renderRefModGrid(); return; }
     const catBtn = e.target.closest('[data-cat-refmod]');
     if (catBtn && api.refmodsSetCategory) {
       e.stopPropagation();
@@ -2443,6 +2679,11 @@ function init() {
     if (e.target.closest('#ai-refmod-create-open') || e.target.closest('#ai-refmod-add-btn')) {
       e.stopPropagation();
       openRefModCreator();
+      return;
+    }
+    if (e.target.closest('#ai-refmod-batch-btn')) {
+      e.stopPropagation();
+      openBatchRefModModal();
       return;
     }
     if (e.target.closest('#rmc-close')) {
@@ -2553,6 +2794,178 @@ function init() {
     if (e.key === 'Escape' && rmcDialog && !rmcDialog.hidden) { rmcDialog.hidden = true; return; }
     if (e.key === 'Escape' && !$('t2v-dialog').hidden) close();
   });
+}
+
+function openBatchRefModModal() {
+  let modal = document.getElementById('rmb-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'rmb-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(8,10,16,0.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+    modal.innerHTML = `
+      <div style="width:min(760px,95vw);max-height:90vh;overflow:auto;background:#141822;border:1px solid #2b354a;border-radius:12px;padding:18px 20px;color:#e8eef8;font-family:system-ui,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,0.55);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;font-size:16px;">🤖 Batch RefMod Folder Builder (Codex CLI / Antigravity)</h3>
+            <div style="font-size:12px;color:#93a4c3;margin-top:3px;">Pick a character folder → write evolving-ruleset prompts → hand off image generation to Codex CLI or Antigravity → optional voice → build RefMods.</div>
+          </div>
+          <button type="button" id="rmb-close" style="background:#232b3c;color:#dbe4f3;border:1px solid #33415a;border-radius:6px;padding:4px 10px;cursor:pointer;">✕</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin-bottom:10px;">
+          <input type="text" id="rmb-folder-path" readonly placeholder="No character root folder selected..." style="background:#0d1018;color:#dce6f5;border:1px solid #2b354a;border-radius:6px;padding:8px 10px;font-size:12px;">
+          <button type="button" id="rmb-pick-folder" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;">📁 Pick Folder</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;">
+          <label style="font-size:12px;color:#b8c7e0;">Images / Character
+            <input type="number" id="rmb-img-count" value="20" min="1" max="40" style="width:100%;margin-top:4px;background:#0d1018;color:#eef4ff;border:1px solid #2b354a;border-radius:6px;padding:6px 8px;">
+          </label>
+          <label style="font-size:12px;color:#b8c7e0;">Image Generation Agent
+            <select id="rmb-agent" style="width:100%;margin-top:4px;background:#0d1018;color:#eef4ff;border:1px solid #2b354a;border-radius:6px;padding:6px 8px;">
+              <option value="codex">Codex CLI (2 subagents/character)</option>
+              <option value="antigravity">Antigravity (batch job + clipboard)</option>
+            </select>
+          </label>
+          <label style="font-size:12px;color:#b8c7e0;">Target RefMod Library Folder
+            <input type="text" id="rmb-lib-folder" value="General" placeholder="e.g. Stories/Middle Manager" style="width:100%;margin-top:4px;background:#0d1018;color:#eef4ff;border:1px solid #2b354a;border-radius:6px;padding:6px 8px;">
+          </label>
+        </div>
+
+        <div id="rmb-char-list" style="background:#0d1018;border:1px solid #252e42;border-radius:8px;padding:10px;min-height:90px;max-height:240px;overflow:auto;margin-bottom:12px;font-size:12px;color:#93a4c3;">
+          Select a root folder containing character subdirectories (each with a character sheet image + description TXT/MD).
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <button type="button" id="rmb-step1" style="background:#1e3a5f;color:#e6f0ff;border:1px solid #355d94;border-radius:6px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">1. Write Prompts (Evolving Ruleset)</button>
+          <button type="button" id="rmb-step2" style="background:#4f46e5;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;">2. Run Image Agent</button>
+          <button type="button" id="rmb-refresh" style="background:#232b3c;color:#dbe4f3;border:1px solid #33415a;border-radius:6px;padding:8px 10px;font-size:12px;cursor:pointer;">🔄 Rescan</button>
+          <button type="button" id="rmb-step3" style="background:#059669;color:#fff;border:none;border-radius:6px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;margin-left:auto;">3. Build & Add RefMods</button>
+        </div>
+
+        <pre id="rmb-status" style="margin:0;background:#090c12;border:1px solid #20283a;border-radius:6px;padding:8px 10px;font-size:11px;color:#a5f3fc;white-space:pre-wrap;max-height:130px;overflow:auto;">Ready.</pre>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    let state = { rootDir: '', characters: [], handoffPrompt: '', voiceByCharacter: {} };
+    const statusEl = modal.querySelector('#rmb-status');
+    const listEl = modal.querySelector('#rmb-char-list');
+    const folderInput = modal.querySelector('#rmb-folder-path');
+    const log = (msg) => { statusEl.textContent = `${msg}\n${statusEl.textContent}`.slice(0, 4000); };
+
+    const renderChars = () => {
+      if (!state.characters.length) {
+        listEl.innerHTML = '<div style="color:#93a4c3;">No character subdirectories discovered yet.</div>';
+        return;
+      }
+      listEl.innerHTML = state.characters.map((ch) => {
+        const vPath = state.voiceByCharacter[ch.name] || '';
+        const vName = vPath ? vPath.split(/[\\/]/).pop() : 'None (optional)';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px solid #1d2436;">
+          <div>
+            <strong style="color:#eef4ff;">${esc(ch.name)}</strong>
+            <span style="margin-left:6px;color:${ch.sheetImage ? '#6ee7b7' : '#fca5a5'};">${ch.sheetImage ? '✓ Sheet' : '⚠ Missing Sheet'}</span>
+            <span style="margin-left:6px;color:#93c5fd;">Images: ${ch.generatedCount}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span style="color:#cbd5e1;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(vPath)}">🎤 ${esc(vName)}</span>
+            <button type="button" data-rmb-voice="${esc(ch.name)}" style="background:#232b3c;color:#e2e8f0;border:1px solid #384661;border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;">Pick Voice</button>
+          </div>
+        </div>`;
+      }).join('');
+    };
+
+    if (window.zaudeAI && window.zaudeAI.onRefmodBatchProgress) {
+      window.zaudeAI.onRefmodBatchProgress((ev) => {
+        if (ev && ev.message) log(`[${ev.stage || 'batch'}] ${ev.message}`);
+      });
+    }
+
+    modal.querySelector('#rmb-close').addEventListener('click', () => { modal.hidden = true; });
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
+
+    listEl.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-rmb-voice]');
+      if (!btn || !window.zaudeAI || !window.zaudeAI.refmodsPickFiles) return;
+      const cname = btn.dataset.rmbVoice;
+      const picked = await window.zaudeAI.refmodsPickFiles('audio');
+      if (picked && picked.ok && picked.files && picked.files[0]) {
+        state.voiceByCharacter[cname] = picked.files[0].path;
+        renderChars();
+        log(`Assigned voice for ${cname}: ${picked.files[0].name}`);
+      }
+    });
+
+    modal.querySelector('#rmb-pick-folder').addEventListener('click', async () => {
+      if (!window.zaudeAI || !window.zaudeAI.refmodsBatchPickFolder) return;
+      const res = await window.zaudeAI.refmodsBatchPickFolder();
+      if (!res || res.canceled) return;
+      if (!res.ok) { log(`Error: ${res.error}`); return; }
+      state.rootDir = res.rootDir;
+      state.characters = res.characters || [];
+      folderInput.value = res.rootDir;
+      renderChars();
+      log(`Discovered ${state.characters.length} character(s) in ${res.rootDir}`);
+    });
+
+    modal.querySelector('#rmb-refresh').addEventListener('click', async () => {
+      if (!state.rootDir || !window.zaudeAI || !window.zaudeAI.refmodsBatchScan) return;
+      const res = await window.zaudeAI.refmodsBatchScan({ rootDir: state.rootDir });
+      if (res && res.ok) {
+        state.characters = res.characters || [];
+        renderChars();
+        log(`Rescanned: ${state.characters.length} character(s).`);
+      }
+    });
+
+    modal.querySelector('#rmb-step1').addEventListener('click', async () => {
+      if (!state.rootDir) { log('Pick a folder first.'); return; }
+      const imagesPerCharacter = Number(modal.querySelector('#rmb-img-count').value) || 20;
+      const agent = modal.querySelector('#rmb-agent').value;
+      const res = await window.zaudeAI.refmodsBatchPrepare({ rootDir: state.rootDir, imagesPerCharacter, agent });
+      if (!res || !res.ok) { log(`Prepare failed: ${(res && res.error) || 'unknown'}`); return; }
+      state.handoffPrompt = res.handoffPrompt || '';
+      log(`✅ Wrote Prompt.txt (${imagesPerCharacter} shots) + generation_manifest.json for ${res.characters.length} character(s). Handoff: ${res.handoffPath}`);
+    });
+
+    modal.querySelector('#rmb-step2').addEventListener('click', async () => {
+      if (!state.rootDir) { log('Pick a folder first.'); return; }
+      const agent = modal.querySelector('#rmb-agent').value;
+      log(`Starting ${agent} image-generation agent...`);
+      const res = await window.zaudeAI.refmodsBatchLaunchAgent({
+        rootDir: state.rootDir,
+        agent,
+        handoffPrompt: state.handoffPrompt,
+      });
+      if (!res || !res.ok) { log(`Agent error: ${(res && res.error) || 'failed'}`); return; }
+      log(`✅ ${res.message || `${agent} finished (exit ${res.exitCode}).`}`);
+      const rescanned = await window.zaudeAI.refmodsBatchScan({ rootDir: state.rootDir });
+      if (rescanned && rescanned.ok) { state.characters = rescanned.characters || []; renderChars(); }
+    });
+
+    modal.querySelector('#rmb-step3').addEventListener('click', async () => {
+      if (!state.rootDir) { log('Pick a folder first.'); return; }
+      const folder = String(modal.querySelector('#rmb-lib-folder').value || 'General').trim();
+      log(`Building RefMods into library folder "${folder}"...`);
+      const res = await window.zaudeAI.refmodsBatchBuildRefmods({
+        rootDir: state.rootDir,
+        voiceByCharacter: state.voiceByCharacter,
+        folder,
+      });
+      if (!res || !res.ok) { log(`Build failed: ${(res && res.error) || 'no RefMods built'}`); return; }
+      log(`✅ Built ${res.built.length} RefMod(s): ${res.built.map((b) => b.slug || b.name).join(', ')}`);
+      if (res.skipped && res.skipped.length) log(`Skipped: ${res.skipped.map((s) => `${s.name} (${s.reason})`).join(', ')}`);
+      if (window.zaudeAI && window.zaudeAI.refmodsList) {
+        const listed = await window.zaudeAI.refmodsList();
+        if (listed && listed.ok && Array.isArray(listed.refmods)) {
+          refmodEntries = listed.refmods;
+          renderRefModGrid();
+        }
+      }
+    });
+  }
+  modal.hidden = false;
 }
 
 init();

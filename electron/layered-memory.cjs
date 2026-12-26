@@ -90,10 +90,11 @@ function getMemoryIndex({ appRoot = DEFAULT_APP_ROOT, combatFile } = {}) {
       '2-stage Story Architect (Rough Plot -> Detailed Plot -> Continuity Validation -> Auto-Saved Multi-Shot Script)',
       'Printer-style GPU Spooler on Tranklena (automatic waitlist, 10-min idle takeover, user preemption & resume, automatic latent chaining)',
       'Multi-LoRA Combat Studio (M1-M4 + Boss Fight presets) & Atomic Move Library',
-      'Strict per-shot RefMod inclusion/omission + Character & Location RefMods',
+      'Strict per-shot RefMod inclusion/omission + Character & Location RefMods + Shot Composer compositions',
       'Music Sync (Shazam/AudD, Spotify lookup, early-ending trim, 10% room voice) & Spatial Room Acoustics',
     ],
     goldenRules: [
+      ...rules.filter(r => r.id === 'rule_user_preferred_zaude_shots').map(r => 'User shot defaults override conflicting guidance below. ' + r.fix),
       'Load ONLY on-camera character RefMods per shot (omit off-screen characters so they never randomly appear).',
       'Lock every scene to one location & lightingPreset so night exteriors stay dark and workplaces stay office-lit.',
       'NEVER generate 12 fps — always 24 fps. For A/B dialogue, generate 1-second 24fps clips + lip-dubbing.',
@@ -179,7 +180,7 @@ function getGoalGuide({ goal = '', characters = [] } = {}) {
       '3. Log any friction via zaude_leave_feedback.',
     ]
     : [
-      '1. Call zaude_list_refmods({}) and zaude_list_latents({}) to find existing character RefMods and reusable story latents.',
+      '1. Read memory/preferred-style/README.md and inspect B14_s2.mp4 and Sequence.mp4 there. Apply the user shot defaults first. Call zaude_list_refmods({}) and zaude_list_latents({}) to find existing character RefMods and reusable story latents.',
       `2. Load ONLY the relevant memory layer(s): ${focusCategories.map((c) => `zaude_memory_category({category:"${c}"})`).join(', ')}.`,
       '3. Draft Rough Plot -> Detailed Plot JSON (call zaude_story_questions if needed), locking lightingPreset per scene and strict visibleCharacters[] per shot.',
       '4. Call zaude_validate_story({ story }) until errors[] is empty, then zaude_compile_story({ story }) (auto-saves .md + .story.json).',

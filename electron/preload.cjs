@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('zaudeRemote', {
 
 contextBridge.exposeInMainWorld('zaudeProject', {
   pickFolder: () => ipcRenderer.invoke('project:pickFolder'),
+  newProject: () => ipcRenderer.invoke('project:new'),
   // Absolute path of a File from a drag-and-drop (File.path was removed in Electron 32).
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   importPaths: (paths) => ipcRenderer.invoke('project:importPaths', paths),
@@ -27,6 +28,26 @@ contextBridge.exposeInMainWorld('zaudeProject', {
     ipcRenderer.on('zd:progress', listener);
     return () => ipcRenderer.removeListener('zd:progress', listener);
   },
+});
+
+contextBridge.exposeInMainWorld('zaudeChoreo', {
+  build: (input) => ipcRenderer.invoke('choreo:build', input),
+  onProgress: (callback) => {
+    const listener = (_event, p) => callback(p);
+    ipcRenderer.on('choreo:progress', listener);
+    return () => ipcRenderer.removeListener('choreo:progress', listener);
+  },
+});
+
+contextBridge.exposeInMainWorld('zaudeDub', {
+  saveTake: (input) => ipcRenderer.invoke('dub:saveTake', input),
+  convert: (input) => ipcRenderer.invoke('dub:convert', input),
+  warm: () => ipcRenderer.invoke('dub:warm'),
+  voices: (cast) => ipcRenderer.invoke('dub:voices', cast),
+  importVoice: (input) => ipcRenderer.invoke('dub:importVoice', input),
+  importCharacters: (input) => ipcRenderer.invoke('dub:importCharacters', input),
+  listen: () => ipcRenderer.invoke('dub:listen'),
+  transcribe: (input) => ipcRenderer.invoke('dub:transcribe', input),
 });
 
 contextBridge.exposeInMainWorld('zaudeRender', {
@@ -80,6 +101,8 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   getSettings: () => ipcRenderer.invoke('ai:settings:get'),
   setSettings: (input) => ipcRenderer.invoke('ai:settings:set', input),
   startTextToVideo: (input) => ipcRenderer.invoke('ai:textToVideo:start', input),
+  recipeRead: (file) => ipcRenderer.invoke('ai:recipe:read', file),
+  recipeRun: (input) => ipcRenderer.invoke('ai:recipe:run', input),
   cancelTextToVideo: (id) => ipcRenderer.invoke('ai:textToVideo:cancel', id),
   mannimmateOptions: (dir) => ipcRenderer.invoke('ai:mannimmate:options', dir),
   localInfo: () => ipcRenderer.invoke('ai:local:info'),
@@ -88,6 +111,9 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   mannimmateStart: (input) => ipcRenderer.invoke('ai:mannimmate:start', input),
   upscaleClips: (input) => ipcRenderer.invoke('ai:upscaleClips', input),
   upscaleCapabilities: () => ipcRenderer.invoke('ai:upscaleCapabilities'),
+  denoCapabilities: () => ipcRenderer.invoke('ai:denoCapabilities'),
+  denoInspectTake: (filePath) => ipcRenderer.invoke('ai:denoInspectTake', filePath),
+  denoUpscaleTake: (input) => ipcRenderer.invoke('ai:denoUpscaleTake', input),
   mannimmatePickFile: (kind) => ipcRenderer.invoke('ai:mannimmate:pickFile', kind),
   pickScript: () => ipcRenderer.invoke('ai:pickScript'),
   previewAdaptiveStory: (story) => ipcRenderer.invoke('ai:previewAdaptiveStory', story),
@@ -135,6 +161,16 @@ contextBridge.exposeInMainWorld('zaudeAI', {
   refmodsDelete: (input) => ipcRenderer.invoke('ai:refmods:delete', input),
   refmodsPickFiles: (kind) => ipcRenderer.invoke('ai:refmods:pickFiles', kind),
   refmodsBuild: (input) => ipcRenderer.invoke('ai:refmods:build', input),
+  refmodsBatchPickFolder: () => ipcRenderer.invoke('ai:refmods:batchPickFolder'),
+  refmodsBatchScan: (input) => ipcRenderer.invoke('ai:refmods:batchScan', input),
+  refmodsBatchPrepare: (input) => ipcRenderer.invoke('ai:refmods:batchPrepare', input),
+  refmodsBatchLaunchAgent: (input) => ipcRenderer.invoke('ai:refmods:batchLaunchAgent', input),
+  refmodsBatchBuildRefmods: (input) => ipcRenderer.invoke('ai:refmods:batchBuildRefmods', input),
+  onRefmodBatchProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('ai:refmodBatchProgress', listener);
+    return () => ipcRenderer.removeListener('ai:refmodBatchProgress', listener);
+  },
   refmodsGeneratePreview: (input) => ipcRenderer.invoke('ai:refmods:generatePreview', input),
   refmodsGenerateMissing: (input) => ipcRenderer.invoke('ai:refmods:generateMissing', input),
   refmodsCancelQueue: () => ipcRenderer.invoke('ai:refmods:cancelQueue'),
@@ -213,6 +249,14 @@ contextBridge.exposeInMainWorld('zaudePrompt', {
   },
 });
 
+contextBridge.exposeInMainWorld('zaudeComposition', {
+  list: () => ipcRenderer.invoke('composition:list'),
+  compose: (input) => ipcRenderer.invoke('composition:compose', input),
+  plan: (input) => ipcRenderer.invoke('composition:plan', input),
+  validate: (input) => ipcRenderer.invoke('composition:validate', input),
+  remember: (input) => ipcRenderer.invoke('composition:remember', input),
+});
+
 contextBridge.exposeInMainWorld('zaudeModal', {
   status: () => ipcRenderer.invoke('modal:status'),
   usage: () => ipcRenderer.invoke('modal:usage'),
@@ -273,6 +317,13 @@ contextBridge.exposeInMainWorld('zaudeAgent', {
   },
 });
 
+contextBridge.exposeInMainWorld('zaudeCircle', {
+  say: (input) => ipcRenderer.invoke('circle:say', input),
+  stop: () => ipcRenderer.invoke('circle:stop'),
+  forget: () => ipcRenderer.invoke('circle:forget'),
+  onEvent: (callback) => { const listener = (_e, ev) => callback(ev); ipcRenderer.on('circle:event', listener); return () => ipcRenderer.removeListener('circle:event', listener); },
+});
+
 contextBridge.exposeInMainWorld('zaudeCombat', {
   getMemory: () => ipcRenderer.invoke('combat:memory:get'),
   saveSettings: (patch) => ipcRenderer.invoke('combat:memory:saveSettings', patch),
@@ -289,5 +340,43 @@ contextBridge.exposeInMainWorld('zaudeCombat', {
   },
 });
 
+contextBridge.exposeInMainWorld('zaudeWorker', {
+  list: () => ipcRenderer.invoke('worker:list'),
+  configGet: () => ipcRenderer.invoke('worker:config:get'),
+  configUpdate: (input) => ipcRenderer.invoke('worker:config:update', input),
+  configAdd: (input) => ipcRenderer.invoke('worker:config:add', input),
+  configRemove: (input) => ipcRenderer.invoke('worker:config:remove', input),
+  routingSet: (patch) => ipcRenderer.invoke('worker:routing:set', patch),
+  test: (input) => ipcRenderer.invoke('worker:test', input),
+  route: (input) => ipcRenderer.invoke('worker:route', input),
+});
+
+contextBridge.exposeInMainWorld('zaudeMultishot', {
+  defaults: () => ipcRenderer.invoke('multishot:defaults'),
+  pick: () => ipcRenderer.invoke('multishot:pick'),
+  pickOutDir: (startDir) => ipcRenderer.invoke('multishot:pickOutDir', startDir),
+  inspect: (filePath) => ipcRenderer.invoke('multishot:inspect', filePath),
+  check: (input) => ipcRenderer.invoke('multishot:check', input),
+  start: (input) => ipcRenderer.invoke('multishot:start', input),
+  cancel: () => ipcRenderer.invoke('multishot:cancel'),
+  status: () => ipcRenderer.invoke('multishot:status'),
+  storyboardList: (input) => ipcRenderer.invoke('multishot:storyboardList', input),
+  refmodLibrary: () => ipcRenderer.invoke('multishot:refmodLibrary'),
+  resolveRefmod: (input) => ipcRenderer.invoke('multishot:resolveRefmod', input),
+  pickRefMod: () => ipcRenderer.invoke('multishot:pickRefMod'),
+  pickRefImage: () => ipcRenderer.invoke('multishot:pickRefImage'),
+  pickRecastOut: (input) => ipcRenderer.invoke('multishot:pickRecastOut', input),
+  recast: (input) => ipcRenderer.invoke('multishot:recast', input),
+  reveal: (filePath) => ipcRenderer.invoke('multishot:reveal', filePath),
+  open: (filePath) => ipcRenderer.invoke('multishot:open', filePath),
+  onEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('multishot:event', listener);
+    return () => ipcRenderer.removeListener('multishot:event', listener);
+  },
+});
+
 // QA seam for automated UI checks (only when launched with ZAUDE_QA=1)
 contextBridge.exposeInMainWorld('zaudeQA', { enabled: process.env.ZAUDE_QA === '1' });
+
+contextBridge.exposeInMainWorld('zaudeReview', { read: args => ipcRenderer.invoke('episode:review', args) });

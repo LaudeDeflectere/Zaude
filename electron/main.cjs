@@ -28,6 +28,7 @@ const zdFormat = require('./zd-format.cjs');
 const touchpad = require('./touchpad.cjs');
 const tipsStore = require('./tips.cjs');
 const promptAdvancer = require('./prompt-advancer.cjs');
+const shotComposer = require('./shot-composer.cjs');
 const scriptParser = require('./script-parser.cjs');
 const roomAcoustics = require('./room-acoustics.cjs');
 const voiceSpace = require('./voice-space.cjs');
@@ -52,17 +53,23 @@ const castVoice = require('./cast-voice.cjs');
 const music = require('./music.cjs');
 const maskTool = require('./mask.cjs');
 const krea2 = require('./krea2.cjs');
+const multishot = require('./multishot.cjs');
+const refmodPack = require('./refmod-pack.cjs');
 const { createGenerationRecorder } = require('./generation-log.cjs');
 const { prepareDialogueShot, startDialogueRender } = require('./dialogue-render.cjs');
 const dialogueTranscriber = require('./dialogue-transcriber.cjs');
 const { renderLightingReference } = require('./lighting-reference.cjs');
+const agentOnboarding = require('./agent-onboarding.cjs');
 const aiChat = require('./ai-chat.cjs');
+const { createCircle } = require('./claude-circle.cjs');
 const render = require('./render.cjs');
+const choreo = require('./choreo.cjs');
 const updater = require('./updater.cjs');
 const { spawn } = require('node:child_process');
 const mediaHandler = media.createMediaHandler(() => mediaRoots());
 let serverPort = 0;
 const bridgeToken = crypto.randomBytes(16).toString('hex');
+const bridgeOnboarding = agentOnboarding.createOnboarding();
 const pendingBridge = new Map(); // reqId -> { resolve, timer }
 let activeChat = null;
 
@@ -125,12 +132,24 @@ async function handleApiRequest(req, res) {
   // Older handlers below still use the pre-rename names; keep both working.
   const readBody = () => readJsonBody(req);
   try {
+    if (req.method === 'GET' && pathname === '/api/agent/guide') {
+      return sendJson(200, bridgeOnboarding.read());
+    }
+    if (req.method === 'POST' && pathname === '/api/agent/acknowledge') {
+      const body = await readBody();
+      const result = bridgeOnboarding.acknowledge(body);
+      return sendJson(result.ok ? 200 : 403, result);
+    }
+    if (!bridgeOnboarding.allows(req.headers['x-zaude-agent-session'])) {
+      return sendJson(403, agentOnboarding.required);
+    }
     if (req.method === 'GET' && pathname === '/api/state') {
       return sendJson(200, await askRenderer('bridge:getState', {}));
     }
     if (req.method === 'POST' && pathname === '/api/tool') {
       const body = await readJsonBody(req);
-      return sendJson(200, await askRenderer('bridge:execTool', body));
+      // analysing a song and labelling clips takes minutes the first time
+      return sendJson(200, await askRenderer('bridge:execTool', body, body.tool === 'zaude_choreo_edit' ? 900000 : 14000));
     }
     if (req.method === 'GET' && pathname === '/api/tips') {
       return sendJson(200, { ok: true, tips: tipsStore.loadTips(tipsFile()) });
@@ -332,11 +351,12 @@ async function handleApiRequest(req, res) {
 }
 
 const ROOT = path.join(__dirname, '..');
-const ALLOWED = /^(index\.html|styles\.css|src\/.+\.js|assets\/.+\.(?:png|jpe?g|webp|gif|svg|mp4|webm))$/i;
+const ALLOWED = /^(index\.html|styles\.css|src\/.+\.(?:js|json)|assets\/.+\.(?:png|jpe?g|webp|gif|svg|mp4|webm))$/i;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
@@ -494,11 +514,42 @@ async function createWindow() {
 const audioRecording = require('./audio-recording.cjs');
 const textToVideo = require('./text-to-video.cjs');
 const mannimmate = require('./mannimmate.cjs');
+const tranklenaRunner = require('./tranklena-runner.cjs');
+const directGpu = require('./direct-gpu.cjs');
+const shotRecipes = require('./shot-recipes.cjs');
+
+// Durable Tranklena job execution: upload the job and inputs to the runner on tranklena,
+// let it execute there, and follow/download results. Falls back to the local CLI when the
+// remote runner is not configured (or in tests).
+function runMannimmateJob(opts) {
+  if (tranklenaRunner.enabled()) return queueOrDirect(opts, () => tranklenaRunner.runMannimmateJob(opts), () => mannimmate['runJob'](opts));
+  return mannimmate['runJob'](opts);
+}
+function runTextToVideoJob(opts) {
+  if (tranklenaRunner.enabled()) return queueOrDirect(opts, () => tranklenaRunner.runTextToVideo(opts), () => textToVideo.runTextToVideo(opts));
+  return textToVideo.runTextToVideo(opts);
+}
+// Through the queue on tranklena, or straight to ComfyUI while that queue is switched off.
+function queueOrDirect(opts, viaRunner, direct) {
+  return directGpu.route({ runnerUrls: tranklenaRunner.loadRunnerConfig().machines.map((m) => m.url), comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(), viaRunner, direct, onEvent: opts.onEvent });
+}
+function remoteNodeEnabled() {
+  return tranklenaRunner.enabled(['zaude_task', 'node', 'comfy']);
+}
+function runRemoteNodeTask(opts, direct) {
+  const viaRunner = () => tranklenaRunner.runNodeTask({ ...opts, requirements: opts.requirements || ['zaude_task', 'node', 'comfy'] });
+  return direct ? queueOrDirect(opts, viaRunner, direct) : viaRunner();
+}
 const refmodsLib = require('./refmods.cjs');
 const frameToFrame = require('./frame-to-frame.cjs');
 const localRunner = require('./local-runner.cjs');
+const workerClient = require('./worker-client.cjs');
+const workerRouter = require('./worker-router.cjs');
+const workerRunner = require('./worker-runner.cjs');
+const localProbe = require('./local-probe.cjs');
 const modalRunner = require('./modal-runner.cjs');
 const upscaleLib = require('./upscale.cjs');
+const denoUpscaleLib = require('./deno-upscale.cjs');
 const latentsLib = require('./latents.cjs');
 const systemAdvisor = require('./system-advisor.cjs');
 const os = require('node:os');
@@ -507,11 +558,19 @@ const refmodsRoot = () => path.join(ROOT, 'refmods');
 const previewRoot = () => path.join(app.getPath('userData'), 'ai-previews');
 const latentNamesFile = () => path.join(app.getPath('userData'), 'latent-names.json');
 const pickedMediaDirs = new Set();
+const multishotMediaDirs = new Set();
 const mediaUrlFor = (filePath) => (filePath && serverPort
   ? `http://127.0.0.1:${serverPort}/media/${media.encodeMediaPath(filePath)}`
   : null);
 
 const settingsFile = () => path.join(app.getPath('userData'), 'zaude-settings.json');
+const workersFile = () => path.join(path.dirname(settingsFile()), 'workers.json');
+const workerSettings = () => workerClient.loadWorkersConfig(workersFile());
+const sanitizeWorker = (w) => ({
+  id: w.id, name: w.name, gpu_label: w.gpu_label || '', url: w.url, enabled: w.enabled,
+  priority: w.priority, kind: w.kind || 'h3-worker', token_file: w.token_file || '',
+  token_set: Boolean(workerClient.resolveToken(w)), notes: w.notes || '',
+});
 const defaultMannimmateDir = () => path.join(os.homedir(), 'Documents', 'MeineProgramme', 'mannimmate');
 const defaultOutDir = () => path.join(os.homedir(), 'Videos', 'Zaude');
 const musicPython = () => {
@@ -565,6 +624,7 @@ function mediaRoots() {
     refmodsRoot(),
     previewRoot(),
     ...pickedMediaDirs,
+    ...multishotMediaDirs,
     ...projectFolders(),
     ...(s.importedMediaDirs || []),
     ...zdSessionDirs,
@@ -575,6 +635,10 @@ function mediaRoots() {
 }
 
 // Processed Voice Space copies the timeline plays (see voice-space-proxy.cjs).
+const { createVoiceConverter, levelVoice } = require('./voice-convert.cjs');
+const { importVoice, copyCharacters, voiceTarget } = require('./characters.cjs');
+const voiceConverter = createVoiceConverter();
+app.on('will-quit', () => voiceConverter.stop());
 const voiceSpaceCacheDir = () => path.join(app.getPath('userData'), 'voice-space-cache');
 let voiceSpaceProxies = null;
 
@@ -669,7 +733,7 @@ function registerAiHandlers() {
       if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...payload });
     };
     const request = { ...checked.value, mode: 'text-render', backend: 'remote', fps: 24 };
-    const job = logJob(id, request, () => textToVideo.runTextToVideo({
+    const job = logJob(id, request, () => runTextToVideoJob({
       mannimmateDir: settings.mannimmateDir,
       python: settings.python,
       request,
@@ -711,6 +775,7 @@ function registerAiHandlers() {
     pumpingQueue = true;
     const next = jobQueue.shift();
     const { id, mannimmateDir, settings, send, estSec, preparedDialogue, onDone } = next;
+    voiceConverter.release();
     let settledDone = false;
     const notifyDone = (payload) => {
       if (settledDone) return;
@@ -748,7 +813,9 @@ function registerAiHandlers() {
     const useEsrgan = Boolean(input && input.mode === 'upscale-esrgan');
     const useSeedVR2 = Boolean(input && input.mode === 'upscale-seedvr2');
     const useRefmodUpscale = Boolean(input && input.mode === 'upscale-refmod');
-    const useFl2v = !useLocal && !useModal && !useEsrgan && !useSeedVR2 && !useRefmodUpscale && input && input.mode === 'refmod' && input.refmodMode !== 'continue' && (input.firstFrame || input.lastFrame);
+    const useDenoUpscale = Boolean(input && input.mode === 'upscale-deno');
+    const useRecipe = Boolean(input && input.mode === 'recipe');
+    let useWorker = Boolean(input && input.backend === 'worker');
     const onEv = (ev) => {
       if (ev.etaSec && activeJob && activeJob.id === id) activeJob.remainingEta = ev.etaSec;
       const extra = input && input.replaceClipId ? { replaceClipId: input.replaceClipId } : {};
@@ -760,6 +827,81 @@ function registerAiHandlers() {
       }
     };
     if (!preparedDialogue) finish = beginGenerationRecord(id, input);
+    let workerJobSpec = null;
+    const routeFail = async (message, fallbackReason) => {
+      const result = { ok: false, error: message };
+      if (finish) await finish(result);
+      send({ type: 'error', message });
+      notifyDone({ ok: false, error: message, fallback_reason: fallbackReason || '' });
+      queueMicrotask(() => { pumpJobQueue(); broadcastQueueStatus(); });
+    };
+    if (!preparedDialogue && !useRecipe && !useEsrgan && !useSeedVR2 && !useRefmodUpscale && !useModal && !useLocal && !(activeJob && activeJob.backend === 'local')) {
+      try {
+        const cfg = workerSettings();
+        if (useWorker) {
+          let snapshot = null;
+          let workerCfg = null;
+          let evalResult = null;
+          try {
+            workerCfg = cfg.workers.find((w) => w.id === input.workerId) || cfg.workers.find((w) => w.enabled) || cfg.workers[0];
+            snapshot = workerCfg ? await workerClient.getWorkerSnapshot(workerCfg) : null;
+            evalResult = workerCfg
+              ? workerRouter.evaluateWorkerRoute(input, snapshot ? { ...snapshot, ...workerCfg, gpu_label: workerCfg.gpu_label || snapshot.gpu_label } : null)
+              : { ok: false, errors: [{ code: 'no_worker', message: 'No GPU worker is configured. Open GPU Management to add one.' }], notes: [] };
+          } catch (error) {
+            evalResult = { ok: false, errors: [{ code: 'worker_route_error', message: error.message || String(error) }], notes: [] };
+          }
+          if (!evalResult.ok) {
+            const reason = evalResult.errors.map((e) => e.message).join(' | ');
+            if (input.workerFallback) {
+              onEv({ type: 'stdout', text: `Laptop worker cannot run this job: ${reason} — using Tranklena · Draft because explicit Fallback is enabled.` });
+              onEv({ type: 'progress', label: 'Worker ineligible — explicit fallback to Tranklena · Draft' });
+              input = { ...input, backend: 'remote', fallbackFromWorker: true, fallbackReason: reason };
+              useWorker = false;
+            } else {
+              await routeFail(`Laptop worker cannot run this job: ${reason} Use Tranklena · Draft or enable "Fallback to Tranklena".`, reason);
+              return;
+            }
+          } else {
+            for (const note of evalResult.notes || []) onEv({ type: 'stdout', text: `worker route: ${note}` });
+            workerJobSpec = {
+              worker: { ...snapshot, ...workerCfg, gpu_label: workerCfg.gpu_label || snapshot.gpu_label },
+              requirements: evalResult.requirements,
+            };
+            useWorker = true;
+          }
+        } else if ((input.backend === 'remote' || input.backend === 'tranklena' || !input.backend) && cfg.routing && cfg.routing.prefer_worker_for_preview && cfg.routing.auto_route_preview) {
+          const candidates = cfg.workers.filter((w) => w.enabled);
+          let logged = false;
+          for (const w of candidates) {
+            let snap = null;
+            try { snap = await workerClient.getWorkerSnapshot(w); } catch { snap = null; }
+            const decision = workerRouter.shouldAutoRoute(input, snap ? { ...snap, ...w, gpu_label: w.gpu_label || snap.gpu_label } : null, cfg.routing);
+            if (decision.route) {
+              workerJobSpec = {
+                worker: { ...snap, ...w, gpu_label: w.gpu_label || (snap && snap.gpu_label) },
+                requirements: decision.requirements,
+              };
+              input = { ...input, backend: 'worker', workerId: w.id, autoRouted: true };
+              useWorker = true;
+              onEv({ type: 'stdout', text: `Auto-routed low-res preview to ${w.name} (${w.gpu_label || 'worker'}): ${decision.reason}` });
+              onEv({ type: 'progress', label: `Auto-routed preview to ${w.name}`, totalSteps: decision.requirements.steps });
+              break;
+            }
+            if (!logged && w === candidates[0] && decision.reason) {
+              logged = true;
+              onEv({ type: 'stdout', text: `Preview stays on Tranklena: ${decision.reason}` });
+            }
+          }
+        }
+      } catch (error) {
+        if (useWorker) {
+          await routeFail(`Laptop worker routing failed: ${error.message || error}`);
+          return;
+        }
+      }
+    }
+    const useFl2v = !useLocal && !useModal && !useWorker && !useEsrgan && !useSeedVR2 && !useRefmodUpscale && input && input.mode === 'refmod' && input.refmodMode !== 'continue' && (input.firstFrame || input.lastFrame);
     if (preparedDialogue) {
       const ttsPython = path.join(path.dirname(mannimmateDir), 'qwen3-tts', '.venv', 'bin', 'python');
       const python = process.env.ZAUDE_ASR_PYTHON || (fs.existsSync(ttsPython) ? ttsPython : settings.python);
@@ -769,7 +911,7 @@ function registerAiHandlers() {
         checkTranscriber: (options) => dialogueTranscriber.checkTranscriber({ python, ...options }),
         transcribe: (options) => dialogueTranscriber.transcribeDialogue({ python, language: null, ...options }),
         probeVideo: project.probeFile,
-        render: (request, attempt) => logJob(`${id}-${attempt}`, request, () => mannimmate.runJob({
+        render: (request, attempt) => logJob(`${id}-${attempt}`, request, () => runMannimmateJob({
           mannimmateDir,
           python: settings.python,
           request,
@@ -785,22 +927,47 @@ function registerAiHandlers() {
         }),
       });
     } else if (useEsrgan) {
-      job = upscaleLib.runEsrganUpscale({
+      const direct = () => upscaleLib.runEsrganUpscale({
+          videoPath: input.video,
+          outDir: settings.outDir,
+          previewDir: previewRoot(),
+          jobId: id,
+          onEvent: onEv,
+        });
+      job = remoteNodeEnabled()
+        ? runRemoteNodeTask({ handler: 'upscale-esrgan', request: { videoPath: input.video, modelName: input.modelName || '' }, outDir: settings.outDir, previewDir: previewRoot(), jobId: id, onEvent: onEv }, direct)
+        : direct();
+    } else if (useRecipe) {
+      const direct = () => shotRecipes.run({ recipeFile: input.recipe, changes: input.changes, outDir: input.outDir, name: input.name, onEvent: onEv });
+      job = directGpu.route({ runnerUrls: [], comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(), viaRunner: direct, direct, onEvent: onEv });
+    } else if (useDenoUpscale) {
+      const direct = () => denoUpscaleLib.runDenoStage2Upscale({
         videoPath: input.video,
+        latentFile: input.latentFile || null,
+        multiplier: Number(input.multiplier) || 1.2,
+        stage2Steps: Number(input.stage2Steps) || denoUpscaleLib.DEFAULT_STAGE2_STEPS,
+        totalSteps: Number(input.totalSteps) || denoUpscaleLib.DEFAULT_STAGE1_STEPS,
+        keepOriginalAudio: input.keepOriginalAudio !== false,
+        prompt: input.prompt || '',
         outDir: settings.outDir,
         previewDir: previewRoot(),
         jobId: id,
         onEvent: onEv,
       });
+      // always straight to ComfyUI, but with a place on the shared card
+      job = directGpu.route({ runnerUrls: [], comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(), viaRunner: direct, direct, onEvent: onEv });
     } else if (useSeedVR2) {
-      job = upscaleLib.runSeedVR2Upscale({
-        videoPath: input.video,
-        resolution: Number(input.quality) || 1080,
-        outDir: settings.outDir,
-        previewDir: previewRoot(),
-        jobId: id,
-        onEvent: onEv,
-      });
+      const direct = () => upscaleLib.runSeedVR2Upscale({
+          videoPath: input.video,
+          resolution: Number(input.quality) || 1080,
+          outDir: settings.outDir,
+          previewDir: previewRoot(),
+          jobId: id,
+          onEvent: onEv,
+        });
+      job = remoteNodeEnabled()
+        ? runRemoteNodeTask({ handler: 'upscale-seedvr2', request: { videoPath: input.video, resolution: Number(input.quality) || 1080 }, outDir: settings.outDir, previewDir: previewRoot(), jobId: id, onEvent: onEv }, direct)
+        : direct();
     } else if (useRefmodUpscale) {
       const meta = upscaleLib.readClipMeta(input.video);
       const startSec = Math.max(0, Number(input.start) || 0);
@@ -823,7 +990,7 @@ function registerAiHandlers() {
         objectPrompt: upscaleLib.buildRefinePrompt(meta),
         backgroundMode: 'keep',
       };
-      job = mannimmate.runJob({
+      job = runMannimmateJob({
         mannimmateDir,
         python: settings.python,
         request: refineReq,
@@ -852,6 +1019,16 @@ function registerAiHandlers() {
         jobId: id,
         onEvent: onEv,
       });
+    } else if (useWorker && workerJobSpec) {
+      job = workerRunner.runWorkerJob({
+        worker: workerJobSpec.worker,
+        requirements: workerJobSpec.requirements,
+        input,
+        previewDir: previewRoot(),
+        outDir: settings.outDir,
+        jobId: id,
+        onEvent: onEv,
+      });
     } else if (useLocal) {
       job = localRunner.runLocalVideo({
         modelId: input.localModelId || '',
@@ -871,13 +1048,16 @@ function registerAiHandlers() {
         onEvent: onEv,
       });
     } else if (useFl2v) {
-      job = frameToFrame.runFrameToFrame({
-        request: input,
-        previewDir: previewRoot(),
-        jobId: id,
-        outDir: settings.outDir,
-        onEvent: onEv,
-      });
+      const direct = () => frameToFrame.runFrameToFrame({
+          request: input,
+          previewDir: previewRoot(),
+          jobId: id,
+          outDir: settings.outDir,
+          onEvent: onEv,
+        });
+      job = remoteNodeEnabled()
+        ? runRemoteNodeTask({ handler: 'frame-to-frame', request: input, outDir: settings.outDir, previewDir: previewRoot(), jobId: id, onEvent: onEv }, direct)
+        : direct();
     } else {
       let effectiveInput = input;
       const isStylize = input && (input.mode === 'auto' || input.mode === 'stylize');
@@ -931,14 +1111,17 @@ function registerAiHandlers() {
         )
       );
       if (useCombatMultiLora) {
-        job = combatRunner.runCombatJob({
-          request: effectiveInput,
-          outDir: settings.outDir,
-          jobId: id,
-          onEvent: onEv,
-        });
+        const direct = () => combatRunner.runCombatJob({
+            request: effectiveInput,
+            outDir: settings.outDir,
+            jobId: id,
+            onEvent: onEv,
+          });
+        job = remoteNodeEnabled()
+          ? runRemoteNodeTask({ handler: 'combat', request: effectiveInput, outDir: settings.outDir, previewDir: previewRoot(), jobId: id, onEvent: onEv }, direct)
+          : direct();
       } else {
-        job = mannimmate.runJob({
+        job = runMannimmateJob({
           mannimmateDir,
           python: settings.python,
           request: effectiveInput,
@@ -976,6 +1159,8 @@ function registerAiHandlers() {
           latentsLib.saveLatentName(latentNamesFile(), result.latent, latentLabel);
         }
         if (result.path) pickedMediaDirs.add(path.dirname(result.path));
+        const better = Boolean(input && input.replaceClipId && result.path && !result.dryRun && /^upscale-/.test(String(input.mode || '')));
+        if (better) upscaleLib.keepSoundAndColour({ oldPath: input.video, newPath: result.path, fromLatent: input.mode === 'upscale-deno' });
         if (result.latent || result.path) {
           lastCompletedShot = {
             id,
@@ -989,11 +1174,15 @@ function registerAiHandlers() {
           path: result.path,
           url: result.path ? mediaUrlFor(result.path) : null,
           replaceClipId: (input && input.replaceClipId) || null,
+          srcOffset: better && input.mode === 'upscale-refmod' ? Math.max(0, Number(input.start) || 0) : 0, // the new file begins here in the old one
+          recipe: result.recipe || null,
+          fileDur: better || input.mode === 'recipe' ? (await project.probeFile(result.path))?.duration || 0 : 0,
           latent: result.latent || null,
           latentLabel,
           dryRun: Boolean(result.dryRun),
-          duration: result.dialogue ? clip?.videoDuration : clip?.duration,
-          hasAudio: clip?.hasAudio,
+          duration: result.workerMeta?.video?.duration_seconds || (result.dialogue ? clip?.videoDuration : clip?.duration),
+          hasAudio: result.workerMeta ? true : clip?.hasAudio,
+          worker: result.workerMeta || null,
           dialogue: result.dialogue,
           code: result.code,
         });
@@ -1160,7 +1349,7 @@ function registerAiHandlers() {
     const renderShotFn = async (stageReq) => {
       const t0 = Date.now();
       const promptDir = path.join(outDir, 'prompts');
-      const { promise } = mannimmate.runJob({
+      const { promise } = runMannimmateJob({
         mannimmateDir: manniDir,
         request: stageReq,
         promptDir,
@@ -1305,14 +1494,17 @@ function registerAiHandlers() {
   ipcMain.handle('ai:refmods:build', async (event, input = {}) => {
     const comfyLive = require('./comfy-live.cjs');
     const baseUrl = String((input && input.baseUrl) || '').trim() || comfyLive.comfyBaseUrl();
-    const res = await refmodsLib.buildRefModOnComfy({
+    const refmodsOpts = {
       ...input,
       refmodsRoot: refmodsRoot(),
       baseUrl,
       onEvent: (ev) => {
         if (!event.sender.isDestroyed()) event.sender.send('ai:refmodProgress', { ...ev, mode: 'build-refmod' });
       },
-    });
+    };
+    const res = remoteNodeEnabled()
+      ? await runRemoteNodeTask({ handler: 'refmods-build', request: input, outDir: refmodsRoot(), previewDir: previewRoot(), onEvent: refmodsOpts.onEvent }).promise
+      : await refmodsLib.buildRefModOnComfy(refmodsOpts);
     if (res && res.ok && res.entry) {
       res.entry = {
         ...res.entry,
@@ -1321,6 +1513,69 @@ function registerAiHandlers() {
       };
     }
     return res;
+  });
+
+  // ---------- Batch RefMod Folder Workflow (Codex CLI / Antigravity) ----------
+  const refmodBatchAgent = require('./refmod-batch-agent.cjs');
+
+  ipcMain.handle('ai:refmods:batchPickFolder', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Pick Character Batch Folder (contains character subfolders with sheet + description)',
+      properties: ['openDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths.length) {
+      return { ok: false, canceled: true };
+    }
+    const rootDir = picked.filePaths[0];
+    pickedMediaDirs.add(rootDir);
+    return refmodBatchAgent.scanBatchFolder(rootDir);
+  });
+
+  ipcMain.handle('ai:refmods:batchScan', (_e, { rootDir } = {}) => {
+    return refmodBatchAgent.scanBatchFolder(rootDir);
+  });
+
+  ipcMain.handle('ai:refmods:batchPrepare', (_e, { rootDir, imagesPerCharacter = 20, agent = 'codex' } = {}) => {
+    return refmodBatchAgent.prepareBatchPrompts({
+      rootDir,
+      appRoot: ROOT,
+      imagesPerCharacter: Number(imagesPerCharacter) || 20,
+      agent: agent === 'antigravity' ? 'antigravity' : 'codex',
+    });
+  });
+
+  ipcMain.handle('ai:refmods:batchLaunchAgent', async (event, { rootDir, agent = 'codex', handoffPrompt = '' } = {}) => {
+    const res = await refmodBatchAgent.launchImageAgent({
+      rootDir,
+      agent: agent === 'antigravity' ? 'antigravity' : 'codex',
+      handoffPrompt,
+      onEvent: (ev) => {
+        if (!event.sender.isDestroyed()) event.sender.send('ai:refmodBatchProgress', ev);
+      },
+    });
+    if (res && res.ok && res.promptText && agent === 'antigravity') {
+      try {
+        const { clipboard } = require('electron');
+        clipboard.writeText(res.promptText);
+      } catch { /* ignore */ }
+    }
+    return res;
+  });
+
+  ipcMain.handle('ai:refmods:batchBuildRefmods', async (event, { rootDir, voiceByCharacter = {}, folder = 'General', baseUrl = '' } = {}) => {
+    const comfyLive = require('./comfy-live.cjs');
+    const url = String(baseUrl || '').trim() || comfyLive.comfyBaseUrl();
+    return refmodBatchAgent.buildRefModsFromBatch({
+      rootDir,
+      refmodsRoot: refmodsRoot(),
+      baseUrl: url,
+      voiceByCharacter,
+      folder,
+      onEvent: (ev) => {
+        if (!event.sender.isDestroyed()) event.sender.send('ai:refmodBatchProgress', ev);
+      },
+    });
   });
 
   ipcMain.handle('ai:clipLatent', (_e, filePath) => {
@@ -1555,7 +1810,7 @@ function registerAiHandlers() {
   ipcMain.handle('ai:buildLocationRefMod', async (event, input = {}) => {
     const comfyLive = require('./comfy-live.cjs');
     const baseUrl = String((input && input.baseUrl) || '').trim() || comfyLive.comfyBaseUrl();
-    return refmodsLib.buildLocationRefModOnComfy({
+    const locOpts = {
       name: String((input && input.name) || 'set_location'),
       imagePaths: Array.isArray(input && input.imagePaths) ? input.imagePaths : [],
       baseUrl,
@@ -1563,7 +1818,10 @@ function registerAiHandlers() {
       onEvent: (ev) => {
         if (!event.sender.isDestroyed()) event.sender.send('ai:job', { ...ev, mode: 'location-refmod' });
       },
-    });
+    };
+    return remoteNodeEnabled()
+      ? await runRemoteNodeTask({ handler: 'refmods-location', request: locOpts, outDir: path.join(app.getPath('userData'), 'refmod-sets'), previewDir: previewRoot(), onEvent: locOpts.onEvent }).promise
+      : refmodsLib.buildLocationRefModOnComfy(locOpts);
   });
 
   // ---------- Pillar 3: Reusable Lip-Sync (LatentSync / MuseTalk on Tranklena) ----------
@@ -1623,7 +1881,7 @@ function registerAiHandlers() {
       effectiveAudio = trimmedAudio;
     }
 
-    const job = lipsync.runLipSyncJob({
+    const lipsyncOpts = {
       videoPath: effectiveVideo,
       audioPath: effectiveAudio,
       loopMode: input.loopMode || 'ping-pong',
@@ -1636,7 +1894,10 @@ function registerAiHandlers() {
       onEvent: (ev) => {
         if (!event.sender.isDestroyed()) event.sender.send('ai:job', { ...ev, mode: 'lipsync' });
       },
-    });
+    };
+    const job = remoteNodeEnabled()
+      ? runRemoteNodeTask({ handler: 'lipsync', request: lipsyncOpts, outDir, previewDir, jobId: jobTag, onEvent: lipsyncOpts.onEvent })
+      : lipsync.runLipSyncJob(lipsyncOpts);
     const res = await job.promise;
     if (!res || !res.ok) return res;
     pickedMediaDirs.add(path.dirname(res.output));
@@ -1690,7 +1951,7 @@ function registerAiHandlers() {
       refmods: refmodFile ? [{ file: refmodFile, name: refmodName, identityStrength: 0.7, voiceStrength: 1.0 }] : [],
     };
     const jobId = `voice-${Date.now().toString(36)}`;
-    const job = mannimmate.runJob({
+    const job = runMannimmateJob({
       mannimmateDir,
       python: settings.python,
       request: req,
@@ -1753,7 +2014,7 @@ function registerAiHandlers() {
     ].join('\n');
 
     const jobId = `vc-${Date.now().toString(36)}`;
-    const job = mannimmate.runJob({
+    const job = runMannimmateJob({
       mannimmateDir,
       python: settings.python,
       request: {
@@ -1805,6 +2066,49 @@ function registerAiHandlers() {
     return { ok: true, path: saved.path, url: mediaUrlFor(saved.path), name: saved.name, dur };
   });
 
+  // ---------- voice lines: recordings and their character voices live in <project>/voices ----------
+  const dubDir = (folder) => path.join(folder && projectFolders().includes(folder) ? folder : (loadSettings().outDir || defaultOutDir()), folder ? 'voices' : 'voice_audio');
+  ipcMain.handle('dub:saveTake', async (_e, { bytes, name = 'line', folder = '' } = {}) => {
+    const saved = audioRecording.saveMicRecordingToWav({ bytes, name, outDir: dubDir(folder) });
+    if (!saved.ok) return saved;
+    const level = levelVoice(saved.path);
+    if (level.silent) return { ok: false, error: 'The recording is silent. Is the right microphone chosen?' };
+    pickedMediaDirs.add(path.dirname(saved.path));
+    return { ok: true, path: saved.path, dur: await lipsync.probeDuration(saved.path) };
+  });
+  ipcMain.handle('dub:warm', () => { voiceConverter.warm(); });
+  // Which characters have a voice sample that can really be read?
+  ipcMain.handle('dub:voices', (_e, cast) => (Array.isArray(cast) ? cast : []).filter((c) => c && c.voice && fs.existsSync(c.voice)).map((c) => c.id));
+  // A voice for a character: any sound or video file; 3 to 30 seconds of clean speech are copied into the project.
+  ipcMain.handle('dub:importVoice', async (event, { id = 'voice', folder = '' } = {}) => {
+    const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Voice of the character (about 15 seconds of clean speech)', properties: ['openFile'], filters: [{ name: 'Sound or video', extensions: ['wav', 'mp3', 'm4a', 'flac', 'ogg', 'opus', 'aac', 'webm', 'mp4', 'mov', 'mkv'] }, { name: 'All files', extensions: ['*'] }] });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, cancelled: true };
+    return importVoice(picked.filePaths[0], path.join(dubDir(folder), 'cast'), id);
+  });
+  // The characters of another project: their voices and pictures are copied, so both projects stay independent.
+  ipcMain.handle('dub:importCharacters', async (event, { folder = '' } = {}) => {
+    const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Project folder to take the characters from', properties: ['openDirectory'] });
+    if (picked.canceled || !picked.filePaths.length) return { ok: false, cancelled: true };
+    return copyCharacters(picked.filePaths[0], path.join(dubDir(folder), 'cast'));
+  });
+  ipcMain.handle('dub:listen', () => { voiceConverter.listen(); });
+  ipcMain.handle('dub:transcribe', async (_e, { bytes } = {}) => {
+    const saved = audioRecording.saveMicRecordingToWav({ bytes, name: 'question', outDir: path.join(app.getPath('temp'), 'zaude-questions') });
+    if (!saved.ok) return saved;
+    try { return await voiceConverter.transcribe(saved.path); } finally { try { fs.unlinkSync(saved.path); } catch { /* gone */ } }
+  });
+  ipcMain.handle('dub:convert', async (_e, { source, voice, voiceName = 'voice', melody = true, test = false } = {}) => {
+    for (const f of [source, voice]) if (!media.isAllowedMedia(f, mediaRoots()) || !fs.existsSync(f)) return { ok: false, error: `File not found: ${path.basename(String(f || ''))}` };
+    const clean = String(voiceName).replace(/[^a-z0-9_-]+/gi, '_').slice(0, 24) || 'voice';
+    const voiceWav = path.join(os.tmpdir(), `zaude_voice_${process.pid}_${clean}.wav`);
+    const cut = require('node:child_process').spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', voice, '-vn', '-t', '14', '-ac', '1', '-ar', '44100', voiceWav], { timeout: 20000, windowsHide: true });
+    if (cut.status !== 0) return { ok: false, error: 'The voice sample could not be read.' };
+    const res = await voiceConverter.convert({ source, voice: voiceWav, target: voiceTarget(source, voice, clean, test), melody });
+    try { fs.unlinkSync(voiceWav); } catch { /* ignore */ }
+    if (res.ok) levelVoice(res.path);
+    return res;
+  });
+
   // Motion Recast Pre-Process Pass: extract keyframes + detect Character A/B & action summary
   ipcMain.handle('ai:recast:analyze', async (_e, input = {}) => {
     const outDir = path.join(app.getPath('userData'), 'ai-recast');
@@ -1828,6 +2132,21 @@ function registerAiHandlers() {
   ipcMain.handle('prompt:db:save', (_e, input) => promptAdvancer.saveExample(promptDbFile(), input || {}));
   ipcMain.handle('prompt:db:rate', (_e, input) => promptAdvancer.rateExample(promptDbFile(), input || {}));
   ipcMain.handle('prompt:db:remove', (_e, id) => promptAdvancer.removeExample(promptDbFile(), id));
+
+  // ---------- Shot Composer: cohesive framing/depth/blocking/lighting prompts ----------
+  ipcMain.handle('composition:list', () => ({
+    ok: true,
+    compositions: shotComposer.listCompositions(),
+    styles: Object.values(shotComposer.STYLE_ANCHORS).map((a) => ({ id: a.id, label: a.label, tags: a.tags })),
+  }));
+  ipcMain.handle('composition:compose', (_e, input) => shotComposer.composeShot(input || {}));
+  ipcMain.handle('composition:plan', (_e, input) => shotComposer.planSequence(input || {}));
+  ipcMain.handle('composition:validate', (_e, input = {}) => shotComposer.validateCompositionPrompt(input.prompt || '', input));
+  ipcMain.handle('composition:remember', (_e, input = {}) => shotComposer.rememberTestedPrompt({
+    ...input,
+    dbFilePath: promptDbFile(),
+    rulesFile: path.join(ROOT, 'memory', 'rules.json'),
+  }));
 
   // ---------- Modal.com Serverless Cloud GPU Final-Pass Backend ----------
   let activeModalDeploy = null;
@@ -2034,6 +2353,135 @@ function registerAiHandlers() {
 
   ipcMain.handle('ai:tranklena:check', () => require('./tranklena-check.cjs').checkConnection());
 
+  // ---------- Remote GPU workers (MiniMax H3 laptop worker + GPU Management) ----------
+  async function workerSnapshotById(workerId = '', { requireEnabled = false } = {}) {
+    const cfg = workerSettings();
+    let worker = workerId
+      ? cfg.workers.find((w) => w.id === workerId)
+      : (cfg.workers.find((w) => w.enabled) || cfg.workers[0]);
+    if (requireEnabled && worker && !worker.enabled) worker = null;
+    if (!worker) return { cfg, worker: null, snapshot: null };
+    const snapshot = await workerClient.getWorkerSnapshot(worker);
+    return { cfg, worker, snapshot };
+  }
+
+  ipcMain.handle('worker:list', async () => {
+    const cfg = workerSettings();
+    const [local, snapshots, tranklena] = await Promise.all([
+      localProbe.localDevice({ activeJob }),
+      Promise.all(cfg.workers.map((w) => workerClient.getWorkerSnapshot(w))),
+      localProbe.probeTranklena(),
+    ]);
+    return {
+      ok: true,
+      routing: cfg.routing,
+      local,
+      workers: snapshots.map((s) => ({ ...s, config: sanitizeWorker(cfg.workers.find((w) => w.id === s.id) || s) })),
+      tranklena,
+      config_file: workersFile(),
+      active_job: activeJob ? { id: activeJob.id, backend: activeJob.backend || 'remote', est_sec: activeJob.estSec || null, remaining_eta: activeJob.remainingEta ?? null } : null,
+    };
+  });
+
+  ipcMain.handle('worker:config:get', () => {
+    const cfg = workerSettings();
+    return { ok: true, routing: cfg.routing, workers: cfg.workers.map(sanitizeWorker), config_file: workersFile() };
+  });
+
+  ipcMain.handle('worker:config:update', async (_e, { id, patch } = {}) => {
+    const cfg = workerSettings();
+    const existing = cfg.workers.find((w) => w.id === id);
+    if (!existing) return { ok: false, error: `Unknown worker: ${id}` };
+    const nextPatch = patch && typeof patch === 'object' ? patch : {};
+    if (nextPatch.url !== undefined && !workerClient.isValidWorkerUrl(String(nextPatch.url).trim())) {
+      return { ok: false, error: 'Worker URL must be http:// or https://.' };
+    }
+    const merged = workerClient.normalizeWorker({
+      ...existing,
+      ...nextPatch,
+      id: existing.id,
+      priority: nextPatch.priority !== undefined ? nextPatch.priority : existing.priority,
+      enabled: nextPatch.enabled !== undefined ? Boolean(nextPatch.enabled) : existing.enabled,
+    });
+    const saved = workerClient.updateWorkersConfig(workersFile(), (current) => ({
+      ...current,
+      workers: current.workers.map((w) => (w.id === id ? merged : w)),
+    }));
+    let control = null;
+    try {
+      if (nextPatch.enabled !== undefined) {
+        control = await workerClient.controlWorker(merged, merged.enabled ? 'enable' : 'disable');
+      } else if (nextPatch.priority !== undefined) {
+        control = await workerClient.controlWorker(merged, 'set_priority', { priority: merged.priority });
+      }
+    } catch (error) {
+      control = { ok: false, warning: `Worker config saved, but live control failed: ${error.message || error}` };
+    }
+    workerClient.clearCapabilitiesCache();
+    return { ok: true, routing: saved.routing, workers: saved.workers.map(sanitizeWorker), control };
+  });
+
+  ipcMain.handle('worker:config:add', async (_e, input = {}) => {
+    const cfg = workerSettings();
+    const name = String(input.name || '').trim();
+    const url = String(input.url || '').trim().replace(/\/+$/, '');
+    if (!name) return { ok: false, error: 'Worker name is required.' };
+    if (!workerClient.isValidWorkerUrl(url)) return { ok: false, error: 'Worker URL must start with http:// or https://.' };
+    if (!String(input.token || '').trim() && !String(input.token_file || '').trim()) {
+      return { ok: false, error: 'Provide a worker token or a token_file path.' };
+    }
+    const baseId = String(input.id || name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || `worker-${Date.now().toString(36)}`;
+    let workerId = baseId;
+    let n = 2;
+    while (cfg.workers.some((w) => w.id === workerId)) workerId = `${baseId}-${n++}`;
+    const worker = workerClient.normalizeWorker({
+      id: workerId, name, url, gpu_label: input.gpu_label || '',
+      token_file: input.token_file || '', token: input.token || '',
+      enabled: input.enabled !== false, priority: input.priority ?? 50,
+      kind: 'h3-worker', notes: input.notes || '',
+    });
+    const saved = workerClient.updateWorkersConfig(workersFile(), (current) => ({ ...current, workers: [...current.workers, worker] }));
+    const added = saved.workers.find((w) => w.id === workerId);
+    return { ok: true, worker: added ? sanitizeWorker(added) : null, workers: saved.workers.map(sanitizeWorker) };
+  });
+
+  ipcMain.handle('worker:config:remove', (_e, { id } = {}) => {
+    const saved = workerClient.updateWorkersConfig(workersFile(), (current) => ({ ...current, workers: current.workers.filter((w) => w.id !== id) }));
+    workerClient.clearCapabilitiesCache();
+    return { ok: true, workers: saved.workers.map(sanitizeWorker) };
+  });
+
+  ipcMain.handle('worker:routing:set', (_e, patch = {}) => {
+    const allowed = ['prefer_worker_for_preview', 'auto_route_preview', 'auto_max_resolution', 'auto_max_seconds'];
+    const saved = workerClient.updateWorkersConfig(workersFile(), (current) => {
+      const routing = { ...current.routing };
+      for (const key of allowed) {
+        if (patch[key] === undefined) continue;
+        if (key === 'auto_max_resolution') routing[key] = Math.max(320, Math.min(720, Math.round(Number(patch[key]) || 320)));
+        else if (key === 'auto_max_seconds') routing[key] = Math.max(1, Math.min(15, Number(patch[key]) || 4));
+        else routing[key] = Boolean(patch[key]);
+      }
+      return { ...current, routing };
+    });
+    return { ok: true, routing: saved.routing };
+  });
+
+  ipcMain.handle('worker:test', async (_e, { id } = {}) => {
+    const { worker } = await workerSnapshotById(id);
+    if (!worker) return { ok: false, error: 'Worker not configured.' };
+    return workerClient.testWorker(worker);
+  });
+
+  ipcMain.handle('worker:route', async (_e, input = {}) => {
+    const { worker, snapshot } = await workerSnapshotById(input && input.workerId);
+    if (!worker) {
+      return { ok: false, evaluation: { ok: false, errors: [{ code: 'no_worker', message: 'No GPU worker configured. Add one in GPU Management.' }], notes: [], fallback_available: true, fallback_backend: 'remote' } };
+    }
+    const snapshotForRoute = snapshot ? { ...snapshot, ...worker, gpu_label: worker.gpu_label || snapshot.gpu_label } : null;
+    const evaluation = workerRouter.evaluateWorkerRoute(input, snapshotForRoute);
+    return { ok: evaluation.ok, evaluation, worker: sanitizeWorker(worker) };
+  });
+
   ipcMain.handle('ai:mannimmate:doctor', async (_e, dirOverride) => {
     const settings = loadSettings();
     const mannimmateDir = String(dirOverride || '').trim() || settings.mannimmateDir;
@@ -2107,7 +2555,9 @@ function registerAiHandlers() {
       if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, shotNumber, ...payload });
     };
     const estimatedRequest = preparedDialogue?.timing ? { ...input, seconds: preparedDialogue.timing.seconds } : input;
-    const estSec = mannimmate.estimateJobSeconds(estimatedRequest);
+    const estSec = input && input.backend === 'worker'
+      ? workerRouter.estimateWorkerSeconds(estimatedRequest)
+      : mannimmate.estimateJobSeconds(estimatedRequest);
     const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
     jobQueue.push({ id, input, mannimmateDir, settings, send, estSec, preparedDialogue });
     if (shotNumber) send({ type: 'scriptQueued' });
@@ -2265,6 +2715,82 @@ function registerAiHandlers() {
   // Queue 1 or more selected timeline clips for Upscale & Face-Fix (RefMod 2nd Pass or Fast RealESRGAN 2×).
   ipcMain.handle('ai:upscaleCapabilities', () => upscaleLib.checkUpscaleCapabilities());
 
+  // DENO Two-Stage MiniMax H3 latent upscale + refinement IPC handlers.
+  ipcMain.handle('ai:denoCapabilities', () => denoUpscaleLib.checkDenoCapabilities());
+  ipcMain.handle('ai:denoInspectTake', (_e, filePath) => {
+    const take = denoUpscaleLib.resolveTakeLatent(filePath);
+    const settings = loadSettings();
+    const cache = settings.outDir ? denoUpscaleLib.loadDenoCache(settings.outDir) : { entries: {} };
+    const cachedEntry = take.stage1CacheKey ? cache.entries[take.stage1CacheKey] || null : null;
+    const previews = denoUpscaleLib.ALLOWED_MULTIPLIERS.map((m) => ({
+      multiplier: m,
+      ...denoUpscaleLib.computeUpscaledDimensions(take.width || 576, take.height || 320, m),
+      vram: denoUpscaleLib.estimateDenoVram({
+        width: take.width || 576,
+        height: take.height || 320,
+        seconds: take.duration || 5,
+        fps: take.fps || 24,
+        multiplier: m,
+      }),
+    }));
+    return { ok: true, take, cachedEntry, previews, allowedMultipliers: denoUpscaleLib.ALLOWED_MULTIPLIERS };
+  });
+  ipcMain.handle('ai:denoUpscaleTake', (event, payload = {}) => {
+    const settings = loadSettings();
+    const mannimmateDir = settings.mannimmateDir;
+    const videoPath = String(payload.path || payload.video || '').trim();
+    if (!videoPath || !fs.existsSync(videoPath)) {
+      return { ok: false, error: 'Source video take not found on disk.' };
+    }
+    const take = denoUpscaleLib.resolveTakeLatent(videoPath);
+    if (!take.hasLatent && payload.reuseLatent !== false) {
+      return { ok: false, error: take.reason || 'This take has no saved first-stage latent (.h3latent.safetensors).' };
+    }
+    const multiplier = Number(payload.multiplier) || 1.2;
+    const stage2Steps = Math.max(1, Math.min(7, Math.round(Number(payload.stage2Steps) || denoUpscaleLib.DEFAULT_STAGE2_STEPS)));
+    const keepOriginalAudio = payload.keepOriginalAudio !== false;
+    const id = crypto.randomUUID();
+    const send = (p) => {
+      if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...p });
+    };
+    const input = {
+      mode: 'upscale-deno',
+      video: videoPath,
+      latentFile: take.latentFile,
+      multiplier,
+      stage2Steps,
+      totalSteps: denoUpscaleLib.DEFAULT_STAGE1_STEPS,
+      keepOriginalAudio,
+      prompt: String(payload.prompt || take.prompt || ''),
+      // Without replaceClipId the original take stays on the timeline for comparison.
+      replaceClipId: payload.replaceClipId || undefined,
+    };
+    const estSec = multiplier >= 1.8 ? 140 : 85;
+    const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
+    jobQueue.push({ id, input, mannimmateDir, settings, send, estSec });
+    pumpJobQueue();
+    broadcastQueueStatus();
+    return { ok: true, id, queuePos, etaSec: estSec, multiplier, stage2Steps, keepOriginalAudio };
+  });
+
+  const isRecipe = (f) => typeof f === 'string' && /\.json$/i.test(f) && mediaRoots().some((p) => { const r = path.relative(path.resolve(p), path.resolve(f)); return r && !r.startsWith('..') && !path.isAbsolute(r); }) && fs.existsSync(f);
+  // Makes a shot again from its recipe, with other words, another seed or another length.
+  ipcMain.handle('ai:recipe:read', (_e, file) => {
+    try { if (!isRecipe(file)) throw new Error('This recipe does not belong to the open project.'); return { ok: true, prompt: shotRecipes.promptOf(file), seconds: shotRecipes.read(file).frames / 24 }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+  ipcMain.handle('ai:recipe:run', (event, { recipe, changes = {}, name = 'shot', replaceClipId } = {}) => {
+    try {
+      if (!isRecipe(recipe)) throw new Error('This recipe does not belong to the open project.');
+      shotRecipes.change(shotRecipes.read(recipe), changes); // wrong wishes are told at once, not after waiting
+    } catch (e) { return { ok: false, error: e.message }; }
+    const settings = loadSettings(); const id = crypto.randomUUID();
+    const send = (p) => { if (!event.sender.isDestroyed()) event.sender.send('ai:job', { id, ...p }); };
+    const queuePos = (activeJob ? 1 : 0) + jobQueue.length + 1;
+    jobQueue.push({ id, input: { mode: 'recipe', recipe, changes, name, replaceClipId, prompt: changes.prompt || '', outDir: path.join(path.dirname(path.dirname(recipe)), 'shots') }, mannimmateDir: settings.mannimmateDir, settings, send, estSec: 75 });
+    pumpJobQueue(); broadcastQueueStatus();
+    return { ok: true, id, queuePos };
+  });
+
   ipcMain.handle('ai:upscaleClips', (event, { clips = [], method = 'refmod-refine', quality = '640' } = {}) => {
     const settings = loadSettings();
     const mannimmateDir = settings.mannimmateDir;
@@ -2314,6 +2840,20 @@ function registerAiHandlers() {
     return folder;
   });
 
+  // A fresh project: an empty folder with its own characters, voices and settings.
+  ipcMain.handle('project:new', async (event) => {
+    const base = path.join(app.getPath('videos'), 'Zaude Projects');
+    fs.mkdirSync(base, { recursive: true });
+    const picked = await dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Name of the new project', defaultPath: path.join(base, 'New project'), buttonLabel: 'Create project', properties: ['createDirectory'] });
+    if (picked.canceled || !picked.filePath) return { ok: false, cancelled: true };
+    const folder = picked.filePath;
+    if (fs.existsSync(folder) && (!fs.statSync(folder).isDirectory() || fs.readdirSync(folder).length)) return { ok: false, error: 'There is already something with this name. Please choose another name.' };
+    fs.mkdirSync(path.join(folder, 'voices', 'cast'), { recursive: true });
+    const current = loadSettings();
+    if (!current.projectFolders.includes(folder)) saveSettings({ ...current, projectFolders: [...current.projectFolders, folder] });
+    return project.saveProject(folder, { version: 1, name: path.basename(folder), clips: [], cast: [], refmods: [] }, projectFolders()).ok ? { ok: true, folder } : { ok: false, error: 'The project could not be written.' };
+  });
+
   ipcMain.handle('project:scan', async (_e, folder) => {
     if (typeof folder !== 'string' || !folder) return { ok: false, error: 'No folder given.' };
     return project.scanFolder(folder);
@@ -2333,21 +2873,33 @@ function registerAiHandlers() {
   // restart) and probe each one. Returns { ok, media: [{ path, name, kind, duration, hasVideo, hasAudio, width, height }], skipped }.
   ipcMain.handle('project:importPaths', async (_e, paths) => {
     const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, 200);
-    const IMAGE_RE = /\.(png|jpe?g|webp)$/i;
     const out = [];
     const skipped = [];
     const dirs = new Set();
     for (const p of list) {
       let st = null;
       try { st = fs.statSync(p); } catch { st = null; }
-      const kind = project.kindOf(p) || (IMAGE_RE.test(p) ? 'image' : null);
+      // Dropped folder: scrape it and all of its subfolders for videos, audio and images.
+      if (st && st.isDirectory()) {
+        const scan = await project.scanFolder(p);
+        if (scan.ok && scan.media.length) {
+          out.push(...scan.media);
+          dirs.add(p);
+        } else {
+          skipped.push(path.basename(p));
+        }
+        continue;
+      }
+      const kind = project.kindOf(p);
       if (!st || !st.isFile() || !kind) { skipped.push(path.basename(p)); continue; }
-      const info = kind === 'image' ? null : await project.probeFile(p);
+      const info = await project.probeFile(p);
       dirs.add(path.dirname(p));
       out.push({
         path: p,
         name: path.basename(p),
         kind,
+        sizeBytes: st.size,
+        mtimeMs: st.mtimeMs,
         duration: kind === 'image' ? 5 : (info ? info.duration : null),
         hasVideo: kind === 'audio' ? false : (info ? info.hasVideo : true),
         hasAudio: kind === 'image' ? false : (info ? info.hasAudio : kind === 'audio'),
@@ -2376,6 +2928,29 @@ function registerAiHandlers() {
       return { ok: false, error: 'Not an allowed media file.' };
     }
     return waveform.extractWaveform(filePath);
+  });
+
+  // Choreo Edit: analyse the song and clips and return a cut plan. The editor places it on the timeline.
+  let choreoBusy = false;
+  ipcMain.handle('choreo:build', async (event, input) => {
+    if (choreoBusy) return { ok: false, error: 'A Choreo Edit is already being built.' };
+    const { musicPath, clipPaths, duration, start, lead, delayMs, useAi } = input || {};
+    const clipsIn = Array.isArray(clipPaths) ? clipPaths.filter((p) => typeof p === 'string') : [];
+    if (typeof musicPath !== 'string' || ![musicPath, ...clipsIn].every((p) => media.isAllowedMedia(p, mediaRoots()))) {
+      return { ok: false, error: 'Add the song and clips to the Bin first.' };
+    }
+    choreoBusy = true;
+    try {
+      return await choreo.build({ musicPath, clipPaths: clipsIn, duration, start, lead, delayMs, useAi }, {
+        python: musicPython(),
+        cacheDir: path.join(app.getPath('userData'), 'choreo-cache'),
+        onProgress: (p) => { if (!event.sender.isDestroyed()) event.sender.send('choreo:progress', p); },
+      });
+    } catch (e) {
+      return { ok: false, error: e.message };
+    } finally {
+      choreoBusy = false;
+    }
   });
 
   ipcMain.handle('project:detectBeats', async (_e, filePath, opts) => {
@@ -2603,9 +3178,17 @@ function registerAiHandlers() {
     const sender = event.sender;
     const jobId = `k2-${Date.now().toString(36)}`;
     const options = { ...(input || {}), outDir: (input && input.outDir) || krea2OutDir() };
-    const job = krea2.generate(options, {
-      onProgress: (p) => { if (!sender.isDestroyed()) sender.send('krea2:progress', { jobId, ...p }); },
-    });
+    const progress = (p) => { if (!sender.isDestroyed()) sender.send('krea2:progress', { jobId, ...p }); };
+    const job = remoteNodeEnabled()
+      ? runRemoteNodeTask({
+          handler: 'krea2-generate', options, outDir: options.outDir, previewDir: previewRoot(), jobId,
+          requirements: ['zaude_task', 'node', 'comfy'],
+          onEvent: (ev) => {
+            if (ev && ev.type === 'progress') progress({ message: ev.label || ev.message || 'Krea 2 working…', progress: ev.progress });
+            else if (ev && ev.type === 'stdout' && /Krea|krea|prompt|queued/i.test(ev.text || '')) progress({ message: ev.text });
+          },
+        })
+      : krea2.generate(options, { onProgress: progress });
     krea2Jobs.set(jobId, job);
     if (!sender.isDestroyed()) sender.send('krea2:progress', { jobId, message: 'Starting…' });
     try {
@@ -3003,6 +3586,14 @@ function registerAgentHandlers() {
     }
   });
 
+  // ---------- the Claude circle ----------
+  let circleWindow = null;
+  const circle = createCircle({ bridgeFile: bridgeFile(), mcpServer: mcpServerPath(), onEvent: (ev) => { if (circleWindow && !circleWindow.isDestroyed()) circleWindow.send('circle:event', ev); } });
+  app.on('will-quit', () => circle.stop());
+  ipcMain.handle('circle:say', (event, input) => { circleWindow = event.sender; return circle.say(input || {}); });
+  ipcMain.handle('circle:stop', () => { circle.stop(); });
+  ipcMain.handle('circle:forget', () => { circle.forget(); });
+
   ipcMain.handle('agent:cancel', () => {
     if (activeChat) { activeChat.cancel(); return { ok: true }; }
     return { ok: false };
@@ -3021,13 +3612,178 @@ function registerAgentHandlers() {
   });
 }
 
+// Multi-Shot (ZIDF): pick a .zidf, inspect it, render every shot + assemble via timing_engine/zidf.
+function registerMultishotHandlers() {
+  const comfyLive = require('./comfy-live.cjs');
+  ipcMain.handle('multishot:defaults', () => ({
+    comfyUrl: require('./comfy-live.cjs').comfyBaseUrl(),
+    videosDir: app.getPath('videos'),
+    outRoot: path.join(app.getPath('videos'), 'Zaude Multi-Shot'),
+    refmodsDir: refmodsRoot(),
+  }));
+  ipcMain.handle('multishot:pick', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Choose a ZIDF episode definition (.zidf)',
+      properties: ['openFile'],
+      filters: [
+        { name: 'ZIDF definition', extensions: ['zidf', 'zdif'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { ok: false, canceled: true };
+    return { ok: true, path: picked.filePaths[0], name: path.basename(picked.filePaths[0]) };
+  });
+  ipcMain.handle('multishot:pickOutDir', async (event, startDir) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Choose where Multi-Shot writes the render',
+      defaultPath: typeof startDir === 'string' && startDir ? startDir : app.getPath('videos'),
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { ok: false, canceled: true };
+    return { ok: true, path: picked.filePaths[0] };
+  });
+  ipcMain.handle('multishot:inspect', (_e, filePath) => multishot.inspect(filePath, { python: loadSettings().python }));
+  ipcMain.handle('multishot:check', (_e, input = {}) => multishot.check({ ...(input || {}), python: loadSettings().python }));
+  ipcMain.handle('multishot:start', (event, input = {}) => {
+    const opts = { ...(input || {}), python: loadSettings().python };
+    if (opts.outDir) { try { multishotMediaDirs.add(path.resolve(String(opts.outDir))); } catch { /* ignore */ } }
+    return multishot.start(opts, (ev) => {
+      if (!event.sender.isDestroyed()) event.sender.send('multishot:event', ev);
+    });
+  });
+  ipcMain.handle('multishot:cancel', () => multishot.cancel());
+  ipcMain.handle('multishot:status', () => multishot.status());
+  ipcMain.handle('multishot:storyboardList', async (_e, input = {}) => {
+    const file = String((input && input.file) || '').trim();
+    const outDir = String((input && input.outDir) || '').trim();
+    const res = await multishot.storyboardList(file, outDir, { python: loadSettings().python });
+    if (res && res.ok) {
+      try { if (outDir) multishotMediaDirs.add(path.resolve(outDir)); } catch { /* ignore */ }
+      try { if (res.storyboardDir) multishotMediaDirs.add(path.resolve(res.storyboardDir)); } catch { /* ignore */ }
+      if (Array.isArray(res.frames)) {
+        res.frames = res.frames.map((f) => ({
+          ...f,
+          frameUrl: f.framePath ? mediaUrlFor(f.framePath) : null,
+          clipUrl: f.clipPath ? mediaUrlFor(f.clipPath) : null,
+        }));
+      }
+      if (res.contactSheetPath) res.contactSheetUrl = mediaUrlFor(res.contactSheetPath);
+    }
+    return res;
+  });
+  ipcMain.handle('multishot:refmodLibrary', () => {
+    try {
+      const entries = refmodsLib.syncRefMods(refmodsRoot(), []).map((item) => ({
+        slug: item.slug, name: item.name || item.firstName || item.slug, firstName: item.firstName,
+        fileName: item.file, category: item.category, folder: item.folder,
+        headshotUrl: item.headshotPath ? mediaUrlFor(item.headshotPath) : null,
+      }));
+      return { ok: true, refmodsDir: refmodsRoot(), refmods: entries };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e), refmods: [] };
+    }
+  });
+  ipcMain.handle('multishot:resolveRefmod', async (_e, input = {}) => {
+    const name = String((input && (input.name || input.path)) || '').trim();
+    if (!name) return { ok: false, error: 'Choose a RefMod pack name or file.' };
+    return refmodPack.resolveRefmodPack(name, {
+      cacheDir: path.join(app.getPath('userData'), 'refmod-cache'),
+      allowRemote: input && input.allowRemote !== false,
+    });
+  });
+  ipcMain.handle('multishot:pickRefMod', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Choose a RefMod identity pack (.safetensors)',
+      properties: ['openFile'],
+      filters: [
+        { name: 'RefMod identity pack', extensions: ['safetensors'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { ok: false, canceled: true };
+    const p = picked.filePaths[0];
+    return { ok: true, path: p, name: path.basename(p), stem: refmodPack.packStem(p) };
+  });
+  ipcMain.handle('multishot:pickRefImage', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(win, {
+      title: 'Choose a character reference image',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { ok: false, canceled: true };
+    const p = picked.filePaths[0];
+    return { ok: true, path: p, name: path.basename(p) };
+  });
+  ipcMain.handle('multishot:pickRecastOut', async (event, input = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const src = String((input && input.file) || '').trim();
+    const dir = src ? path.dirname(src) : app.getPath('documents');
+    const stem = src ? path.basename(src).replace(/\.(zidf|zdif)$/i, '') : 'episode';
+    const picked = await dialog.showSaveDialog(win, {
+      title: 'Save recast ZIDF as a new file',
+      defaultPath: path.join(dir, `${stem}_recast.zidf`),
+      filters: [{ name: 'ZIDF definition', extensions: ['zidf'] }, { name: 'All Files', extensions: ['*'] }],
+    });
+    if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+    let out = picked.filePath;
+    if (!/\.(zidf|zdif)$/i.test(out)) out += '.zidf';
+    return { ok: true, path: out, name: path.basename(out) };
+  });
+  ipcMain.handle('multishot:recast', async (_e, input = {}) => {
+    const file = String((input && input.file) || '').trim();
+    const out = String((input && input.out) || '').trim();
+    const edits = Array.isArray(input && input.edits) ? input.edits.map((e) => ({ ...(e || {}) })) : [];
+    if (!file) return { ok: false, error: 'No .zidf file selected.' };
+    if (!out) return { ok: false, error: 'No output path selected for the recast file.' };
+    if (!edits.length) return { ok: false, error: 'No character changes to apply.' };
+    const cacheDir = path.join(app.getPath('userData'), 'refmod-cache');
+    for (const ed of edits) {
+      if ((ed.refmodName || ed.refmodLibrary) && !ed.refmod_file && !ed.refmod_pack && !ed.refmod) {
+        const name = ed.refmodName || ed.refmodLibrary;
+        const resolved = await refmodPack.resolveRefmodPack(name, { cacheDir });
+        if (!resolved.ok) return { ok: false, error: `${ed.character || 'character'}: ${resolved.error}` };
+        ed.refmod_file = resolved.path;
+        ed._resolved_refmod_source = resolved.source;
+      } else if (ed.refmod_file && !fs.existsSync(ed.refmod_file)) {
+        return { ok: false, error: `${ed.character || 'character'}: RefMod file not found: ${ed.refmod_file}` };
+      }
+      if (ed.ref_image && !fs.existsSync(ed.ref_image)) {
+        return { ok: false, error: `${ed.character || 'character'}: reference image not found: ${ed.ref_image}` };
+      }
+    }
+    const res = await multishot.recast({ file, out, edits }, { python: loadSettings().python });
+    return res;
+  });
+  ipcMain.handle('multishot:reveal', (_e, filePath) => {
+    if (typeof filePath !== 'string' || !fs.existsSync(filePath)) return { ok: false, error: 'File not found.' };
+    shell.showItemInFolder(filePath);
+    return { ok: true };
+  });
+  ipcMain.handle('multishot:open', async (_e, filePath) => {
+    if (typeof filePath !== 'string' || !fs.existsSync(filePath)) return { ok: false, error: 'File not found.' };
+    const err = await shell.openPath(filePath);
+    return err ? { ok: false, error: err } : { ok: true };
+  });
+}
+
 registerRemoteHandlers();
 registerAiHandlers();
+registerMultishotHandlers();
 registerUpdateHandlers();
 registerAgentHandlers();
 app.whenReady().then(async () => {
   startTouchpad();
   await createWindow();
+  setTimeout(() => {
+    try { tranklenaRunner.resumePending({ log: (m) => console.log('[remote-runner]', m) }); } catch { /* non-fatal */ }
+  }, 2500);
   setTimeout(() => checkForUpdate(), 15000).unref();
   setInterval(() => checkForUpdate(), UPDATE_EVERY_MS).unref();
 });
@@ -3036,3 +3792,5 @@ app.on('window-all-closed', () => {
   try { fs.unlinkSync(bridgeFile()); } catch { /* ignore */ }
   app.quit();
 });
+
+ipcMain.handle('episode:review', (_, args) => require('./episode-review.cjs').readReview(args));

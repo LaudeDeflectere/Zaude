@@ -1,0 +1,79 @@
+{
+  "asOf": "2026-12-15",
+  "scope": "MiniMax H3 Singularity v1.3 int8 with four-step Turbo LoRA, 576 × 320, 24 fps. Small samples. One six-turn chain per forest cast. Advisory only. No validated model correction or production default change.",
+  "batches": 33,
+  "clips": 103,
+  "recordedRequestSeconds": 2542.99,
+  "verifiedCorrections": [],
+  "instrumentation": "Use snapshot_native_v2 for new probes. The initial P01 probes had aliased inputs and FP16 overflow. Exclude these from donor selection and block ranking. Verify finite tensors, matching layouts, decoded RGB equality on instrumented controls and exact zero-strength behavior. See H3_Research/reports/P01_CAPTURE_WARNING.md.",
+  "evidenceRoot": "H3_Research/reports/",
+  "continuation": "P07 multi-angle reaction study available. Use zaude_plan_continuity for dialogue timing and consult P07 for separate camera setups. P06 replication and P05 release remain open.",
+  "topics": {
+    "P01": {
+      "title": "Lighting",
+      "finding": "Both OFF shots began lit. Removing switched did not solve it. Early temporal transfer failed and late transfer produced visible artifacts.",
+      "check": "Inspect fixture cores and the full clip. A static bright bulb was incorrectly accepted as always off by the automatic screen.",
+      "reports": [
+        "P01_overnight.md",
+        "P01_CAPTURE_WARNING.md",
+        "P01_methods.md"
+      ]
+    },
+    "P02": {
+      "title": "Object identity and topology",
+      "finding": "Both one-door requests passed. Transferring 12 left-window cells changed both windows in one case and restored neither donor grid.",
+      "check": "Compare unrelated regions and a same-size control. Local edits can propagate across the image.",
+      "reports": [
+        "P02_baseline.md",
+        "P02_probes.md",
+        "P02_window.md"
+      ]
+    },
+    "P03": {
+      "title": "Materials and unintended motion",
+      "finding": "Mug colors held. Water pulsed on one seed and a glass slid on the other. The transfer shifted the starting glass 7 px left and barely changed the endpoint.",
+      "check": "Track glass base and water outline separately. Compare against both a shared starting frame and each clip’s own start.",
+      "reports": [
+        "P03_baseline.md",
+        "P03_still.md",
+        "P03_probes.md",
+        "P03_glass.md"
+      ]
+    },
+    "P04": {
+      "title": "Occlusion and object permanence",
+      "finding": "Mugs returned at the same integer coordinates after 9–36 hidden frames. A chair still covered by the coat gave a false motion estimate.",
+      "check": "Check each object’s actual reveal time and match confidence. Register the background before scoring position.",
+      "reports": [
+        "P04_baseline.md",
+        "P04_pause.md"
+      ]
+    },
+    "P05": {
+      "title": "Physical contact and release",
+      "finding": "Wider views kept both mugs below the top edge but cropped faces. Neither explicit withdrawal request produced the required half-second hand gap.",
+      "check": "Score grasp, framing, apparent lip contact, placement and release separately. Verify red masks against mug-body templates because reflections merge with the mug.",
+      "reports": [
+        "P05_lift.md",
+        "P05_release.md"
+      ]
+    },
+    "P06": {
+      "title": "Conversation, speaking turns and movement",
+      "finding": "Two 30-second walks, one duo and one trio, kept screen order across all 720 frames each. Only the intended speaker met the mouth activity threshold in each five-second interval. Waist-up shots cannot establish foot contact or voice stability.",
+      "check": "Use one short line per speaker per turn. Continue from the preceding latent with 5 context frames. Inspect joins, listen to each turn and track listeners. Validate actual frame counts. See docs/H3_CONTINUITY.md.",
+      "reports": [
+        "P06_seated.md",
+        "P06_forest.md"
+      ]
+    },
+    "P07": {
+      "title": "Expressions and camera changes",
+      "finding": "A shared image reference supported front, fern, aerial and roadside shots in a 30-second dialogue edit. One ending introduced a background figure and was discarded.",
+      "check": "Stage the glance and reply in sequence. Check the entire frame for extra people. Carry speech across distant cutaways. Review voice consistency separately.",
+      "reports": [
+        "P07_viewpoints.md"
+      ]
+    }
+  }
+}

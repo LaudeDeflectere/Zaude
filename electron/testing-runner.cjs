@@ -152,6 +152,7 @@ async function runProgressiveTestBatch({
     const shotScores = [];
     const learnedRuleIds = [];
     let finalVideoPath = null;
+    let candidatePath = null;
     let finalVisualHash = null;
 
     onEvent({ type: 'shot_start', index: i, total: shots.length, shotNumber: shotNum, summary: baseShot.summary, seed: lockedSeed, injectedRules: relevantRules.length });
@@ -184,14 +185,18 @@ async function runProgressiveTestBatch({
           break;
         }
 
-        finalVideoPath = rendered.videoPath;
+        candidatePath = rendered.videoPath;
         onEvent({ type: 'stage_rendered', shotNumber: shotNum, stage: st.id, attempt, videoPath: rendered.videoPath, renderSec: rendered.renderSec });
 
         // Fast Pass-1 / full-length audio hard-cut gate ($0 LLM cost):
         // Catch truncated speech immediately before wasting later passes/upscales.
         if (hasDialogue && audioCheckFn && (st.id === 'audio_pass1' || st.id === 'final')) {
           const audioCheck = await audioCheckFn(rendered.videoPath);
-          if (audioCheck && audioCheck.hardCut) {
+          if (!audioCheck || audioCheck.ok === false || audioCheck.hasAudio === false) {
+            stageHistory.push({stage:st.id, attempt, ok:false, error:'Dialogue audio unavailable'});
+            break;
+          }
+          if (audioCheck.hardCut) {
             const extraSec = Number(audioCheck.recommendedExtraSec || 0.5);
             stageHistory.push({ stage: st.id, attempt, ok: true, renderSec: rendered.renderSec || null, overall: 5.0, verdict: 'tweak_retry', agentId: 'audio-gate', audioCheck });
             onEvent({ type: 'audio_hard_cut', shotNumber: shotNum, stage: st.id, attempt, ...audioCheck });
@@ -207,6 +212,7 @@ async function runProgressiveTestBatch({
               }
               continue;
             }
+            break;
           } else if (st.id === 'audio_pass1') {
             stageHistory.push({ stage: st.id, attempt, ok: true, renderSec: rendered.renderSec || null, overall: 10.0, verdict: 'pass', agentId: 'audio-gate', audioCheck });
             passed = true;
@@ -224,7 +230,10 @@ async function runProgressiveTestBatch({
         });
 
         const overall = critique && critique.scores ? critique.scores.overall : 0;
-        const verdict = (critique && critique.verdict) || (overall >= passThreshold ? 'pass' : 'tweak_retry');
+        const accepted = critique && critique.ok !== false && critique.verdict === 'pass'
+          && Number.isFinite(overall) && overall >= passThreshold && overall <= 10
+          && !critique.criticalFailure && critique.severity !== 'critical';
+        const verdict = accepted ? 'pass' : (critique?.verdict === 'tweak_retry' ? 'tweak_retry' : 'fail');
         if (critique && critique.visualHash) finalVisualHash = critique.visualHash;
 
         shotMemory.recordAgentScore(appRoot, { agentId, overall, verdict });
@@ -258,7 +267,7 @@ async function runProgressiveTestBatch({
           }
         }
 
-        if (verdict === 'pass' || overall >= passThreshold) {
+        if (accepted) {
           passed = true;
         } else if (attempt <= maxRetries) {
           // Apply critic's prompt/settings patch before retrying the same fast stage
@@ -275,6 +284,8 @@ async function runProgressiveTestBatch({
           }
         }
       }
+      if (!passed) break;
+      if (st.id === 'final') finalVideoPath = candidatePath;
     }
 
     const fp = shotMemory.createFingerprint({
@@ -288,13 +299,15 @@ async function runProgressiveTestBatch({
     });
     shotMemory.saveFingerprint(appRoot, fp);
 
-    const shotResult = { shotNumber: shotNum, fingerprint: fp, finalVideoPath, stages: stageHistory, scores: shotScores };
+    const shotResult = { shotNumber: shotNum, fingerprint: fp, finalVideoPath, candidatePath, status:finalVideoPath?'screened':'held', stages: stageHistory, scores: shotScores };
     results.push(shotResult);
-    onEvent({ type: 'shot_complete', shotNumber: shotNum, fingerprint: fp, finalVideoPath });
+    onEvent({ type: finalVideoPath ? 'shot_complete' : 'shot_held', shotNumber: shotNum, fingerprint: fp, finalVideoPath });
   }
 
-  onEvent({ type: 'batch_complete', completed: results.length, total: shots.length });
-  return { ok: true, completed: results.length, total: shots.length, results };
+  const completed = results.length;
+  const screened = results.filter(r=>r.finalVideoPath).length;
+  onEvent({ type: 'batch_complete', completed, screened, held:completed-screened, total: shots.length });
+  return { ok: screened === shots.length, completed, screened, held:completed-screened, total: shots.length, results };
 }
 
 module.exports = {

@@ -88,6 +88,36 @@ mtest('scanFolder lists media files, skips other files, and uses the probe resul
   }
 });
 
+mtest('scanFolder scrapes every nested subfolder for videos and records relative paths', async () => {
+  const dir = fsm.mkdtempSync(pathm.join(osm.tmpdir(), 'zaude-deep-'));
+  const deep = pathm.join(dir, 'show', 'ep01', 'clips', 'raw', 'takes');
+  fsm.mkdirSync(deep, { recursive: true });
+  fsm.mkdirSync(pathm.join(dir, 'show', '.hidden'));
+  fsm.mkdirSync(pathm.join(dir, 'node_modules', 'pkg'), { recursive: true });
+  fsm.writeFileSync(pathm.join(deep, 'shot.mp4'), 'x');
+  fsm.writeFileSync(pathm.join(dir, 'show', 'ep01', 'voice.wav'), 'x');
+  fsm.writeFileSync(pathm.join(dir, 'show', '.hidden', 'secret.mp4'), 'x');
+  fsm.writeFileSync(pathm.join(dir, 'node_modules', 'pkg', 'junk.mp4'), 'x');
+  try {
+    const r = await project.scanFolder(dir, async () => null);
+    mediaAssert.equal(r.ok, true);
+    mediaAssert.deepEqual(r.media.map((m) => m.relPath), ['show/ep01/clips/raw/takes/shot.mp4', 'show/ep01/voice.wav']);
+    mediaAssert.equal(r.media[0].kind, 'video');
+    mediaAssert.equal(r.media[0].relDir, 'show/ep01/clips/raw/takes');
+    mediaAssert.equal(r.media[1].kind, 'audio');
+    // videos-only scraper skips the audio file too.
+    mediaAssert.deepEqual(project.scrapeVideoFiles(dir).map((m) => m.relDir), ['show/ep01/clips/raw/takes']);
+    // Symlink loop back to the root must not recurse forever.
+    try {
+      fsm.symlinkSync(dir, pathm.join(deep, 'loop'));
+      const looped = project.scrapeVideoFiles(dir);
+      mediaAssert.equal(looped.length, 1);
+    } catch { /* symlinks unavailable on this platform */ }
+  } finally {
+    fsm.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 mtest('saveProject writes only inside allowed folders and loadProject reads it back', () => {
   const dir = fsm.mkdtempSync(pathm.join(osm.tmpdir(), 'zaude-save-'));
   try {

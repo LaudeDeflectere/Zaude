@@ -1,6 +1,8 @@
 // Renders the timeline to an MP4 with ffmpeg. Uses NVIDIA NVENC for encoding when ffmpeg has it,
 // and CUDA decoding for the inputs, otherwise libx264 on the CPU.
 const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 const roomAcoustics = require('./room-acoustics.cjs');
 const voiceSpace = require('./voice-space.cjs');
 
@@ -127,9 +129,44 @@ function framingFilter(c, size, preserveAlpha = false) {
     `crop=${size.w}:${size.h}:(iw-${size.w})*${fx}:(ih-${size.h})*${fy}`;
 }
 
+// Speed ramps (clip.ramp, see src/time-ramp.js) as an ffmpeg setpts expression: the inverse map,
+// from source seconds to timeline seconds. Returns null for clips with a constant speed.
+function rampPoints(c) {
+  if (!Array.isArray(c.ramp) || c.ramp.length < 2) return null;
+  const pts = [c.ramp[0]];
+  for (const p of c.ramp.slice(1)) {
+    const last = pts[pts.length - 1];
+    if (p.t > last.t && p.s > last.s) pts.push(p);
+  }
+  return pts.length >= 2 ? pts : null;
+}
+
+function rampExpr(pts) {
+  const piece = (a, b) => `${a.t.toFixed(5)}+(T-${a.s.toFixed(5)})*${((b.t - a.t) / (b.s - a.s)).toFixed(6)}`;
+  let expr = piece(pts[pts.length - 2], pts[pts.length - 1]);
+  for (let i = pts.length - 2; i >= 1; i--) expr = `if(lt(T,${pts[i].s.toFixed(5)}),${piece(pts[i - 1], pts[i])},${expr})`;
+  return expr;
+}
+
+// Part of a ramp between two local times, for export ranges.
+function rampCut(c, from, to) {
+  const at = (t) => {
+    let i = 1;
+    while (i < c.ramp.length - 1 && t >= c.ramp[i].t) i += 1;
+    const [a, b] = [c.ramp[i - 1], c.ramp[i]];
+    return a.s + ((t - a.t) * (b.s - a.s)) / Math.max(1e-6, b.t - a.t);
+  };
+  const s0 = at(from);
+  return {
+    srcIn: (c.srcIn || 0) + s0,
+    speed: (at(to) - s0) / Math.max(1e-6, to - from),
+    ramp: [{ t: 0, s: 0 }, ...c.ramp.filter((p) => p.t > from && p.t < to).map((p) => ({ t: p.t - from, s: p.s - s0 })), { t: to - from, s: at(to) - s0 }],
+  };
+}
+
 // Builds the ffmpeg arguments for the timeline. Pure: no files are read.
 // Clips without a file (titles, placeholders still generating) are skipped.
-function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality = 'high', rangeStart = null, rangeEnd = null, subtitles = null, output, encoder = 'libx264', cuda = false }) {
+function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality = 'high', rangeStart = null, rangeEnd = null, subtitles = null, output, encoder = 'libx264', cuda = false, piece = false }) {
   const size = resolveSize(resolution, width, height);
   const outFps = Math.max(1, Math.min(120, Math.round(Number(fps) || FPS)));
   let media = clips.filter((c) => c.path && !c.generating && (c.kind === 'video' || c.kind === 'audio' || c.kind === 'image'));
@@ -156,6 +193,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
           start: ovStart - winStart,
           dur: ovEnd - ovStart,
           srcIn: (c.srcIn || 0) + trimLeft * speed,
+          ...(rampPoints(c) ? rampCut(c, trimLeft, trimLeft + ovEnd - ovStart) : {}),
         };
       })
       .filter(Boolean);
@@ -171,7 +209,14 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
   const audioClips = media.filter((c) => c.hasAudio !== false && !c.muted && (c.kind === 'audio' || c.hasAudio === true));
   const danceEvents = videoClips.flatMap((clip) => (Array.isArray(clip.danceFx) ? clip.danceFx : []).map((fx) => {
     const sourceTime = Number(fx.sourceTime);
-    const local = (sourceTime - (Number(clip.srcIn) || 0)) / (Number(clip.speed) || 1);
+    const offset = sourceTime - (Number(clip.srcIn) || 0);
+    const pts = rampPoints(clip);
+    let local = offset / (Number(clip.speed) || 1);
+    if (pts) {
+      let i = 1;
+      while (i < pts.length - 1 && offset >= pts[i].s) i += 1;
+      local = pts[i - 1].t + ((offset - pts[i - 1].s) * (pts[i].t - pts[i - 1].t)) / (pts[i].s - pts[i - 1].s);
+    }
     const time = clip.start + local;
     return { kind: fx.kind, time, strength: Math.max(0, Math.min(1, Number(fx.strength) || 0)), color: fx.color };
   }).filter((fx) => Number.isFinite(fx.time) && fx.time >= clip.start && fx.time < clip.start + clip.dur && fx.time >= 0 && fx.time < total)).slice(0, 100);
@@ -196,7 +241,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     return inputIndex.get(key);
   };
 
-  let base = `color=c=black:s=${size.w}x${size.h}:r=${outFps}:d=${r3(total)}[base0]`;
+  let base = `color=c=black:s=${size.w}x${size.h}:r=${outFps}:d=${piece ? (total + 0.5).toFixed(3) : r3(total)}[base0]`;
   graph.push(base);
   let last = 'base0';
   videoClips.forEach((c, k) => {
@@ -239,6 +284,9 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       fx.push(`fade=t=out:st=${r3(Math.max(c.start, c.start + c.dur - trDur))}:d=${r3(trDur)}:color=${col}`);
     }
 
+    if (trDur > 0 && trType === 'fade-in-black') fx.push(`fade=t=in:st=${r3(c.start)}:d=${r3(trDur)}`);
+    if (trDur > 0 && trType === 'fade-out-black') fx.push(`fade=t=out:st=${r3(Math.max(c.start, c.start + c.dur - trDur))}:d=${r3(trDur)}`);
+
     const shapeMask = maskFilter(c);
     if (shapeMask) fx.push(shapeMask);
 
@@ -261,8 +309,16 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     const preserveAlpha = trackNum(c.track) > 1 || Boolean(shapeMask) || isWebmPath(c.path) || isImagePath(c.path) || c.kind === 'image';
     const trimStart = (isImagePath(c.path) || c.kind === 'image') ? 0 : r3(c.srcIn || 0);
     const fxChain = fx.length ? ',' + fx.join(',') : '';
+    const ramp = c.kind === 'video' ? rampPoints(c) : null;
+    // Ramped clips are laid on the output frame grid here, so back-to-back cuts never leave a gap
+    // frame and a slow tail holds its last picture until the clip ends.
+    const timing = ramp
+      ? `trim=start=${Math.max(0, (c.srcIn || 0) - 0.004).toFixed(6)}:duration=${r3(used + 0.1)},setpts=PTS-${(c.srcIn || 0).toFixed(6)}/TB,setpts='(${rampExpr(ramp)})/TB',` +
+        `fps=${outFps}:start_time=0,tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.max(1, Math.round((c.start + c.dur) * outFps) - Math.round(c.start * outFps))},` +
+        `setpts=PTS-STARTPTS+${Math.round(c.start * outFps)}/${outFps}/TB,`
+      : `trim=start=${trimStart}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${r3(c.start)}/TB,`;
     graph.push(
-      `[${idx}:v]trim=start=${trimStart}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${r3(c.start)}/TB,` +
+      `[${idx}:v]${timing}` +
       `${framingFilter(c, size, preserveAlpha)}${fxChain},` +
       `format=yuva420p,colorchannelmixer=aa=${r3(opacity)}[v${k}]`);
     if (hasTransform) {
@@ -320,6 +376,14 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     return `volume='${expr}':eval=frame`;
   }
 
+  // Words that were recorded anew are silent in the original (clip.voiceOff, seconds in the file), with 40 ms soft edges.
+  function voiceOffFilter(c) {
+    const speed = c.speed || 1;
+    const parts = (Array.isArray(c.voiceOff) ? c.voiceOff : []).map(([a, b]) => [(a - (c.srcIn || 0)) / speed, (b - (c.srcIn || 0)) / speed])
+      .filter(([a, b]) => b > -0.04 && a < c.dur + 0.04).map(([a, b]) => `clip(max((${r3(a)}-t)/0.04,(t-${r3(b)})/0.04),0,1)`);
+    return parts.length ? `asetnsamples=256,volume='${parts.join('*')}':eval=frame,` : '';
+  }
+
   const audioLabels = [];
   audioClips.forEach((c, k) => {
     const idx = addInput(c);
@@ -343,7 +407,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       const outLbl = `[vsout${k}]`;
       graph.push(
         `[${idx}:a]atrim=start=${r3(c.srcIn || 0)}:duration=${used},asetpts=PTS-STARTPTS,${tempo}` +
-        `${volumeFilterFor(c)}${fadeChain}${preLbl}`);
+        `${voiceOffFilter(c)}${volumeFilterFor(c)}${fadeChain}${preLbl}`);
       graph.push(voiceSpace.buildVoiceSpaceGraph({ params: vsp, inputLabel: preLbl, irInputLabel: irLbl, outputLabel: outLbl, tag: `vs${k}` }));
       graph.push(`${outLbl}adelay=${Math.round(c.start * 1000)}:all=1[a${k}]`);
     } else if (irPath && c.roomPreset && c.roomPreset !== 'none') {
@@ -353,7 +417,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       const convLbl = `[aconv${k}]`;
       graph.push(
         `[${idx}:a]atrim=start=${r3(c.srcIn || 0)}:duration=${used},asetpts=PTS-STARTPTS,${tempo}` +
-        `${volumeFilterFor(c)}${fadeChain}${preLbl}`);
+        `${voiceOffFilter(c)}${volumeFilterFor(c)}${fadeChain}${preLbl}`);
       graph.push(roomAcoustics.buildRoomFilterComplex({
         presetId: c.roomPreset,
         intensity: roomIntensity,
@@ -369,14 +433,17 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       const roomChain = roomFx ? ',' + roomFx : '';
       graph.push(
         `[${idx}:a]atrim=start=${r3(c.srcIn || 0)}:duration=${used},asetpts=PTS-STARTPTS,${tempo}` +
-        `${volumeFilterFor(c)}${roomChain}${fadeChain},adelay=${Math.round(c.start * 1000)}:all=1[a${k}]`);
+        `${voiceOffFilter(c)}${volumeFilterFor(c)}${roomChain}${fadeChain},adelay=${Math.round(c.start * 1000)}:all=1[a${k}]`);
     }
     audioLabels.push(`[a${k}]`);
   });
   let audioArgs = [];
+  // a piece of a long export: as many samples and pictures as its place needs, uncompressed sound
+  const exact = piece ? `,apad,atrim=end_sample=${Math.round(total * 48000)}` : '';
+  if (piece && !audioLabels.length) { graph.push('anullsrc=r=48000:cl=stereo[quiet]'); audioLabels.push('[quiet]'); }
   if (audioLabels.length) {
-    graph.push(`${audioLabels.join('')}amix=inputs=${audioLabels.length}:duration=longest:normalize=0[aout]`);
-    audioArgs = ['-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'];
+    graph.push(`${audioLabels.join('')}amix=inputs=${audioLabels.length}:duration=longest:normalize=0${piece ? ',aresample=48000,aformat=channel_layouts=stereo' : ''}${exact}[aout]`);
+    audioArgs = piece ? ['-map', '[aout]', '-c:a', 'pcm_s16le', '-frames:v', String(Math.round(total * outFps))] : ['-map', '[aout]', '-c:a', 'aac', '-b:a', '192k'];
   }
 
   const encodeArgs = qualityArgs(encoder, quality);
@@ -389,7 +456,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       '-map', '[vout]', ...audioArgs,
       ...encodeArgs,
       '-pix_fmt', 'yuv420p', '-r', String(outFps),
-      '-t', String(r3(total)),
+      ...(piece ? [] : ['-t', String(r3(total))]),
       '-movflags', '+faststart',
       output,
     ],
@@ -399,10 +466,60 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
   };
 }
 
-// Runs the render. onProgress receives a fraction from 0 to 1. Resolves to { ok, path } or { ok: false, error }.
-function renderTimeline({ clips, resolution, width, height, fps, quality, rangeStart, rangeEnd, subtitles, output, onProgress = () => {}, ffmpeg = 'ffmpeg' }) {
+// Long timelines are rendered in pieces and joined: one ffmpeg run with hundreds of clips needs too much memory and time.
+// A piece ends at a cut of the main track where no recorded voice (with its room echo) is sounding.
+function pieces(clips, from, to, fps = 24, most = 14) {
+  const media = clips.filter((c) => c.path && !c.generating && c.start < to && c.start + c.dur > from);
+  const video = media.filter((c) => c.kind !== 'audio').sort((a, b) => a.start - b.start);
+  if (video.length <= most * 1.5) return [[from, to]];
+  const grid = (t) => Math.round(t * fps) / fps;
+  const slack = fps % 24 ? 0.004 : 0.022; // other picture rates: only where a cut falls exactly on a picture
+  const quiet = (t) => !media.some((c) => (c.kind === 'audio' ? c.voiceSpace && c.voiceSpace.enabled : (c.track || 'V1') !== 'V1') && c.start < t - 1e-3 && c.start + c.dur + (c.kind === 'audio' ? 0.8 : 0) > t + 1e-3);
+  const out = []; let start = from; let n = 0;
+  for (const c of video) {
+    const t = grid(c.start);
+    if (n >= most && t > start + 1 && Math.abs(t - c.start) < slack && quiet(c.start)) { out.push([start, t]); start = t; n = 0; }
+    n += 1;
+  }
+  out.push([start, to]);
+  return out;
+}
+
+async function renderTimeline(job) {
+  const media = (job.clips || []).filter((c) => c.path && !c.generating && ['video', 'audio', 'image'].includes(c.kind));
+  const ranged = Number.isFinite(job.rangeStart) && Number.isFinite(job.rangeEnd) && job.rangeStart !== null && job.rangeEnd !== null;
+  const from = ranged ? Math.max(0, job.rangeStart) : 0; const to = ranged ? job.rangeEnd : Math.max(0, ...media.map((c) => c.start + c.dur));
+  const list = pieces(media, from, to, Math.max(1, Math.min(120, Math.round(Number(job.fps) || FPS))));
+  if (list.length < 2 || job.subtitles) return renderPiece(job);
+  const { onProgress = () => {}, ffmpeg = 'ffmpeg' } = job;
+  const dir = fs.mkdtempSync(path.join(path.dirname(job.output), '.export-'));
+  const shares = list.map(() => 0); let encoder = ''; let next = 0; let failed = null;
+  const report = () => onProgress(0.98 * shares.reduce((sum, s, i) => sum + s * (list[i][1] - list[i][0]), 0) / (to - from));
+  const work = async () => {
+    while (next < list.length && !failed) {
+      const i = next; next += 1; const [a, b] = list[i];
+      const res = await renderPiece({ ...job, rangeStart: a, rangeEnd: b, piece: true, output: path.join(dir, `${String(i).padStart(3, '0')}.mov`), onProgress: (p) => { shares[i] = p; report(); } });
+      if (!res.ok) failed = res; else { encoder = res.encoder; shares[i] = 1; report(); }
+    }
+  };
+  try {
+    await Promise.all([work(), work(), work()]);
+    if (failed) return failed;
+    const names = path.join(dir, 'list.txt'); const files = list.map((_, i) => path.join(dir, `${String(i).padStart(3, '0')}.mov`));
+    fs.writeFileSync(names, files.map((f) => `file '${f.replace(/'/g, "'\\''")}'\n`).join(''));
+    // picture is joined without a new encoding; the sound is one stream of samples, so nothing drifts
+    return await new Promise((resolve) => {
+      const c = spawn(ffmpeg, ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', names, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', job.output], { windowsHide: true });
+      let tail = ''; c.stderr.on('data', (x) => { tail = (tail + x).slice(-400); });
+      c.on('error', (e) => resolve({ ok: false, error: e.message })); c.on('close', (code) => { onProgress(1); resolve(code === 0 ? { ok: true, path: job.output, encoder } : { ok: false, error: tail || `ffmpeg exited with code ${code}.` }); });
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// Runs one render. onProgress receives a fraction from 0 to 1. Resolves to { ok, path } or { ok: false, error }.
+function renderPiece({ clips, resolution, width, height, fps, quality, rangeStart, rangeEnd, subtitles, output, piece = false, onProgress = () => {}, ffmpeg = 'ffmpeg' }) {
   const enc = detectEncoder();
-  const built = buildRenderArgs({ clips, resolution, width, height, fps, quality, rangeStart, rangeEnd, subtitles, output, encoder: enc.encoder, cuda: enc.cuda });
+  const built = buildRenderArgs({ clips, resolution, width, height, fps, quality, rangeStart, rangeEnd, subtitles, output, encoder: enc.encoder, cuda: enc.cuda, piece });
   if (built.error) return Promise.resolve({ ok: false, error: built.error });
   return new Promise((resolve) => {
     let child;
@@ -434,4 +551,4 @@ function renderTimeline({ clips, resolution, width, height, fps, quality, rangeS
   });
 }
 
-module.exports = { PRESETS, detectEncoder, atempoChain, maskFilter, buildRenderArgs, renderTimeline };
+module.exports = { pieces, PRESETS, detectEncoder, atempoChain, maskFilter, buildRenderArgs, renderTimeline };

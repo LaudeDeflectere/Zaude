@@ -247,7 +247,7 @@ async function auditGeneration({
 
   const d = res.data || {};
   const score = Number(d.score || 0);
-  const verdict = d.verdict === 'pass' || score >= 7.5 ? 'pass' : (d.verdict === 'retry' ? 'retry' : 'fail');
+  const verdict = d.verdict === 'pass' && score >= 7.5 && score <= 10 && !d.criticalFailure ? 'pass' : (d.verdict === 'retry' ? 'retry' : 'fail');
   const saved = combatMemory.recordAuditResult({
     clipPath,
     prompt,

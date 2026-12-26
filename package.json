@@ -1,6 +1,6 @@
 {
   "name": "zaude",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "private": true,
   "main": "electron/main.cjs",
   "type": "module",
@@ -8,6 +8,7 @@
     "start": "python3 -m http.server 8080",
     "desktop": "electron .",
     "test": "node --test \"test/*.test.js\"",
+    "audit:rules": "node scripts/audit-rules.cjs",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win --x64 --publish never"
   },
@@ -18,7 +19,7 @@
   "build": {
     "appId": "com.zaude.app",
     "productName": "Zaude",
-    "asarUnpack": ["electron/*.py"],
+    "asarUnpack": ["electron/*.py", "electron/knowledge/**", "docs/*.md"],
     "fileAssociations": [
       {
         "ext": "zd",
@@ -29,6 +30,7 @@
     ],
     "files": [
       "electron/**/*",
+      "docs/*.md",
       "!electron/__pycache__/**",
       "memory/cinematic-components.seed.json",
       "memory/rules.json",

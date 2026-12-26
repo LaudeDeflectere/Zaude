@@ -271,7 +271,7 @@ function runFrameToFrame({ request, previewDir, jobId = '', outDir, onEvent = ()
       const submitRes = await fetch(`${baseUrl}/prompt`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: graph, client_id: clientId }),
+        body: JSON.stringify({ prompt: await comfyLive.useInstalledTextModel(graph, baseUrl), client_id: clientId }),
       });
       if (!submitRes.ok) throw new Error(`ComfyUI rejected FL2VA graph (${submitRes.status}): ${await submitRes.text()}`);
       const subData = await submitRes.json();

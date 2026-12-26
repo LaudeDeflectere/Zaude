@@ -28,7 +28,7 @@ function remoteProbe() {
   });
 }
 async function tunnelProbe() {
-  const url = process.env.ZAUDE_COMFY_URL || 'http://127.0.0.1:8189';
+  const url = process.env.ZAUDE_COMFY_URL || require('./comfy-live.cjs').comfyBaseUrl();
   try {
     const response = await fetch(new URL('/system_stats', url), {signal:AbortSignal.timeout(5000), redirect:'error'});
     return {ok:response.ok,detail:response.ok?`${url} answered`:`${url} returned HTTP ${response.status}; check tunnel and ComfyUI.`};
