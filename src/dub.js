@@ -219,6 +219,17 @@ export function conversionPlan(clips, cast, usable) {
 }
 
 // Old and new picture of a shot change places, together with their lengths.
+// Everything the lips need: the new voices that sound during this shot file, in its own seconds, and their words.
+// Cut pieces of the same file belong together. Thoughts move no lips.
+export function lipVoices(clips, clip) {
+  const pieces = clips.filter((c) => c.kind === 'video' && c.path === clip.path); const voices = []; const words = [];
+  for (const p of pieces) for (const line of p.lines || []) {
+    if (line.inner) continue;
+    for (const d of dubsOf(clips, line.id)) { if (d.muted || !d.path) continue; voices.push({ path: d.path, srcIn: d.srcIn || 0, dur: d.dur * rate(d), at: toSource(p, d.start), speed: rate(d) / rate(p) }); if (!words.includes(line.text)) words.push(line.text); }
+  }
+  const from = Math.min(...pieces.map((p) => p.srcIn || 0)); const to = Math.max(...pieces.map((p) => (p.srcIn || 0) + p.dur * rate(p)));
+  return { voices: voices.sort((a, b) => a.at - b.at), words: words.join(' '), srcIn: from, dur: to - from };
+}
 export function swapPicture(clips, clip) {
   const o = clip.other; if (!o) return clips;
   const now = { path: clip.path, name: clip.name, srcDur: clip.srcDur, latent: clip.latent };

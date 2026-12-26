@@ -156,6 +156,9 @@ async function writeZdFile(outPath, projectData, onProgress = null) {
       ...(projectData.cast ? { cast: mapStrings(projectData.cast, mapPath) } : {}),
       ...(projectData.projectRefmods ? { refmods: projectData.projectRefmods } : {}),
       ...(projectData.circle ? { circle: projectData.circle } : {}),
+      ...(Array.isArray(projectData.tracks) ? { tracks: projectData.tracks } : {}),
+      ...(projectData.beats ? { beats: projectData.beats } : {}),
+      ...(projectData.notes ? { notes: projectData.notes } : {}),
     },
     ...(recipes.size ? { recipes: Object.fromEntries([...recipes].map(([file, x]) => [path.basename(file), { ...x, inputs: mapStrings(x.inputs, mapPath) }])) } : {}),
     assets: manifestAssets,
@@ -231,12 +234,37 @@ function readZdManifest(zdPath) {
   }
 }
 
+// Everything done in an opened .zd is also kept in its unpacked folder. When the .zd is opened again unchanged,
+// the work goes on there, so a recording is not lost when nobody pressed "Save .zd".
+const SESSION = 'zd-session.json';
+function markSession(dir, zdPath) {
+  const stat = fs.statSync(zdPath);
+  fs.writeFileSync(path.join(dir, SESSION), JSON.stringify({ zd: path.resolve(zdPath), mtimeMs: stat.mtimeMs, size: stat.size }));
+}
+function findSession(root, zdPath) {
+  let names = []; try { names = fs.readdirSync(root); } catch { return null; }
+  const stat = fs.statSync(zdPath);
+  for (const name of names) {
+    const dir = path.join(path.resolve(root), name);
+    try {
+      const mark = JSON.parse(fs.readFileSync(path.join(dir, SESSION), 'utf8'));
+      if (mark.zd !== zdPath || mark.mtimeMs !== stat.mtimeMs || mark.size !== stat.size) continue;
+      const { refmods, ...project } = JSON.parse(fs.readFileSync(path.join(dir, 'zaude-project.json'), 'utf8'));
+      const files = []; mapStrings(project.clips, (s) => { if (isFullPath(s) && s.startsWith(dir + path.sep)) files.push(s); return s; });
+      if (Array.isArray(project.clips) && files.every((f) => fs.existsSync(f))) return { dir, project: { ...project, media: project.media || [], ...(refmods ? { refmods } : {}) } };
+    } catch { /* not this one */ }
+  }
+  return null;
+}
+
 // Opens a .zd archive, streams embedded media files into extractRoot/<sessionHash>/,
 // and returns the hydrated project + media with real local file paths.
 async function readZdFile(zdPath, extractRoot, onProgress = null) {
   try {
     const resolvedZd = path.resolve(zdPath);
     const { manifest, payloadStart, fileSize } = readZdManifest(resolvedZd);
+    const before = findSession(extractRoot, resolvedZd);
+    if (before) return { ok: true, filePath: resolvedZd, sessionDir: before.dir, project: before.project, assetCount: manifest.assets.length, continued: true };
     const stat = fs.statSync(resolvedZd);
     const hash = crypto.createHash('sha1').update(`${resolvedZd}|${stat.mtimeMs}|${stat.size}`).digest('hex').slice(0, 12);
     const sessionDir = path.join(path.resolve(extractRoot), `zd-${hash}`);
@@ -289,6 +317,8 @@ async function readZdFile(zdPath, extractRoot, onProgress = null) {
       idToPath.set(`zd-recipe://${name}`, file);
     }
     const proj = manifest.project;
+    if (proj.notes && !fs.existsSync(path.join(sessionDir, 'zaude-notes.md'))) fs.writeFileSync(path.join(sessionDir, 'zaude-notes.md'), proj.notes);
+    markSession(sessionDir, resolvedZd);
     const clips = mapStrings(Array.isArray(proj.clips) ? proj.clips : [], unmapPath);
     const media = (Array.isArray(proj.media) ? proj.media : []).map((m) => (m && m.path ? { ...m, path: unmapPath(m.path) } : { ...m }));
 
@@ -306,6 +336,8 @@ async function readZdFile(zdPath, extractRoot, onProgress = null) {
         ...(proj.cast ? { cast: mapStrings(proj.cast, unmapPath) } : {}),
         ...(proj.refmods ? { refmods: proj.refmods } : {}),
         ...(proj.circle ? { circle: proj.circle } : {}),
+        ...(proj.tracks ? { tracks: proj.tracks } : {}),
+        ...(proj.beats ? { beats: proj.beats } : {}),
       },
       assetCount: manifest.assets.length,
     };
@@ -314,4 +346,4 @@ async function readZdFile(zdPath, extractRoot, onProgress = null) {
   }
 }
 
-module.exports = { MAGIC, writeZdFile, readZdManifest, readZdFile };
+module.exports = { markSession, MAGIC, writeZdFile, readZdManifest, readZdFile };

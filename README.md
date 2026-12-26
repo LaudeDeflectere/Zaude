@@ -2,7 +2,7 @@
 
 **Zaude** is a fast, AI-native desktop video editor built with Electron, FFmpeg, and ComfyUI/MiniMax H3. Edit on a multi-track timeline with touchpad gestures, record voiceovers with one shortcut, sync music automatically, and let AI agents direct full multi-shot stories over MCP.
 
-## What is new in `v0.3.0`
+## What is new in `v0.3.1`
 
 ### Record your voice, line after line
 
@@ -26,7 +26,7 @@ Every recording is kept. **Spoken / Inner** changes between the sound of the roo
 
 ### The Claude circle
 
-The round button in the corner is Claude. Write or say what you want: *"From 4:00 to 4:20 the mother stays in her chair."* Claude looks at the shots, changes how they were made, renders them again and checks the result. The old picture is kept, and Ctrl+Z undoes every edit.
+The round button in the corner is Claude. **To speak, press the small 🎤 on it, explain what should change (up to 5 minutes), and press again:** Claude hears it and starts working. Or open the circle and write: *"From 4:00 to 4:20 the mother stays in her chair."* Claude looks at the shots, changes how they were made, renders them again and checks the result. The old picture is kept, and Ctrl+Z undoes every edit.
 
 It needs [Claude Code](https://claude.com/claude-code) on the same computer, signed in once. Claude can use only Zaude and read files; it cannot run commands. Shots can be made again when the project has their recipes (`recipes/NAME.json` beside `shots/NAME.mp4`).
 
@@ -37,6 +37,12 @@ It needs [Claude Code](https://claude.com/claude-code) on the same computer, sig
 ### Faster fine cutting
 
 At the playhead: **Begin here**, **End here**, **Cut waiting time** (later shots move up, nothing is lost), **Slow shot after this** (continues from the last picture, for a thought) and **Better picture** for single shots. Cutting first or improving first makes no difference.
+
+- **Better picture → H3 Image, sharpest** draws every different drawing of a shot again with the picture model MiniMax H3 Image (about half a minute per drawing). Lines get sharp, light and colours stay. Best for quiet shots and close-ups.
+- **👄 Move the lips**: record the line, pull a frame around mouth and chin in the viewer, start. Only the mouth is drawn again, so that it moves with the new voice; everything around it stays untouched.
+- **⇄ Old / new** compares and brings the old picture back.
+
+A `.zd` file keeps the characters, their voices, tracks, recipes and notes. What you do in an opened `.zd` is also kept on the computer at once; **Save .zd** puts it into the file.
 
 Voice conversion, speech recognition and pictures are made on a computer with a strong NVIDIA card (`voice-server/`, ComfyUI with MiniMax H3), over SSH or directly on it.
 
@@ -92,11 +98,11 @@ In **🧬 Characters & RefMods** rename a recurring character (display/first/las
 
 Zaude is distributed via GitHub Releases (`LaudeDeflectere/Zaude`). If the repo is private, install the GitHub CLI (`gh`) and run `gh auth login` once first.
 
-### Windows (`v0.3.0`)
+### Windows (`v0.3.1`)
 
 Download either:
-- **Portable `.exe`:** `Zaude-0.3.0-windows-x64.exe`
-- **Installer (NSIS):** `Zaude-0.3.0-windows-x64-setup.exe`
+- **Portable `.exe`:** `Zaude-0.3.1-windows-x64.exe`
+- **Installer (NSIS):** `Zaude-0.3.1-windows-x64-setup.exe`
 
 Or paste this into PowerShell (one line):
 
@@ -106,7 +112,7 @@ New-Item -ItemType Directory -Force "$HOME\Zaude" | Out-Null; gh release downloa
 
 Windows SmartScreen may warn that the binary is unsigned — click **More info**, then **Run anyway**.
 
-### Linux (`v0.3.0`)
+### Linux (`v0.3.1`)
 
 Paste this into a terminal (one line):
 

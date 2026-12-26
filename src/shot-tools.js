@@ -42,6 +42,7 @@ export function watchShots(done) {
   });
 }
 
+const finishInput = (store, c) => { const { srcIn, dur } = D.lipVoices(store.get().clips, c); return { clipId: c.id, path: c.path, srcIn, dur, fileDur: Number(c.srcDur) || srcIn + dur, name: c.name, folder: store.get().projectFolder }; };
 const TOOLS = {
   zaude_shots: async ({ store }, { from = 0, to }) => {
     const { clips } = store.get(); const list = describeShots(clips, Number(from) || 0, to === undefined ? (Number(from) || 0) + 60 : Number(to));
@@ -81,10 +82,17 @@ const TOOLS = {
   zaude_swap_shot: async ({ store, actions }, { shot }) => { const c = findShot(store.get().clips, shot); if (!c || !c.other) return bad('This shot has no other picture.'); actions.commitClips(D.swapPicture(store.get().clips, c), `Other version of ${c.name}`); return { ok: true, summary: `Changed ${c.name}` }; },
   zaude_better_shot: async ({ store, actions }, { shot, way = 'sharper' }) => {
     const c = findShot(store.get().clips, shot); if (!c) return bad('Shot not found.');
-    const res = way === 'finer' ? await window.zaudeAI.denoUpscaleTake({ path: c.path, multiplier: 1.6, keepOriginalAudio: true, replaceClipId: c.id })
+    const res = way === 'h3image' ? await window.zaudeAI.finishShot({ ...finishInput(store, c), kind: 'redraw' }) : way === 'finer' ? await window.zaudeAI.denoUpscaleTake({ path: c.path, multiplier: 1.6, keepOriginalAudio: true, replaceClipId: c.id })
       : await window.zaudeAI.upscaleClips({ clips: [{ clipId: c.id, path: c.path, start: 0, end: Number(c.srcDur) || c.dur }], method: 'esrgan-2x' });
     if (!res.ok) return res; for (const j of res.jobs || [{ id: res.id, queuePos: res.queuePos }]) actions.generationEvent({ type: 'start', id: j.id, replaceClipId: c.id, queuePos: j.queuePos, progress: 0.05, label: 'Better picture …' });
     return { ok: true, summary: `${c.name} gets a better picture` };
+  },
+  zaude_move_lips: async ({ store, actions }, { shot, x, y, w, h }) => {
+    const c = findShot(store.get().clips, shot); if (!c) return bad('Shot not found.'); const { voices, words } = D.lipVoices(store.get().clips, c); const box = { x, y, w, h };
+    if (!voices.length) return bad('There is no recording for a spoken line in this shot yet.');
+    const res = await window.zaudeAI.finishShot({ ...finishInput(store, c), kind: 'lips', voices, words, box }); if (!res.ok) return res;
+    store.set({ clips: store.get().clips.map((k) => (k.path === c.path ? { ...k, mouth: box } : k)) }); actions.generationEvent({ type: 'start', id: res.id, replaceClipId: c.id, queuePos: res.queuePos, progress: 0.02, label: 'Moving the lips …' });
+    return { ok: true, summary: `The lips of ${c.name} are being drawn, about two minutes` };
   },
   zaude_cut: async ({ store, actions }, { shot, begin, end, tighten }) => {
     let clips = store.get().clips; const c = findShot(clips, shot); if (!c) return bad('Shot not found.'); const was = c.dur;

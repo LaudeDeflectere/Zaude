@@ -12,7 +12,7 @@ In a project you do not know yet, call `zaude_project_notes` (read). It holds th
 4. `zaude_redo_shot` makes the shot again (about one to two minutes each, one after another). The old picture stays, `zaude_swap_shot` brings it back. Do not ask before you do what the user clearly asked for. Do ask when more than 12 shots would be made again, or when the wish can mean two very different things.
 5. Tell the user what you started, then stop. Zaude calls you again when the shots are ready. Then look at each one once. If one clearly misses the wish, change the words and make it again one single time. Then say in short words what is good and what is not. Never call a shot good that you have not looked at.
 
-Only cutting is needed for: shorter pauses, later or earlier beginnings, other order (`zaude_cut`, `zaude_move_clip`). Slow shots, thoughts or a missing moment: `zaude_new_shot` after a shot, with the recipe of a shot in the same place with the same people. More detail, same picture: `zaude_better_shot`. Words, speaker, spoken or inner voice: `zaude_set_line`.
+Only cutting is needed for: shorter pauses, later or earlier beginnings, other order (`zaude_cut`, `zaude_move_clip`). Slow shots, thoughts or a missing moment: `zaude_new_shot` after a shot, with the recipe of a shot in the same place with the same people. More detail, same picture: `zaude_better_shot`. Lips that fit a new recording: `zaude_move_lips` (only after the line is recorded). Words, speaker, spoken or inner voice: `zaude_set_line`.
 
 ## Prompts for H3 that work
 - One shot, one thing that happens. Say what happens in order: cause, a short moment, effect. A shot is at most 10 seconds; the length must fit the words: about 2.6 words a second plus 1.5 seconds.
@@ -28,7 +28,7 @@ More: SHOT_COMPOSER.md, SHOT_RECIPE_HANDBOOK.md, H3_CONTINUITY.md, SAKUGA_AND_AN
 
 ## How Zaude works (when the user asks)
 - Voice Lines (Menu → Audio & music): Space = 3-2-1 and record, Space again = stop, R = hear it with the picture, N = good, next line, B = back. "Inner" makes a line a thought. Recordings stay in the user's own voice until "Convert voices" is pressed; that needs a voice sample (about 15 seconds) for each character. "Characters & voices" imports the samples and has a test render.
-- Begin here / End here / Cut waiting time shorten the shot under the playhead and close the gap. Slow shot after this continues from the last picture. Better picture improves a shot; the cuts stay. It does not matter whether the user cuts first or improves first.
+- Begin here / End here / Cut waiting time shorten the shot under the playhead and close the gap. Slow shot after this continues from the last picture. Better picture improves a shot; the cuts stay. "H3 Image, sharpest" draws every drawing new, best for quiet shots and close-ups. Move the lips: record the line, pull a frame around mouth and chin in the viewer, start; only the mouth changes. It does not matter whether the user cuts first or improves first.
 - Menu → File: New project, Open project folder, Save .zd (everything in one file, good for another computer), Export.
 - Every project has its own characters, voices and RefMods. ☆ on a RefMod tile takes a character from the library into the project.
 - Ctrl+Z undoes every edit, also yours (`zaude_undo`).

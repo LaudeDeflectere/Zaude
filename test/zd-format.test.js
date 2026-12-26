@@ -85,3 +85,17 @@ test('readZdFile rejects invalid files cleanly', async () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('a .zd keeps characters, tracks and notes, and work goes on where it stopped', async () => {
+  const { createRequire } = await import('node:module'); const Z = createRequire(import.meta.url)('../electron/zd-format.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zaude-zd-cast-')); const wav = path.join(dir, 'ritsu.wav'); fs.writeFileSync(wav, 'voice'); const shot = path.join(dir, 'a.mp4'); fs.writeFileSync(shot, 'film');
+  const zd = path.join(dir, 'x.zd'); const root = path.join(dir, 'sessions');
+  assert.ok((await Z.writeZdFile(zd, { clips: [{ id: '1', kind: 'video', path: shot }], cast: [{ id: 'ritsu', name: 'Ritsu', voice: wav }], tracks: [{ id: 'A1', label: 'New voices' }], projectRefmods: ['x'], notes: '# Notes' })).ok);
+  const one = await Z.readZdFile(zd, root);
+  assert.equal(fs.readFileSync(one.project.cast[0].voice, 'utf8'), 'voice'); assert.equal(one.project.tracks[0].label, 'New voices'); assert.deepEqual(one.project.refmods, ['x']);
+  assert.equal(fs.readFileSync(path.join(one.sessionDir, 'zaude-notes.md'), 'utf8'), '# Notes');
+  fs.writeFileSync(path.join(one.sessionDir, 'zaude-project.json'), JSON.stringify({ name: 'x', clips: [...one.project.clips, { id: 'take' }], cast: one.project.cast }));
+  const two = await Z.readZdFile(zd, root); assert.equal(two.continued, true); assert.equal(two.project.clips.length, 2);
+  fs.appendFileSync(zd, ' '); assert.equal((await Z.readZdFile(zd, root)).continued, undefined); // another file: read it fresh
+  fs.rmSync(dir, { recursive: true });
+});
