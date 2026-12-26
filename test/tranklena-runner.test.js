@@ -97,7 +97,7 @@ test('buildZidfRemoteSpec builds placeholders and rejects a missing zidf', () =>
 
 test('remote output mapping handles Windows paths, traversal protection, and ZIDF event rewriting', () => {
   const root = 'E:\\AI-Workspace\\Zaude-Remote\\data\\jobs\\j1\\output';
-  const local = '/home/me/Videos/Zaude Multi-Shot/rain';
+  const local = path.resolve('/home/me/Videos/Zaude Multi-Shot/rain'); // with a drive letter on Windows
   assert.equal(R.mapRemoteToLocal('E:/AI-Workspace/Zaude-Remote/data/jobs/j1/output/frames/A01.jpg', root, local),
     path.join(local, 'frames', 'A01.jpg'));
   assert.equal(R.mapRemoteToLocal('E:/somewhere/else.mp4', root, local), null);

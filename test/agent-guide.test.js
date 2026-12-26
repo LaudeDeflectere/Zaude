@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const onboarding = require('../electron/agent-onboarding.cjs');
 const aiChat = require('../electron/ai-chat.cjs');
 const mcp = require('../electron/mcp-server.cjs');
 
-const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 test('agent guide has an optimized consistent-anime workflow and a checkpoint', () => {
