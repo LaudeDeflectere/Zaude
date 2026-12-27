@@ -91,6 +91,32 @@ test('rippleDelete removes the clip and closes the gap', () => {
   assert.equal(out[0].start, 0);
 });
 
+test('rippleDelete on the main video takes its sound along on every track', () => {
+  const clips = [
+    clip({ id: 'v1', start: 0, dur: 4, track: 'V1' }), clip({ id: 'v2', start: 4, dur: 2, track: 'V1' }), clip({ id: 'v3', start: 6, dur: 4, track: 'V1' }),
+    clip({ id: 'steps', start: 4.5, dur: 1, track: 'A1' }), clip({ id: 'voice', start: 6.5, dur: 2, track: 'A1' }),
+    clip({ id: 'tail', start: 3, dur: 2, track: 'A2' }), clip({ id: 'head', start: 5, dur: 3, srcIn: 1, srcDur: 20, track: 'A2' }),
+    clip({ id: 'music', start: 0, dur: 10, track: 'A3' }),
+  ];
+  const by = Object.fromEntries(T.rippleDelete(clips, 'v2').map((c) => [c.id, c]));
+  assert.deepEqual(Object.keys(by).sort(), ['head', 'music', 'tail', 'v1', 'v3', 'voice']);
+  assert.equal(by.v3.start, 4);
+  assert.equal(by.voice.start, 4.5);
+  assert.equal(by.music.start, 0);
+  assert.equal(by.music.dur, 8);
+  assert.equal(by.tail.dur, 1);
+  assert.equal(by.head.start, 4);
+  assert.equal(by.head.dur, 2);
+  assert.equal(by.head.srcIn, 2);
+});
+
+test('rippleDelete on a sound track only closes that track', () => {
+  const clips = [clip({ id: 'v', start: 6, dur: 4, track: 'V1' }), clip({ id: 'a', start: 0, dur: 2, track: 'A1' }), clip({ id: 'b', start: 3, dur: 2, track: 'A1' })];
+  const by = Object.fromEntries(T.rippleDelete(clips, 'a').map((c) => [c.id, c]));
+  assert.equal(by.b.start, 1);
+  assert.equal(by.v.start, 6);
+});
+
 test('deleteClip leaves a gap', () => {
   const clips = [clip({ id: 'a', start: 0, dur: 5 }), clip({ id: 'b', start: 5, dur: 5 })];
   assert.equal(T.deleteClip(clips, 'a')[0].start, 5);

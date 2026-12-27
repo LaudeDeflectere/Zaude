@@ -86,6 +86,8 @@ function atempoChain(speed) {
 }
 
 const r3 = (n) => Number(Number(n).toFixed(3));
+// Cut times get 0.4 ms of air: rounded up to 0.001 s, the first picture of a shot fell out and one black picture flashed at the cut.
+const cutTime = (n) => r3(Math.max(0, (Number(n) || 0) - 0.0004));
 const isWebmPath = (p) => /\.webm$/i.test(String(p || ''));
 const isImagePath = (p) => /\.(png|webp|jpg|jpeg)$/i.test(String(p || ''));
 
@@ -307,7 +309,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
     }
 
     const preserveAlpha = trackNum(c.track) > 1 || Boolean(shapeMask) || isWebmPath(c.path) || isImagePath(c.path) || c.kind === 'image';
-    const trimStart = (isImagePath(c.path) || c.kind === 'image') ? 0 : r3(c.srcIn || 0);
+    const trimStart = (isImagePath(c.path) || c.kind === 'image') ? 0 : cutTime(c.srcIn);
     const fxChain = fx.length ? ',' + fx.join(',') : '';
     const ramp = c.kind === 'video' ? rampPoints(c) : null;
     // Ramped clips are laid on the output frame grid here, so back-to-back cuts never leave a gap
@@ -316,7 +318,7 @@ function buildRenderArgs({ clips, resolution, width, height, fps = FPS, quality 
       ? `trim=start=${Math.max(0, (c.srcIn || 0) - 0.004).toFixed(6)}:duration=${r3(used + 0.1)},setpts=PTS-${(c.srcIn || 0).toFixed(6)}/TB,setpts='(${rampExpr(ramp)})/TB',` +
         `fps=${outFps}:start_time=0,tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.max(1, Math.round((c.start + c.dur) * outFps) - Math.round(c.start * outFps))},` +
         `setpts=PTS-STARTPTS+${Math.round(c.start * outFps)}/${outFps}/TB,`
-      : `trim=start=${trimStart}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${r3(c.start)}/TB,`;
+      : `trim=start=${trimStart}:duration=${used},setpts=(PTS-STARTPTS)/${c.speed || 1}+${cutTime(c.start)}/TB,`;
     graph.push(
       `[${idx}:v]${timing}` +
       `${framingFilter(c, size, preserveAlpha)}${fxChain},` +
