@@ -254,13 +254,42 @@ export function deleteClips(clips, ids) {
   return clips.filter((c) => !set.has(c.id)).map((c) => ({ ...c }));
 }
 
+// Volume points of a clip that runs on underneath: the ones behind the removed range move along, so music still gets quieter under the same words.
+function closeVolume(x, from, to) {
+  if (!Array.isArray(x.volumeKeyframes) || !x.volumeKeyframes.length) return x;
+  const a = from - x.start;
+  const b = to - x.start;
+  return { ...x, volumeKeyframes: x.volumeKeyframes.filter((k) => k.t <= a || k.t >= b).map((k) => (k.t >= b ? { ...k, t: k.t - (b - a) } : { ...k })) };
+}
+
+// Ripple delete: the clip goes away and everything to its right moves left into the gap.
+// For a clip on the main video track the sound comes with it: its time range is taken out of all
+// tracks. A long clip that runs on underneath (music, room sound) stays in one piece and only gets
+// shorter at its end, so that it never jumps. On any other track only that track closes up.
 export function rippleDelete(clips, id) {
   const c = findClip(clips, id);
   if (!c) return null;
-  const end = clipEnd(c);
-  return clips
-    .filter((x) => x.id !== id)
-    .map((x) => (x.track === c.track && x.start >= end - EPS ? { ...x, start: x.start - c.dur } : { ...x }));
+  const from = c.start;
+  const to = clipEnd(c);
+  if (c.track !== 'V1') {
+    return clips
+      .filter((x) => x.id !== id)
+      .map((x) => (x.track === c.track && x.start >= to - EPS ? { ...x, start: x.start - c.dur } : { ...x }));
+  }
+  const out = [];
+  for (const x of clips) {
+    if (x.id === id) continue;
+    const end = clipEnd(x);
+    if (end <= from + EPS) { out.push({ ...x }); continue; }                           // left of it
+    if (x.start >= to - EPS) { out.push({ ...x, start: Math.max(0, x.start - c.dur) }); continue; } // right of it
+    const before = x.start < from - EPS;
+    const after = end > to + EPS;
+    if (before && after) out.push(...trimEnd([closeVolume(x, from, to)], x.id, end - c.dur)); // runs on underneath
+    else if (before) out.push(...trimEnd([x], x.id, from));                             // only its end lies in the range
+    else if (after) out.push({ ...splitAt([{ ...x, locked: false }], to)[1], id: x.id, locked: x.locked, start: from }); // only its beginning
+    // otherwise it lies completely inside: it goes with the clip
+  }
+  return out;
 }
 
 export function duplicateClip(clips, id) {

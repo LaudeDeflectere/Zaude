@@ -1076,7 +1076,7 @@ export function timelinePanel({ store, actions, thumbs, waveforms }) {
       <button role="menuitem" data-ctx="split">Split at playhead</button>
       <button role="menuitem" data-ctx="duplicate">Duplicate</button>
       <div class="menu-sep"></div>
-      <button role="menuitem" data-ctx="ripple">Ripple delete</button>
+      <button role="menuitem" data-ctx="ripple" title="Everything to the right moves left, with its sound">Ripple delete <small>Shift+Del</small></button>
       <button role="menuitem" data-ctx="delete" class="danger">Delete clip</button>
     `;
     document.body.appendChild(ctxMenu);

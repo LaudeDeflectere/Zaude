@@ -284,7 +284,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'End') { e.preventDefault(); return actions.seekTo(T.projectEnd(store.get().clips)); }
   if (e.key === '=' || e.key === '+') return actions.zoomIn();
   if (e.key === '-' || e.key === '_') return actions.zoomOut();
-  if (e.key === 'Delete' || e.key === 'Backspace') { if (store.get().selected) actions.deleteSelected(); }
+  if (e.key === 'Delete' || e.key === 'Backspace') { if (store.get().selected) { if (e.shiftKey) actions.ripple(); else actions.deleteSelected(); } } // Shift: ripple delete
 });
 
 // the wheel and drag gestures are installed by installScrub; the Windows menu closes itself on outside clicks
