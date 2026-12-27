@@ -2,7 +2,12 @@
 
 **Zaude** is a fast, AI-native desktop video editor built with Electron, FFmpeg, and ComfyUI/MiniMax H3. Edit on a multi-track timeline with touchpad gestures, record voiceovers with one shortcut, sync music automatically, and let AI agents direct full multi-shot stories over MCP.
 
-## What is new in `v0.3.1`
+## What is new in `v0.3.2`
+
+- **Ripple delete with sound:** select a shot and press **Shift+Delete** (or right-click → *Ripple delete*). The shot and its sounds go away, and everything behind it moves up on all tracks. Music that runs underneath stays in one piece. Ctrl+Z undoes it.
+- **No black pictures at cuts:** exported films no longer flash a single black picture between two shots.
+
+## What came with `v0.3.1`
 
 ### Record your voice, line after line
 
@@ -98,11 +103,11 @@ In **🧬 Characters & RefMods** rename a recurring character (display/first/las
 
 Zaude is distributed via GitHub Releases (`LaudeDeflectere/Zaude`). If the repo is private, install the GitHub CLI (`gh`) and run `gh auth login` once first.
 
-### Windows (`v0.3.1`)
+### Windows (`v0.3.2`)
 
 Download either:
-- **Portable `.exe`:** `Zaude-0.3.1-windows-x64.exe`
-- **Installer (NSIS):** `Zaude-0.3.1-windows-x64-setup.exe`
+- **Portable `.exe`:** `Zaude-0.3.2-windows-x64.exe`
+- **Installer (NSIS):** `Zaude-0.3.2-windows-x64-setup.exe`
 
 Or paste this into PowerShell (one line):
 
@@ -112,7 +117,7 @@ New-Item -ItemType Directory -Force "$HOME\Zaude" | Out-Null; gh release downloa
 
 Windows SmartScreen may warn that the binary is unsigned — click **More info**, then **Run anyway**.
 
-### Linux (`v0.3.1`)
+### Linux (`v0.3.2`)
 
 Paste this into a terminal (one line):
 

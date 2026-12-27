@@ -110,6 +110,14 @@ test('rippleDelete on the main video takes its sound along on every track', () =
   assert.equal(by.head.srcIn, 2);
 });
 
+test('rippleDelete moves the volume points of music that runs on underneath', () => {
+  const clips = [clip({ id: 'a', start: 0, dur: 4, track: 'V1' }), clip({ id: 'b', start: 4, dur: 2, track: 'V1' }), clip({ id: 'c', start: 6, dur: 4, track: 'V1' }),
+    clip({ id: 'm', start: 1, dur: 9, track: 'A3', volumeKeyframes: [{ id: 'k0', t: 0, value: 1 }, { id: 'k1', t: 4, value: 0.8 }, { id: 'k2', t: 6, value: 0.3 }] })];
+  const m = T.rippleDelete(clips, 'b').find((c) => c.id === 'm');
+  assert.deepEqual(m.volumeKeyframes.map((k) => [k.id, k.t]), [['k0', 0], ['k2', 4]]);
+  assert.equal(clips[3].volumeKeyframes[2].t, 6);
+});
+
 test('rippleDelete on a sound track only closes that track', () => {
   const clips = [clip({ id: 'v', start: 6, dur: 4, track: 'V1' }), clip({ id: 'a', start: 0, dur: 2, track: 'A1' }), clip({ id: 'b', start: 3, dur: 2, track: 'A1' })];
   const by = Object.fromEntries(T.rippleDelete(clips, 'a').map((c) => [c.id, c]));
